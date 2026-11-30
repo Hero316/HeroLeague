@@ -232,7 +232,6 @@ function FiveLive(props: FiveProps) {
         </div>
       </div>
     );
-  const bench = [...five.bench.off, ...five.bench.def, ...(five.bench.gk ? [five.bench.gk] : [])];
   return (
     <div className="mt-2.5 hl-card p-3 sm:p-4 min-w-0">
       <div className="flex items-baseline justify-between gap-3 mb-3">
@@ -259,10 +258,26 @@ function FiveLive(props: FiveProps) {
         {/* Bank + wer rausgeflogen ist */}
         <div className="min-w-0">
           <div className="mb-2 text-[9px] font-black uppercase tracking-[.18em] text-white/40">Bank</div>
-          <div className="flex flex-wrap gap-x-2 gap-y-3 opacity-80">
-            {bench.map((p) => (
-              <Slot key={`${p.teamId}::${p.name}`} p={p} bench props={props} />
-            ))}
+          {/* Bank nach Positionen: Offensive · Defensive · Torwart */}
+          <div className="flex flex-wrap gap-x-4 gap-y-3 opacity-80">
+            {(
+              [
+                ['Offensive', five.bench.off],
+                ['Defensive', five.bench.def],
+                ['Torwart', five.bench.gk ? [five.bench.gk] : []],
+              ] as [string, FivePlayer[]][]
+            ).map(([label, list]) =>
+              list.length === 0 ? null : (
+                <div key={label} className="min-w-0">
+                  <div className="mb-1.5 text-[8.5px] font-black uppercase tracking-[.14em] text-white/35">{label}</div>
+                  <div className="flex gap-2">
+                    {list.map((p) => (
+                      <Slot key={`${p.teamId}::${p.name}`} p={p} bench props={props} />
+                    ))}
+                  </div>
+                </div>
+              )
+            )}
           </div>
           {out.length > 0 && (
             <div className="mt-4 text-[11.5px] text-rose-300/90 min-w-0">
