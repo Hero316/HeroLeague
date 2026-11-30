@@ -55,9 +55,9 @@ export function trackedMatchdays(rows: MatchPlayerStat[], seasonId: string): num
 
 // Rangliste einer Rolle an einem Spieltag.
 //  • Feldspieler: beste Note (Schnitt seiner Spiele) zuerst, Gleichstand → Tore.
-//  • Torwart: dieselbe Wertung wie der Goldene Handschuh – nur mit den Spielen
-//    dieses Spieltages (Gegentore unter dem Schnitt des Abends, zu null,
-//    Paraden, Standparaden, gehaltene Elfmeter). Passspiel zählt hier nicht.
+//  • Torwart: ebenfalls die beste Note (alle Aktionen zählen – auch Pässe,
+//    Vorlagen, Tore). Gleichstand → Goldener-Handschuh-Punkte des Abends,
+//    dann zu null, weniger Gegentore, mehr Paraden.
 export function rankDay(
   rows: MatchPlayerStat[],
   seasonId: string,
@@ -85,6 +85,7 @@ export function rankDay(
     for (const c of list) c.glove = gloveScore(c.counts, c.cleanSheets ?? 0, rate);
     return list.sort(
       (a, b) =>
+        b.note - a.note ||
         (b.glove ?? 0) - (a.glove ?? 0) ||
         (b.cleanSheets ?? 0) - (a.cleanSheets ?? 0) ||
         a.counts.gk_goal_against - b.counts.gk_goal_against ||
