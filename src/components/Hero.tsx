@@ -339,7 +339,8 @@ export default function Hero({ teams, matches, players, seasonLabel, seasonNumbe
           </div>
         )}
         <div className="relative w-full hl-cascade">
-          {trackingProgress[0] && (
+          {/* Im Wartestand (neuer Spieltag ohne Sieger) zeigt die Auszeichnung selbst den Hauptbalken. */}
+          {trackingProgress[0] && pom.name?.trim() && (
             <TrackingProgressBanner day={trackingProgress[0]} compact className="mt-3 mb-3 sm:mb-4" />
           )}
           <AwardsSlide
