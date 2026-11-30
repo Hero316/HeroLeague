@@ -20,10 +20,16 @@ function cleanKeeper(raw: unknown) {
 
 const savePom = requirePermission('awards')(async (req: VercelRequest, res: VercelResponse) => {
   const { name, club, teamId, goals, assists, image, matchday, sponsorId, keeper } = req.body ?? {};
-  if (!isNonEmptyString(name)) return badRequest(res, 'Bitte einen Spieler-Namen angeben.');
+  // Ohne Spieler nur als „Wartestand": neuer Spieltag steht schon da, die Karten
+  // sind noch leer (Auswertung läuft). Dafür muss eine Spieltag-Nummer gesetzt sein.
+  const md = Number.isFinite(Number(matchday)) ? Math.max(0, Math.floor(Number(matchday))) : 0;
+  const waiting = !isNonEmptyString(name) && req.body?.waiting === true && md > 0;
+  if (!isNonEmptyString(name) && !waiting) return badRequest(res, 'Bitte einen Spieler-Namen angeben.');
 
-  const pom = {
-    name: name.trim(),
+  const pom = waiting
+    ? { ...EMPTY_PLAYER_OF_MONTH, matchday: md, sponsorId: typeof sponsorId === 'string' ? sponsorId : '' }
+    : {
+    name: (name as string).trim(),
     club: typeof club === 'string' ? club.trim() : '',
     teamId: typeof teamId === 'string' ? teamId : '',
     goals: Number.isFinite(Number(goals)) ? Math.max(0, Math.floor(Number(goals))) : 0,

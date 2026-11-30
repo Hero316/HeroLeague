@@ -687,6 +687,33 @@ export default function AdminPanel({
     }
   };
 
+  // Neuer Spieltag, noch ohne Sieger: Startseite zeigt „Spieler/Torwart des
+  // N. Spieltages" mit leeren Wartekarten + Ladebalken, bis ausgewertet ist.
+  const handleWaitPom = async () => {
+    if (!window.confirm(`Auf den ${waitDay}. Spieltag umstellen?\n\nDie Startseite zeigt dann „Spieler/Torwart des ${waitDay}. Spieltages" mit leeren Karten und Ladebalken, bis ihr die Sieger eintragt.`)) return;
+    try {
+      await apiFetch('/api/player-of-the-month', {
+        method: 'POST',
+        body: JSON.stringify({ waiting: true, name: '', matchday: waitDay, sponsorId: pomSponsorId }),
+      });
+      setPomName('');
+      setPomClub('');
+      setPomTeamId('');
+      setPomGoals(0);
+      setPomAssists(0);
+      setPomImage('');
+      setPomMatchday(waitDay);
+      setKeeperName('');
+      setKeeperTeamId('');
+      setKeeperImage('');
+      setPomPreview(false);
+      setPomSuccess(true);
+      setTimeout(() => setPomSuccess(false), 3000);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Fehler beim Speichern.');
+    }
+  };
+
   // Vorschau verwerfen: die öffentliche Auszeichnung (falls vorhanden) bleibt.
   const handleDiscardPomPreview = async () => {
     if (!window.confirm('Vorschau verwerfen? Die öffentliche Auszeichnung bleibt unverändert.')) return;
@@ -753,6 +780,8 @@ export default function AdminPanel({
   }, [canManagePom, currentSeasonId]);
 
   const awardDays = useMemo(() => trackedMatchdays(awardRows, currentSeasonId), [awardRows, currentSeasonId]);
+  // Nächster Spieltag für „Auf N. Spieltag umstellen" (siehe handleWaitPom).
+  const waitDay = pomName.trim() ? Math.max(pomMatchday, awardDays[awardDays.length - 1] ?? 0) + 1 : Math.max(pomMatchday, 1);
   const awardField = useMemo(
     () => (awardCfg && awardDay ? rankDay(awardRows, currentSeasonId, awardCfg, awardDay, 'field') : []),
     [awardRows, awardCfg, awardDay, currentSeasonId]
@@ -2689,6 +2718,15 @@ export default function AdminPanel({
                   ✓ Erfolgreich aktualisiert!
                 </motion.span>
               )}
+              <button
+                type="button"
+                onClick={() => void handleWaitPom()}
+                className="px-4 py-3 bg-transparent hover:bg-white/5 border border-white/20 text-gray-200 rounded-full text-xs font-bold uppercase tracking-wider transition-all flex items-center gap-1.5 cursor-pointer"
+                title="Neuer Spieltag ohne Sieger: leere Karten mit Ladebalken, bis ausgewertet ist"
+              >
+                <Timer className="w-4 h-4" />
+                <span>Auf {waitDay}. Spieltag umstellen</span>
+              </button>
               <button
                 type="button"
                 onClick={handleClearPom}

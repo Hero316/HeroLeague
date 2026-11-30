@@ -71,6 +71,7 @@ const HeroOneAdmin = lazyPage(() => import('./components/HeroOneAdmin'));
 // Admin-Vorschau „Starting Five" (/starting-five) – nur für Super-Admins.
 const StartingFiveSection = lazyPage(() => import('./components/StartingFiveSection'));
 import { effectivePermissions } from './lib/permissions';
+import { setMatchdayStarts } from './lib/playerCards';
 import SpielberichtPage from './components/SpielberichtPage';
 import WertungenPage from './components/WertungenPage';
 
@@ -321,9 +322,10 @@ export default function App() {
       if (seq !== fetchSeq.current) return; // inzwischen neuer geladen
       setTeams(dataTeams);
       setMatches(dataMatches);
+      setMatchdayStarts(dataMatches); // ▲/▼ auf den Karten: 3 Tage vor dem nächsten Spieltag ausblenden
       setSeasons(dataSeasons);
       setDemo(dataDemo);
-      setPom(dataPom && dataPom.name?.trim() ? dataPom : null);
+      setPom(dataPom && (dataPom.name?.trim() || (dataPom.matchday ?? 0) > 0) ? dataPom : null);
     } catch (err) {
       console.error('Fehler beim Laden der Liga-Daten', err);
     } finally {
@@ -336,7 +338,7 @@ export default function App() {
   useEffect(() => {
     if (!sessionUser) return;
     apiFetch<PlayerOfMonth>('/api/player-of-the-month')
-      .then((p) => setPom(p && p.name?.trim() ? p : null))
+      .then((p) => setPom(p && (p.name?.trim() || (p.matchday ?? 0) > 0) ? p : null))
       .catch(() => {});
   }, [sessionUser?.role]);
 
