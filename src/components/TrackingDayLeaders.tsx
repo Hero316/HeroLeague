@@ -3,12 +3,15 @@ import { ArrowDown, ArrowUp } from 'lucide-react';
 import type { ActionCounts, Match, MatchPlayerStat, ScoringConfig, StatRole } from '../types';
 import { assistRanking, matchdayRanking, scorerRanking } from '../lib/trackingAwards';
 import type { TrackStatusMap } from '../lib/stats';
+import { startingFive, type FivePlayer, type StartingFive } from '../lib/startingFive';
 
 // ===========================================================================
 // Statistik-Center → Spieltag: kleine Live-Übersicht über den Spielen.
-// Top 5 je Spieler des Tages, Torhüter des Tages, Torjäger und Vorlagen –
+// Top 10 je Spieler des Tages, Torhüter des Tages, Torjäger und Vorlagen –
 // gezählt werden die Spiele, die auf „Fertig" stehen. Pfeile zeigen, wie sich
 // der Platz durch das zuletzt fertig gemeldete Spiel verändert hat.
+// Darunter die Starting Five des Abends samt Bank (gleiche Rechnung wie
+// /starting-five, lib/startingFive.ts) – „neu" = durch das letzte Spiel reingekommen.
 // ===========================================================================
 
 interface Row {
@@ -28,6 +31,10 @@ interface Entry {
   move: number | 'neu' | 0; // Plätze gewonnen (+) / verloren (−) durch das letzte Spiel
 }
 
+const TOP = 10;
+// Spieltag-Schlüssel nur für die Rechnung (startingFive erwartet einen Liga-Schlüssel).
+const LIVE_SEASON = 'live';
+const LIVE_DAY = 1;
 const note = (n: number) => n.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const any = (c: ActionCounts) => Object.values(c).some((v) => v > 0);
 
@@ -70,9 +77,9 @@ export default function TrackingDayLeaders({
       nameOf: (x: T) => string,
     ): Entry[] => {
       const prevRank = new Map(prev.map((x, i) => [keyOf(x), i]));
-      return now.slice(0, 5).map((x, i) => {
+      return now.slice(0, TOP).map((x, i) => {
         const p = prevRank.get(keyOf(x));
-        const move: Entry['move'] = done.length < 2 ? 0 : p === undefined || p >= 5 ? 'neu' : p - i;
+        const move: Entry['move'] = done.length < 2 ? 0 : p === undefined || p >= TOP ? 'neu' : p - i;
         return { key: keyOf(x), name: nameOf(x), team: teamNames.get(teamOf(x)) ?? teamOf(x), value: valueOf(x), move };
       });
     };
@@ -85,8 +92,24 @@ export default function TrackingDayLeaders({
         .filter((p) => p.role === 'keeper')
         .sort((a, b) => b.avgNote - a.avgNote || b.score - a.score);
 
+    const fiveOf = (ids: Set<string>): StartingFive | null =>
+      startingFive(
+        pick(ids).map((x) => ({ ...x, dayKey: `s:${LIVE_SEASON}:${LIVE_DAY}` })),
+        LIVE_SEASON,
+        cfg,
+        LIVE_DAY
+      );
+    const five = fiveOf(all);
+    const fiveBefore = done.length >= 2 ? fiveOf(before) : null;
+    const startersBefore = new Set(
+      fiveBefore ? [...fiveBefore.starters.off, ...fiveBefore.starters.def, ...(fiveBefore.starters.gk ? [fiveBefore.starters.gk] : [])].map((p) => kOf({ teamId: p.teamId, playerName: p.name })) : []
+    );
+
     return {
       games: done.length,
+      five,
+      fiveNew: (p: FivePlayer) => !!fiveBefore && !startersBefore.has(kOf({ teamId: p.teamId, playerName: p.name })),
+      teamName: (id: string) => teamNames.get(id) ?? id,
       cols: [
         { title: 'Spieler des Tages', tone: 'text-brand-accent-light', list: build<P>(players(all), players(before), kOf, (p) => note(p.avgNote), (p) => p.teamId, (p) => p.playerName) },
         { title: 'Torhüter des Tages', tone: 'text-[#E9C46A]', list: build<P>(keepers(all), keepers(before), kOf, (p) => note(p.avgNote), (p) => p.teamId, (p) => p.playerName) },
@@ -127,6 +150,49 @@ export default function TrackingDayLeaders({
           </div>
         ))}
       </div>
+      {data.five && <FiveLive five={data.five} isNew={data.fiveNew} teamName={data.teamName} />}
+    </div>
+  );
+}
+
+// Starting Five des Abends (live) + Bank – kompakt als Aufstellung.
+function FiveLive({ five, isNew, teamName }: { five: StartingFive; isNew: (p: FivePlayer) => boolean; teamName: (id: string) => string }) {
+  const line = (label: string, list: FivePlayer[], bench: boolean) => (
+    <div className="min-w-0">
+      <div className="text-[9px] font-black uppercase tracking-[.14em] text-hl-dim mb-1">{label}</div>
+      {list.length === 0 ? (
+        <div className="text-[12px] text-hl-faint">–</div>
+      ) : (
+        <ul className="space-y-1">
+          {list.map((p) => (
+            <li key={`${p.teamId}::${p.name}`} className="flex items-center gap-2 min-w-0 text-[12.5px]">
+              {p.potd && !bench && <span className="shrink-0 text-[11px]" title="Spieler des Tages">⭐</span>}
+              <span className="min-w-0 flex-1 truncate">
+                <span className="font-semibold text-hl-text">{p.name}</span>
+                <span className="text-hl-faint"> · {teamName(p.teamId)}</span>
+              </span>
+              {!bench && isNew(p) && <span className="shrink-0 text-[9px] font-black uppercase tracking-wider text-brand-accent-light">neu</span>}
+              <span className="shrink-0 font-display font-black tabular-nums text-white">{note(p.note)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+  const block = (title: string, tone: string, part: StartingFive['starters'], bench: boolean) => (
+    <div className={`hl-card p-3 min-w-0 ${bench ? 'opacity-80' : ''}`}>
+      <div className={`font-display font-black uppercase tracking-tight text-[13px] mb-2 ${tone}`}>{title}</div>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        {line('Offensive', part.off, bench)}
+        {line('Defensive', part.def, bench)}
+        {line('Torwart', part.gk ? [part.gk] : [], bench)}
+      </div>
+    </div>
+  );
+  return (
+    <div className="mt-2.5 grid grid-cols-1 xl:grid-cols-2 gap-2.5">
+      {block('Starting Five', 'text-[#E9C46A]', five.starters, false)}
+      {block('Bank', 'text-hl-mute', five.bench, true)}
     </div>
   );
 }
