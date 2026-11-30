@@ -784,6 +784,8 @@ export interface ActionCounts {
   gk_goal_against: number; // Gegentor als Torwart
   penalty_save: number; // gehaltener Strafstoß
   gk_position_save: number; // Standparade
+  foul: number; // Foul begangen (zählt automatisch auch als verlorener Zweikampf)
+  fouled: number; // gefoult worden (zählt automatisch auch als gewonnenes Dribbling)
 }
 
 export type ActionKey = keyof ActionCounts;

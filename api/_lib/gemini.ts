@@ -54,6 +54,8 @@ export const ACTION_CATALOG: ActionDef[] = [
   { key: 'gk_goal_against', label: 'Gegentor (Torwart)', hint: 'Torwart kassiert ein Tor. Nur Torwart.' },
   { key: 'gk_position_save', label: 'Standparade', hint: 'Standparade – einfache/neutrale Parade OHNE großes Eingreifen: Torwart steht richtig und wird angeschossen, "schießt ihn an", "direkt auf den Torwart", "Torwart steht gut", "sichere Beute", "nimmt den Ball auf", "fängt den Ball", "kein Problem für den Torwart". Nur Torwart.' },
   { key: 'penalty_save', label: 'Gehaltener Elfmeter', hint: 'Torwart hält einen Strafstoß. Nur Torwart.' },
+  { key: 'foul', label: 'Foul begangen', hint: 'der Spieler, der FOULT: "foult X", "X wird von ihm gefoult", "holt X von den Beinen", "Foul von ihm", "zieht am Trikot", "tritt X um". Nur foul ausgeben – die App zählt es automatisch als verlorenen Zweikampf (duel_lost) mit; gib NICHT zusätzlich duel_lost aus.' },
+  { key: 'fouled', label: 'Gefoult worden', hint: 'der Spieler, der GEFOULT wird: "wird gefoult", "wird von Y gefoult", "holt ein Foul raus", "wird umgehauen". Nur fouled ausgeben – die App zählt es automatisch als gewonnenes Dribbling (dribble_won) mit; gib NICHT zusätzlich dribble_won aus.' },
 ];
 
 export const ACTION_KEYS = ACTION_CATALOG.map((a) => a.key);
@@ -211,6 +213,7 @@ Jede Taste ist ein EIGENER Zähler, der nur nach OBEN geht. Jedes Vorkommen eine
    - MEHRERE ausgespielte Gegner in EINER Aktion: „X dribbelt Y und Z aus" / „lässt Y und Z stehen" / „geht an Y und Z vorbei" → dribble_won für X so oft wie Gegner ausgespielt wurden (hier +2) UND duel_lost je Gegner (Y +1, Z +1). Beispiel: „Maik dribbelt Justin und Darius aus" → Maik dribble_won +2, Justin duel_lost +1, Darius duel_lost +1.
    - Abgefangener Pass: „X fängt den Pass von Y ab" → interception für X UND pass_fail für Y.
    - Geblockter Schuss: „Y blockt den Schuss von X" → shot_blocked_off für X UND shot_blocked_def für Y.
+   - Foul: „X wird von Y gefoult" / „Y foult X" / „Foul von Y an X" → fouled für X UND foul für Y. NUR diese beiden ausgeben – die App zählt automatisch dribble_won für X und duel_lost für Y mit (NICHT zusätzlich ausgeben). Ist nur einer genannt, nur dessen Aktion.
    (d) VORLAGE (assist) AUTOMATISCH ERKENNEN – auch wenn das Wort „Vorlage" NICHT fällt. Prüfe bei JEDEM Tor, was direkt davor passiert ist:
    - VORLAGE: X spielt einen Pass (auch Flanke, Ecke, Querpass, Steckpass, Rückpass) zu einem Mitspieler Y, und Y erzielt DIREKT danach das Tor – ohne eigene Aktion dazwischen. Dann: assist für X (statt pass_ok bzw. key_pass) und goal für Y.
      Beispiel: „Adrian Süß passt auf Matteo Süß, Matteo schießt – Tor!" → assist für Adrian Süß, goal für Matteo Süß.
