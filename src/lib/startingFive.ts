@@ -20,10 +20,8 @@ import { leagueDayKey } from './stats';
 //  • Spieler des Spieltages: der gespeicherte (falls für diesen Spieltag gepflegt),
 //    sonst die beste Note. Er steht immer in der Starting Five.
 //  • Torwart: In der Starting Five steht der Torwart des Spieltages (gespeichert,
-//    sonst dieselbe Regel wie der Vorschlag im Admin = Goldener Handschuh des
-//    Abends). Auf der Bank der Beste der übrigen Torhüter nach allen vier
-//    Torwartwerten (Stellungsspiel, Paraden, Passspiel, Sicherheit) – so wird
-//    auch ein mitspielender Torwart belohnt.
+//    sonst die beste Torwart-Note des Abends – dieselbe Regel wie der Vorschlag
+//    im Admin). Auf der Bank der Torwart mit der nächstbesten Note.
 // Liest nur – verändert keine Daten.
 // ===========================================================================
 
@@ -97,11 +95,8 @@ export function startingFive(
     : undefined;
   const kotd = storedKeeper ?? keepers[0];
   const gk = kotd ? { ...toKeeper(kotd), kotd: true } : null;
-  const benchGk =
-    keepers
-      .filter((c) => c !== kotd)
-      .map(toKeeper)
-      .sort((a, b) => b.score - a.score || b.note - a.note)[0] ?? null;
+  const nextKeeper = keepers.find((c) => c !== kotd); // nach Note sortiert (rankDay)
+  const benchGk = nextKeeper ? toKeeper(nextKeeper) : null;
 
   // --- Feldspieler ------------------------------------------------------
   // Reihenfolge = Spieltagsnote (dieselbe Rangliste wie „Spieler des Spieltages").
