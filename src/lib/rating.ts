@@ -40,6 +40,8 @@ export function emptyCounts(): ActionCounts {
     gk_goal_against: 0,
     penalty_save: 0,
     gk_position_save: 0,
+    foul: 0,
+    fouled: 0,
   };
 }
 

@@ -39,6 +39,10 @@ export const DEFAULT_SCORING: ScoringConfig = {
     shot_blocked_off: -0.03,
     shot_blocked_def: 0.2,
     gk_position_save: 0.05,
+    // Foul: wirkt über die gekoppelte Aktion (verlorener Zweikampf bzw.
+    // gewonnenes Dribbling) – hier bewusst 0 Zusatz, sonst doppelt.
+    foul: 0.0,
+    fouled: 0.0,
   },
   cleanSheetBonus: 0.4,
   // factor bleibt aus Kompatibilität im Typ, ist aber immer 1: Note = Start + Summe.
@@ -189,6 +193,8 @@ export const ACTION_META: ActionMeta[] = [
   { key: 'turnover', label: 'Ballverlust', short: 'Ballv.', icon: '⚠', group: 'Sonstiges', tone: 'negative', sign: -1 },
   { key: 'own_goal', label: 'Eigentor', short: 'ET', icon: '🙈', group: 'Sonstiges', tone: 'negative', sign: -1 },
   { key: 'penalty_goal', label: 'Strafstoßtor', short: 'Elfm.', icon: 'P', group: 'Sonstiges', tone: 'special', sign: 0 },
+  { key: 'foul', label: 'Foul begangen', short: 'Foul', icon: '🟨', group: 'Sonstiges', tone: 'negative', sign: -1, hint: 'zählt automatisch auch als verlorener Zweikampf – beim Gefoulten „Gefoult“ drücken.' },
+  { key: 'fouled', label: 'Gefoult worden', short: 'Gefoult', icon: '🤕', group: 'Sonstiges', tone: 'positive', sign: 1, hint: 'zählt automatisch auch als gewonnenes Dribbling – beim Foulenden „Foul“ drücken.' },
   { key: 'save', label: 'Parade', short: 'Parade', icon: '🧤', group: 'Torwart', tone: 'positive', sign: 1, keeperOnly: true },
   { key: 'save_top', label: 'Glanzparade', short: 'Glanz', icon: '🔥', group: 'Torwart', tone: 'special', sign: 1, keeperOnly: true, hint: 'zählt automatisch auch als Parade – NICHT zusätzlich „Parade“ drücken. Gibt einen kleinen Zuschlag obendrauf.' },
   { key: 'gk_goal_against', label: 'Gegentor', short: 'Gegent.', icon: '🥅', group: 'Torwart', tone: 'negative', sign: -1, keeperOnly: true },
@@ -218,4 +224,9 @@ export const COUPLED_ACTIONS: Partial<Record<ActionKey, ActionKey>> = {
   // Eine Glanzparade IST eine Parade: sie zählt in die Paradenquote, in den
   // Goldenen Handschuh und in die Karte – plus den kleinen Zuschlag.
   save_top: 'save',
+  // „X wird von Y gefoult": Y hat den Zweikampf verloren (nur mit Foul zu
+  // stoppen), X hat das Dribbling gewonnen. Das Foul selbst zählt zusätzlich
+  // als eigene Statistik.
+  foul: 'duel_lost',
+  fouled: 'dribble_won',
 };
