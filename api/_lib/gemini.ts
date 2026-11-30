@@ -35,8 +35,8 @@ export const ACTION_CATALOG: ActionDef[] = [
   { key: 'pass_fail', label: 'Fehlpass', hint: 'Pass kommt nicht an, "verspringt", "Fehlpass", "zu ungenau", "vertändelt den Pass"' },
   { key: 'key_pass', label: 'Schlüsselpass', hint: 'gefährlicher Pass, der eine Torchance einleitet: Steilpass, tödlicher Pass, Zuckerpass, "legt auf" – UND jeder angekommene Pass, den der Sprecher HERVORHEBT oder bewertet: "schwerer Pass", "guter Pass", "starker Pass", "krasser Pass", "geiler Pass", "super Pass", "klasse Pass", "toller Pass", "feiner Pass", "schöner Pass", "genialer Pass", "Traumpass", "Hammerpass", "Wahnsinnspass", "was für ein Pass". Im Zweifel zwischen pass_ok und key_pass: Wertung/Begeisterung hörbar → key_pass. Nur key_pass ausgeben – die App zählt ihn automatisch als pass_ok.' },
   { key: 'assist', label: 'Assist', hint: 'Vorlage – der Pass, nach dem der Mitspieler DIREKT ein Tor macht (siehe Regel 3d). "Vorlage von", "bereitet das Tor vor", "assistiert" – aber auch ohne dieses Wort automatisch erkennen.' },
-  { key: 'shot_on', label: 'Torschuss', hint: 'Schuss aufs Tor ohne Tor: gehalten oder geblockt vom Torwart, "prüft den Keeper", "aufs Tor" – UND jeder Schuss an Pfosten, Latte oder Querlatte ("an den Pfosten", "an die Latte", "Lattenkracher", "Aluminium", "trifft nur den Pfosten", "knallt an die Latte"). Pfosten/Latte ist IMMER shot_on, NIE shot_miss.' },
-  { key: 'shot_miss', label: 'Fehlschuss', hint: 'Schuss, der das Tor verfehlt, OHNE Pfosten/Latte zu treffen: daneben, drüber, vorbei, "verzieht", "weit drüber". Pfosten oder Latte ist KEIN Fehlschuss, sondern shot_on.' },
+  { key: 'shot_on', label: 'Torschuss', hint: 'Schuss aufs Tor, gehalten oder geblockt vom Torwart, "prüft den Keeper", "aufs Tor".' },
+  { key: 'shot_miss', label: 'Fehlschuss', hint: 'Schuss daneben/drüber/an den Pfosten, "verzieht", "vorbei".' },
   { key: 'shot_blocked_off', label: 'Schuss geblockt (offensiv)', hint: 'eigener Schuss wird von einem Gegner geblockt.' },
   { key: 'goal', label: 'Tor', hint: 'erzieltes Tor, "trifft", "macht das Tor", "Netz". Ein Tor zählt automatisch als Schuss – gib NICHT zusätzlich shot_on aus.' },
   { key: 'goal_header', label: 'Kopfballtor', hint: 'Tor mit dem KOPF: "köpft ein", "Kopfball ins Netz", "per Kopf", "Kopfballtor". Nur goal_header ausgeben – die App zählt es automatisch als normales Tor (goal) mit.' },
@@ -198,7 +198,6 @@ Jede Taste ist ein EIGENER Zähler, der nur nach OBEN geht. Jedes Vorkommen eine
    - Tor (goal) ODER verwandelter Elfmeter (penalty_goal) → zusätzlich gk_goal_against für den Torwart der GEGNERISCHEN Mannschaft.
    - Eigentor (own_goal) → gk_goal_against für den Torwart der EIGENEN Mannschaft (der Mannschaft des Eigentor-Schützen).
    - Schuss, den der Torwart hält/pariert/aufnimmt (KEIN Tor) → shot_on für den Schützen UND save für den gegnerischen Torwart.
-   - Schuss an Pfosten oder Latte (KEIN Tor, Torwart nicht beteiligt) → NUR shot_on für den Schützen (kein save, kein gk_goal_against). Lenkt der Torwart den Ball an Pfosten/Latte, zusätzlich save für ihn.
    - Gehaltener Elfmeter → penalty_save für den Torwart UND shot_on für den Schützen.
 
    (b) Derselbe Spieler – diese Aktionen gehören zusammen und werden BEIDE gezählt:
