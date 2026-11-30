@@ -766,7 +766,7 @@ export interface ActionCounts {
   key_pass: number; // Schlüsselpass (Teilmenge der erfolgreichen Pässe)
   assist: number; // Vorlage (letzter Pass vor dem Tor)
   shot_on: number; // Torschuss aufs Tor, gehalten
-  shot_miss: number; // Fehlschuss (vorbei / drüber) – Pfosten/Latte zählt als Torschuss (shot_on)
+  shot_miss: number; // Fehlschuss (vorbei / Pfosten)
   shot_blocked_off: number; // eigener Schuss geblockt (offensiv)
   goal: number; // Tor – zählt automatisch als Torschuss, NICHT zusätzlich als shot_on
   goal_header: number; // Kopfballtor – reine Teilmenge von `goal` (gleiche Punkte, nur Statistik)
