@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Settings } from 'lucide-react';
+import { Hourglass, Loader } from 'lucide-react';
 import type { MatchPlayerStat, Partner, PlayerCard, PlayerOfMonth, ScoringConfig, StatRole, Team } from '../types';
 import { awardView, fmtNote, latestTrackedMatchday } from '../lib/awards';
 import { cardForPlayer } from '../lib/playerCards';
@@ -203,11 +203,12 @@ function AwardSide({
 const dayWord = (day: number | null) => (day && day > 0 ? `${day}. Spieltages` : 'Spieltages');
 
 // Leerer Platz (noch niemand gekürt): nur Überschrift + Wartekarte – links wie rechts gleich.
-// Wartekarte: drehendes Zahnrad in der freien Mitte der Karte („wird ausgewertet").
-function Gear({ accent }: { accent: string }) {
+// Wartekarte: Sanduhr in der freien Mitte der Karte, die sich immer wieder auf
+// den Kopf dreht („wird ausgewertet").
+function Hourglass_({ accent }: { accent: string }) {
   return (
     <div className="absolute z-40 inset-x-0 top-[30%] flex justify-center pointer-events-none" aria-hidden="true">
-      <Settings className="w-[34%] h-auto aspect-square animate-[spin_5s_linear_infinite] motion-reduce:animate-[spin_12s_linear_infinite]" style={{ color: accent, filter: `drop-shadow(0 0 14px ${accent}66)` }} strokeWidth={1.6} />
+      <Hourglass className="w-[30%] h-auto aspect-square hl-hourglass" style={{ color: accent, filter: `drop-shadow(0 0 14px ${accent}66)` }} strokeWidth={1.7} />
     </div>
   );
 }
@@ -221,7 +222,7 @@ function EvaluationBar({ day, progress }: { day: number | null; progress?: { pct
     <div className="mx-auto mb-8 sm:mb-10 w-full max-w-[680px]" role="status" aria-live="polite">
       <div className="rounded-2xl border border-[#22DFC9]/30 bg-[linear-gradient(100deg,rgba(34,223,201,.10),rgba(233,196,106,.06))] px-4 py-4 sm:px-6 sm:py-5">
         <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-          <Settings className="w-6 h-6 sm:w-7 sm:h-7 shrink-0 text-[#22DFC9] animate-[spin_5s_linear_infinite] motion-reduce:animate-[spin_12s_linear_infinite]" strokeWidth={1.8} aria-hidden="true" />
+          <Loader className="w-6 h-6 sm:w-7 sm:h-7 shrink-0 text-[#22DFC9] animate-[spin_1.6s_linear_infinite] motion-reduce:animate-[spin_4s_linear_infinite]" strokeWidth={2.2} aria-hidden="true" />
           <div className="min-w-0 flex-1">
             <div className="font-display font-black uppercase tracking-tight text-white leading-none text-[19px] sm:text-[26px]">
               {day ? `Spieltag ${day} wird ausgewertet` : 'Spieltag wird ausgewertet'}
@@ -259,7 +260,7 @@ function PlaceholderSide({ role, side, day, loading = false }: { role: StatRole;
       <div aria-hidden="true" />
       <div className="relative mt-4 sm:mt-5 shrink-0 w-[150px] sm:w-[220px] xl:w-[240px]">
         <FifaCard card={pendingCard(role)} name="" pending mark="" label={role === 'field' ? 'Spieler' : 'Torwart'} />
-        {loading && <Gear accent={accent} />}
+        {loading && <Hourglass_ accent={accent} />}
       </div>
     </div>
   );

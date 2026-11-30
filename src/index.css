@@ -47,6 +47,10 @@
 @keyframes hlLoadbar { 0% { transform: translateX(-110%); } 100% { transform: translateX(310%); } }
 .hl-loadbar { animation: hlLoadbar 1.6s cubic-bezier(.45,.05,.55,.95) infinite; }
 @media (prefers-reduced-motion: reduce) { .hl-loadbar { animation-duration: 3.2s; } }
+/* Sanduhr der Wartekarten: kurz stehen, dann auf den Kopf drehen – immer wieder */
+@keyframes hlHourglass { 0%, 40% { transform: rotate(0deg); } 50%, 90% { transform: rotate(180deg); } 100% { transform: rotate(360deg); } }
+.hl-hourglass { animation: hlHourglass 2.6s cubic-bezier(.65,0,.35,1) infinite; }
+@media (prefers-reduced-motion: reduce) { .hl-hourglass { animation-duration: 6s; } }
 @keyframes hlMarquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 .hl-marquee-track { display: inline-flex; width: max-content; animation: hlMarquee 22s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .hl-marquee-track { animation: none; } }
