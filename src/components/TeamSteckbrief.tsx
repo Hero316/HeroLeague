@@ -61,7 +61,7 @@ interface SquadMember {
   ges: number | null; // Kartenwert (nur mit Tracking)
   tierAccent: string | null;
   keeper: boolean;
-  badge: string; // ⚽ / 🅰 / ⭐ / 🧤 – Bester des Teams in dieser Kategorie
+  badges: string[]; // ⚽ / ⭐ / 🅰 / 🧤 – alle Kategorien, in denen er der Beste im Team ist
 }
 // Team-Werte aus den getrackten Aktionen aller Spieler.
 interface TeamTotals {
@@ -116,8 +116,14 @@ export default function TeamSteckbrief({
   const squad = useMemo<SquadMember[]>(() => {
     if (!showSquad || !teamId) return [];
     const b = best as { scorer: { playerName: string } | null; assist: { playerName: string } | null; player: { playerName: string } | null; keeper: { playerName: string } | null } | null;
-    const badgeOf = (n: string) =>
-      b?.scorer?.playerName === n ? '⚽' : b?.player?.playerName === n ? '⭐' : b?.keeper?.playerName === n ? '🧤' : b?.assist?.playerName === n ? '🅰' : '';
+    // Alle Auszeichnungen eines Spielers (z. B. Top-Torschütze UND Bester Spieler UND Top-Vorlagen).
+    const badgesOf = (n: string) =>
+      [
+        b?.scorer?.playerName === n && '⚽',
+        b?.player?.playerName === n && '⭐',
+        b?.assist?.playerName === n && '🅰',
+        b?.keeper?.playerName === n && '🧤',
+      ].filter(Boolean) as string[];
     return players
       .filter((p) => p.teamId === teamId)
       .map((p) => {
@@ -131,7 +137,7 @@ export default function TeamSteckbrief({
           ges: c ? c.card.ges : null,
           tierAccent: c ? TIER[c.card.tier].accent : null,
           keeper: c?.role === 'keeper' || (p.gamesInGoal > 0 && p.gamesInGoal >= p.matchesPlayed / 2),
-          badge: badgeOf(p.name),
+          badges: badgesOf(p.name),
         };
       })
       .sort((x, y) => (y.ges ?? -1) - (x.ges ?? -1) || y.goals - x.goals || x.name.localeCompare(y.name));
@@ -450,7 +456,13 @@ function TeamCard({
                         {m.ges}
                       </span>
                     )}
-                    {m.badge && <span style={{ position: 'absolute', right: -5, top: -5, fontSize: 11, lineHeight: 1 }}>{m.badge}</span>}
+                    {m.badges.length > 0 && (
+                      <span style={{ position: 'absolute', right: -5, top: -5, display: 'flex', gap: 1, fontSize: 11, lineHeight: 1 }}>
+                        {m.badges.map((b) => (
+                          <span key={b}>{b}</span>
+                        ))}
+                      </span>
+                    )}
                   </div>
                   {first && <div style={{ marginTop: 5, fontSize: 7.5, color: 'rgba(255,255,255,.55)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', lineHeight: 1.1 }}>{first}</div>}
                   <div style={{ marginTop: first ? 0 : 5, fontFamily: display, fontWeight: 900, textTransform: 'uppercase', fontSize: 10, lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{last}</div>
