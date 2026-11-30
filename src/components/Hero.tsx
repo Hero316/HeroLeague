@@ -350,6 +350,7 @@ export default function Hero({ teams, matches, players, seasonLabel, seasonNumbe
             seasonId={seasonId}
             sponsor={sponsor}
             onSelectTeam={onSelectTeam}
+            progress={trackingProgress[0] ?? null}
             buttons={
               <>
                 <button onClick={() => onNavigate('heroone')} className={primaryBtn}>

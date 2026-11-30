@@ -43,6 +43,10 @@
 
 /* Aufstellungs-Laufband unten im Stream (fliegt kurz durch). Inhalt ist
    doppelt vorhanden → -50% läuft nahtlos. */
+/* Ladebalken der Wartekarten (Auszeichnungen des Spieltages) */
+@keyframes hlLoadbar { 0% { transform: translateX(-110%); } 100% { transform: translateX(310%); } }
+.hl-loadbar { animation: hlLoadbar 1.6s cubic-bezier(.45,.05,.55,.95) infinite; }
+@media (prefers-reduced-motion: reduce) { .hl-loadbar { animation-duration: 3.2s; } }
 @keyframes hlMarquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 .hl-marquee-track { display: inline-flex; width: max-content; animation: hlMarquee 22s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .hl-marquee-track { animation: none; } }

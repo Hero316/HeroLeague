@@ -26,6 +26,8 @@ interface Props {
   sponsor?: Partner;
   onSelectTeam?: (teamId: string, playerName?: string) => void;
   buttons?: ReactNode;
+  // Auswertung des Spieltages läuft (Tracking-Fortschritt in %), für die Wartekarten.
+  progress?: { matchday: number; pct: number } | null;
 }
 
 const TEAL = '#22DFC9';
@@ -200,7 +202,26 @@ function AwardSide({
 const dayWord = (day: number | null) => (day && day > 0 ? `${day}. Spieltages` : 'Spieltages');
 
 // Leerer Platz (noch niemand gekürt): nur Überschrift + Wartekarte – links wie rechts gleich.
-function PlaceholderSide({ role, side, day }: { role: StatRole; side: 'left' | 'right'; day: number | null }) {
+// Ladebalken IN der Wartekarte (freie Mitte der Karte): läuft ständig durch; ist
+// die Auswertung gestartet, füllt er sich zusätzlich bis zum aktuellen Stand (in %).
+function LoadingBar({ accent, pct }: { accent: string; pct?: number }) {
+  return (
+    <div className="absolute z-40 left-[12%] right-[12%] top-[36%] pointer-events-none">
+      <div className="relative h-2 sm:h-2.5 rounded-full bg-white/10 overflow-hidden" role="progressbar" aria-label="Wird ausgewertet" aria-valuenow={pct}>
+        {pct !== undefined && (
+          <div className="absolute inset-y-0 left-0 rounded-full transition-[width] duration-700" style={{ width: `${Math.max(4, Math.min(100, pct))}%`, background: `${accent}aa` }} />
+        )}
+        <div className="absolute inset-y-0 left-0 w-1/3 rounded-full hl-loadbar" style={{ background: `linear-gradient(90deg, transparent, ${accent}, transparent)` }} />
+      </div>
+      <div className="mt-2 sm:mt-2.5 flex flex-col items-center text-center font-sans font-bold uppercase tracking-[1.2px] text-[9px] sm:text-[11px] text-white/70">
+        <span>Wird ausgewertet</span>
+        {pct !== undefined && <span className="mt-1 font-display font-black tabular-nums text-[18px] sm:text-[26px] leading-none tracking-normal" style={{ color: accent }}>{pct} %</span>}
+      </div>
+    </div>
+  );
+}
+
+function PlaceholderSide({ role, side, day, loading = false, pct }: { role: StatRole; side: 'left' | 'right'; day: number | null; loading?: boolean; pct?: number }) {
   const accent = role === 'field' ? TEAL : GOLD;
   return (
     <div className={`row-span-3 grid grid-rows-subgrid justify-items-center text-center min-w-0 ${side === 'left' ? 'lg:justify-items-end lg:text-right' : 'lg:justify-items-start lg:text-left'}`}>
@@ -214,8 +235,9 @@ function PlaceholderSide({ role, side, day }: { role: StatRole; side: 'left' | '
       </h2>
       {/* leere Namenszeile – hält die Karte auf einer Höhe mit der Gegenseite */}
       <div aria-hidden="true" />
-      <div className="mt-4 sm:mt-5 shrink-0 w-[150px] sm:w-[220px] xl:w-[240px]">
+      <div className="relative mt-4 sm:mt-5 shrink-0 w-[150px] sm:w-[220px] xl:w-[240px]">
         <FifaCard card={pendingCard(role)} name="" pending mark="" label={role === 'field' ? 'Spieler' : 'Torwart'} />
+        {loading && <LoadingBar accent={accent} pct={pct} />}
       </div>
     </div>
   );
@@ -244,6 +266,10 @@ export default function AwardsSlide(props: Props) {
           )
         : null;
 
+  // Wartestand (neuer Spieltag, noch keine Sieger): Ladebalken unter den Karten.
+  const waiting = !hasName(player.name);
+  const pct = props.progress && props.progress.matchday === day ? props.progress.pct : undefined;
+
   return (
     <div className="relative w-full max-w-[1320px] mx-auto px-4 sm:px-10 pt-8 pb-24 sm:pt-8 sm:pb-24">
       {/* Kopf: „präsentiert von" + Sponsor-Logo (klickbar) untereinander */}
@@ -252,8 +278,8 @@ export default function AwardsSlide(props: Props) {
       {/* Die beiden Auszeichnungen – spiegelsymmetrisch zur Mittellinie */}
       <div className="relative mt-8 sm:mt-10 grid grid-cols-2 grid-rows-[auto_auto_auto] gap-x-3 sm:gap-x-10 lg:gap-x-14 items-start">
         <div className="hidden lg:block absolute left-1/2 -translate-x-1/2 top-4 bottom-4 w-px bg-gradient-to-b from-transparent via-white/15 to-transparent" />
-        {hasName(player.name) ? <AwardSide side="left" data={player} pom={pom} day={day} props={props} /> : <PlaceholderSide role="field" side="left" day={day} />}
-        {keeper ? <AwardSide side="right" data={keeper} pom={pom} day={day} props={props} /> : <PlaceholderSide role="keeper" side="right" day={day} />}
+        {hasName(player.name) ? <AwardSide side="left" data={player} pom={pom} day={day} props={props} /> : <PlaceholderSide role="field" side="left" day={day} loading pct={pct} />}
+        {keeper ? <AwardSide side="right" data={keeper} pom={pom} day={day} props={props} /> : <PlaceholderSide role="keeper" side="right" day={day} loading={waiting} pct={pct} />}
       </div>
 
       {buttons && <div className="mt-8 sm:mt-9 flex gap-3 justify-center flex-wrap">{buttons}</div>}

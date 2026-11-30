@@ -76,6 +76,35 @@ export function latestLeagueDay(rows: MatchPlayerStat[]): string | null {
   return best;
 }
 
+// --- ▲/▼ „gelockt": 3 Tage vor dem nächsten Spieltag ---------------------
+// Das Plus/Minus seit dem letzten Spieltag verschwindet 3 Tage vor dem Anstoß
+// des NÄCHSTEN Spieltages – ab dann ist die Karte einfach der aktuelle Wert.
+// Wird dieser Spieltag veröffentlicht, zeigt ▲/▼ wieder seine Veränderung.
+// Den Spielplan liefert App.tsx (setMatchdayStarts), sobald die Spiele geladen sind.
+const DELTA_LOCK_MS = 3 * 24 * 60 * 60 * 1000;
+let matchdayStarts = new Map<string, number>(); // "s:<saison>:<spieltag>" → Anstoß des Abends (ms)
+
+export function setMatchdayStarts(matches: { seasonId?: string; matchday: number; date: string; time?: string }[]): void {
+  const next = new Map<string, number>();
+  for (const m of matches) {
+    if (!m.seasonId || !m.matchday || !m.date) continue;
+    const t = new Date(`${m.date}T${/^\d{2}:\d{2}$/.test(m.time ?? '') ? m.time : '00:00'}:00`).getTime();
+    if (!Number.isFinite(t)) continue;
+    const k = `s:${m.seasonId}:${m.matchday}`;
+    const cur = next.get(k);
+    if (cur === undefined || t < cur) next.set(k, t);
+  }
+  matchdayStarts = next;
+}
+
+// true = ▲/▼ für diesen (neuesten) Spieltag nicht mehr zeigen.
+export function deltaLocked(latestDay: string | null, now = Date.now()): boolean {
+  const m = latestDay ? /^s:(.+):(\d+)$/.exec(latestDay) : null;
+  if (!m) return false;
+  const start = matchdayStarts.get(`s:${m[1]}:${Number(m[2]) + 1}`);
+  return start !== undefined && now >= start - DELTA_LOCK_MS;
+}
+
 // Gesamtwert jetzt minus Gesamtwert VOR dem neuesten Spieltag. null = nichts
 // anzeigen (Spieler war am neuesten Spieltag nicht dabei, oder es gibt noch
 // keinen früheren Stand). `build` baut die Karte mit genau denselben Regeln wie
@@ -87,6 +116,7 @@ export function cardGesDelta(
   buildPrev: (rows: MatchPlayerStat[]) => PlayerCard | null = build // Vorher-Wert (siehe deltaBaselineCfg)
 ): number | null {
   if (!latestDay || !playerRows.some((r) => r.dayKey === latestDay)) return null;
+  if (deltaLocked(latestDay)) return null; // 3 Tage vor dem nächsten Spieltag: kein ▲/▼ mehr
   const before = playerRows.filter((r) => r.dayKey !== latestDay);
   if (before.length === 0) return null;
   const now = build(playerRows);
