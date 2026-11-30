@@ -47,6 +47,10 @@
 @keyframes hlLoadbar { 0% { transform: translateX(-110%); } 100% { transform: translateX(310%); } }
 .hl-loadbar { animation: hlLoadbar 1.6s cubic-bezier(.45,.05,.55,.95) infinite; }
 @media (prefers-reduced-motion: reduce) { .hl-loadbar { animation-duration: 3.2s; } }
+/* Tracking „Starting Five live": neu reingekommener Spieler leuchtet kurz auf */
+@keyframes hlFiveNew { 0% { transform: scale(.85); opacity: 0; } 35% { transform: scale(1.08); opacity: 1; } 55% { transform: scale(1); } 100% { transform: scale(1); } }
+.hl-five-new { animation: hlFiveNew .9s cubic-bezier(.2,.8,.2,1) both; }
+@media (prefers-reduced-motion: reduce) { .hl-five-new { animation: none; } }
 /* Sanduhr der Wartekarten: kurz stehen, dann auf den Kopf drehen – immer wieder */
 @keyframes hlHourglass { 0%, 40% { transform: rotate(0deg); } 50%, 90% { transform: rotate(180deg); } 100% { transform: rotate(360deg); } }
 .hl-hourglass { animation: hlHourglass 2.6s cubic-bezier(.65,0,.35,1) infinite; }

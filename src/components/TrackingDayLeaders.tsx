@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { ArrowDown, ArrowUp } from 'lucide-react';
+import { ArrowDown, ArrowUp, Star } from 'lucide-react';
+import PlayerPlaceholder from './PlayerPlaceholder';
 import type { ActionCounts, Match, MatchPlayerStat, ScoringConfig, StatRole } from '../types';
 import { assistRanking, matchdayRanking, scorerRanking } from '../lib/trackingAwards';
 import type { TrackStatusMap } from '../lib/stats';
@@ -21,6 +22,7 @@ interface Row {
   role: StatRole;
   counts: ActionCounts;
   out?: boolean;
+  imageUrl?: string;
 }
 
 interface Entry {
@@ -56,12 +58,14 @@ export default function TrackingDayLeaders({
       .sort((a, b) => a.at.localeCompare(b.at));
     if (!done.length) return null;
     const teamNames = new Map<string, string>();
+    const images = new Map<string, string>(); // `${teamId}::${name}` → Kaderfoto
     const stats: MatchPlayerStat[] = [];
     for (const [k, r] of Object.entries(rows)) {
       const matchId = k.split('::')[0];
       // Gleiche Regel wie überall: „Spielt nicht" nie, Feldspieler nur mit Aktion, Torwart immer.
       if (r.out || (r.role !== 'keeper' && !any(r.counts))) continue;
       teamNames.set(r.teamId, r.teamName);
+      if (r.imageUrl && !images.has(`${r.teamId}::${r.playerName}`)) images.set(`${r.teamId}::${r.playerName}`, r.imageUrl);
       stats.push({ dayKey: '', matchId, teamId: r.teamId, playerName: r.playerName, role: r.role, counts: r.counts });
     }
     const all = new Set(done.map((d) => d.id));
@@ -105,9 +109,19 @@ export default function TrackingDayLeaders({
       fiveBefore ? [...fiveBefore.starters.off, ...fiveBefore.starters.def, ...(fiveBefore.starters.gk ? [fiveBefore.starters.gk] : [])].map((p) => kOf({ teamId: p.teamId, playerName: p.name })) : []
     );
 
+    const startersNow = five ? [...five.starters.off, ...five.starters.def, ...(five.starters.gk ? [five.starters.gk] : [])] : [];
+    const nowKeys = new Set(startersNow.map((p) => kOf({ teamId: p.teamId, playerName: p.name })));
+    const out = fiveBefore
+      ? [...fiveBefore.starters.off, ...fiveBefore.starters.def, ...(fiveBefore.starters.gk ? [fiveBefore.starters.gk] : [])].filter(
+          (p) => !nowKeys.has(kOf({ teamId: p.teamId, playerName: p.name }))
+        )
+      : [];
+
     return {
       games: done.length,
       five,
+      out,
+      imageOf: (p: FivePlayer) => images.get(`${p.teamId}::${p.name}`),
       fiveNew: (p: FivePlayer) => !!fiveBefore && !startersBefore.has(kOf({ teamId: p.teamId, playerName: p.name })),
       teamName: (id: string) => teamNames.get(id) ?? id,
       cols: [
@@ -150,49 +164,114 @@ export default function TrackingDayLeaders({
           </div>
         ))}
       </div>
-      {data.five && <FiveLive five={data.five} isNew={data.fiveNew} teamName={data.teamName} />}
+      {data.five && <FiveLive five={data.five} out={data.out} games={data.games} isNew={data.fiveNew} teamName={data.teamName} imageOf={data.imageOf} />}
     </div>
   );
 }
 
-// Starting Five des Abends (live) + Bank – kompakt als Aufstellung.
-function FiveLive({ five, isNew, teamName }: { five: StartingFive; isNew: (p: FivePlayer) => boolean; teamName: (id: string) => string }) {
-  const line = (label: string, list: FivePlayer[], bench: boolean) => (
-    <div className="min-w-0">
-      <div className="text-[9px] font-black uppercase tracking-[.14em] text-hl-dim mb-1">{label}</div>
-      {list.length === 0 ? (
-        <div className="text-[12px] text-hl-faint">–</div>
-      ) : (
-        <ul className="space-y-1">
-          {list.map((p) => (
-            <li key={`${p.teamId}::${p.name}`} className="flex items-center gap-2 min-w-0 text-[12.5px]">
-              {p.potd && !bench && <span className="shrink-0 text-[11px]" title="Spieler des Tages">⭐</span>}
-              <span className="min-w-0 flex-1 truncate">
-                <span className="font-semibold text-hl-text">{p.name}</span>
-                <span className="text-hl-faint"> · {teamName(p.teamId)}</span>
-              </span>
-              {!bench && isNew(p) && <span className="shrink-0 text-[9px] font-black uppercase tracking-wider text-brand-accent-light">neu</span>}
-              <span className="shrink-0 font-display font-black tabular-nums text-white">{note(p.note)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-  const block = (title: string, tone: string, part: StartingFive['starters'], bench: boolean) => (
-    <div className={`hl-card p-3 min-w-0 ${bench ? 'opacity-80' : ''}`}>
-      <div className={`font-display font-black uppercase tracking-tight text-[13px] mb-2 ${tone}`}>{title}</div>
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-        {line('Offensive', part.off, bench)}
-        {line('Defensive', part.def, bench)}
-        {line('Torwart', part.gk ? [part.gk] : [], bench)}
-      </div>
-    </div>
-  );
+// Starting Five des Abends (live) als kleines Spielfeld + Bank. Wer durch das
+// zuletzt fertige Spiel reingekommen ist, leuchtet auf („NEU"); wer rausgeflogen
+// ist, steht darunter. Rechnung: lib/startingFive.ts (wie /starting-five).
+const GOLD = '#E9C46A';
+const TEAL = '#22DFC9';
+interface FiveProps {
+  five: StartingFive;
+  out: FivePlayer[];
+  games: number;
+  isNew: (p: FivePlayer) => boolean;
+  teamName: (id: string) => string;
+  imageOf: (p: FivePlayer) => string | undefined;
+}
+
+function Slot({ p, bench, props }: { p: FivePlayer; bench?: boolean; props: FiveProps }) {
+  const img = props.imageOf(p);
+  const fresh = !bench && props.isNew(p);
+  const ring = p.potd && !bench ? GOLD : fresh ? TEAL : 'rgba(255,255,255,.18)';
   return (
-    <div className="mt-2.5 grid grid-cols-1 xl:grid-cols-2 gap-2.5">
-      {block('Starting Five', 'text-[#E9C46A]', five.starters, false)}
-      {block('Bank', 'text-hl-mute', five.bench, true)}
+    <div className={`relative flex flex-col items-center min-w-0 ${bench ? 'w-[68px] sm:w-[76px]' : 'w-[78px] sm:w-[96px]'} ${fresh ? 'hl-five-new' : ''}`}>
+      <div className="relative">
+        <div
+          className={`${bench ? 'w-11 h-11 sm:w-12 sm:h-12 rounded-xl' : 'w-14 h-14 sm:w-[68px] sm:h-[68px] rounded-2xl'} overflow-hidden border-2 bg-black/40`}
+          style={{ borderColor: ring, boxShadow: p.potd && !bench ? `0 0 18px -2px ${GOLD}99` : fresh ? `0 0 16px -3px ${TEAL}aa` : undefined }}
+        >
+          {img ? <img src={img} alt="" className="w-full h-full object-cover" loading="lazy" /> : <PlayerPlaceholder name={p.name} className="w-full h-full text-[15px]" />}
+        </div>
+        {p.potd && !bench && (
+          <span className="absolute -top-2 -left-2 w-6 h-6 rounded-full grid place-items-center shadow" style={{ background: GOLD }} title="Spieler des Tages">
+            <Star className="w-3.5 h-3.5 text-[#5A4210] fill-[#5A4210]" />
+          </span>
+        )}
+        {fresh && (
+          <span className="absolute -top-2 -right-3 px-1.5 py-0.5 rounded-md text-[8.5px] font-black uppercase tracking-wider text-[#04201c]" style={{ background: TEAL }}>
+            neu
+          </span>
+        )}
+        <span
+          className={`absolute left-1/2 -translate-x-1/2 -bottom-2.5 px-1.5 rounded-md bg-[#05090b] border font-display font-black tabular-nums leading-[18px] ${bench ? 'text-[11px]' : 'text-[13px]'}`}
+          style={{ borderColor: p.potd && !bench ? GOLD : 'rgba(255,255,255,.25)', color: p.potd && !bench ? GOLD : '#fff' }}
+        >
+          {note(p.note)}
+        </span>
+      </div>
+      <div className={`mt-3.5 w-full text-center truncate font-semibold text-hl-text ${bench ? 'text-[10px]' : 'text-[11.5px]'}`}>{p.name}</div>
+      <div className="w-full text-center truncate text-[9.5px] text-hl-faint">{props.teamName(p.teamId)}</div>
+    </div>
+  );
+}
+
+function FiveLive(props: FiveProps) {
+  const { five, out, games } = props;
+  const row = (label: string, list: FivePlayer[]) =>
+    list.length === 0 ? null : (
+      <div className="flex flex-col items-center">
+        <div className="mb-2 text-[9px] font-black uppercase tracking-[.18em] text-white/40">{label}</div>
+        <div className="flex justify-center gap-5 sm:gap-10">
+          {list.map((p) => (
+            <Slot key={`${p.teamId}::${p.name}`} p={p} props={props} />
+          ))}
+        </div>
+      </div>
+    );
+  const bench = [...five.bench.off, ...five.bench.def, ...(five.bench.gk ? [five.bench.gk] : [])];
+  return (
+    <div className="mt-2.5 hl-card p-3 sm:p-4 min-w-0">
+      <div className="flex items-baseline justify-between gap-3 mb-3">
+        <div className="font-display font-black uppercase tracking-tight text-[15px] sm:text-[17px]" style={{ color: GOLD }}>
+          Starting Five
+        </div>
+        <div className="text-[10px] font-bold uppercase tracking-[1.5px] text-hl-dim">nach {games} {games === 1 ? 'Spiel' : 'Spielen'}</div>
+      </div>
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,340px)] gap-3 items-start">
+        {/* Spielfeld */}
+        <div
+          className="relative rounded-2xl border border-white/10 overflow-hidden px-2 pt-4 pb-5 sm:px-4"
+          style={{ background: 'linear-gradient(180deg, rgba(34,223,201,.12), rgba(8,26,22,.6) 55%, rgba(6,14,15,.9))' }}
+        >
+          <div className="absolute inset-2.5 rounded-xl border border-white/[.07] pointer-events-none" aria-hidden="true" />
+          <div className="absolute left-2.5 right-2.5 top-1/2 h-px bg-white/[.07] pointer-events-none" aria-hidden="true" />
+          <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-24 h-24 rounded-full border border-white/[.07] pointer-events-none" aria-hidden="true" />
+          <div className="relative flex flex-col gap-5">
+            {row('Offensive', five.starters.off)}
+            {row('Defensive', five.starters.def)}
+            {row('Torwart', five.starters.gk ? [five.starters.gk] : [])}
+          </div>
+        </div>
+        {/* Bank + wer rausgeflogen ist */}
+        <div className="min-w-0">
+          <div className="mb-2 text-[9px] font-black uppercase tracking-[.18em] text-white/40">Bank</div>
+          <div className="flex flex-wrap gap-x-2 gap-y-3 opacity-80">
+            {bench.map((p) => (
+              <Slot key={`${p.teamId}::${p.name}`} p={p} bench props={props} />
+            ))}
+          </div>
+          {out.length > 0 && (
+            <div className="mt-4 text-[11.5px] text-rose-300/90 min-w-0">
+              <span className="font-black uppercase tracking-wider text-[9.5px] mr-1.5">Raus</span>
+              {out.map((p) => p.name).join(', ')}
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
