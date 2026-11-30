@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { SignJWT, jwtVerify } from 'jose';
+import { timingSafeEqual } from 'node:crypto';
 import type { UserRole, AdminPermission, UserStatus } from '../../src/types';
 import { sql } from './db.js';
 import { AREA_IDS, effectivePermissions, normalizePermissions, cleanPermissions, storePermissions } from './perms.js';
@@ -261,6 +262,35 @@ export function requirePermission(...perms: AdminPermission[]): (handler: Handle
     if (!session) return res.status(401).json({ error: 'Nicht angemeldet' });
     if (!hasPermission(session, ...perms)) return res.status(403).json({ error: 'Keine Berechtigung für diese Aktion.' });
     return handler(req, res);
+  };
+}
+
+// --- Claude-Anbindung (Agent-Schlüssel) ---------------------------------------
+// Damit Claude auf Zuruf GENAU diese Einstellungen ändern kann, ohne Admin-Login:
+// Score-Einstellungen (Punkte je Aktion) und Spieler/Torwart des Spieltages.
+// Der Schlüssel steht nur als Vercel-Umgebungsvariable HL_AGENT_KEY (mind. 32
+// Zeichen) und wird im Header „X-HL-Agent-Key" geschickt. Ohne gesetzte Variable
+// ist die Anbindung komplett aus. Andere Endpunkte kennen den Schlüssel nicht.
+const AGENT_HEADER = 'x-hl-agent-key';
+export function isAgentRequest(req: VercelRequest): boolean {
+  const expected = process.env.HL_AGENT_KEY;
+  if (!expected || expected.length < 32) return false;
+  const raw = req.headers[AGENT_HEADER];
+  const got = Array.isArray(raw) ? raw[0] : raw;
+  if (typeof got !== 'string' || !got) return false;
+  const a = Buffer.from(got);
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+// Wie requirePermission – zusätzlich darf die Claude-Anbindung (nur wo ausdrücklich verwendet).
+export function requirePermissionOrAgent(...perms: AdminPermission[]): (handler: Handler) => Handler {
+  return (handler) => async (req, res) => {
+    if (isAgentRequest(req)) {
+      console.log(`[agent] ${req.method} ${req.url}`);
+      return handler(req, res);
+    }
+    return requirePermission(...perms)(handler)(req, res);
   };
 }
 
