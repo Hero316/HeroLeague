@@ -2535,6 +2535,16 @@ function PlayerCard({
           >
             {note.toFixed(1)}
           </div>
+          {/* Tore + Vorlagen dieses Spiels – klein auf dem Foto, damit die Karte
+              nicht größer wird (sonst müsste man für die Stats den Pro-Modus verlassen). */}
+          <div
+            className="absolute -bottom-1 -left-1 h-7 px-2 rounded-lg flex items-center gap-1.5 bg-black/80 border border-white/20 text-[11px] font-black tabular-nums text-white leading-none pointer-events-none"
+            title={`${row.counts.goal || 0} Tore · ${row.counts.assist || 0} Vorlagen`}
+          >
+            <span>⚽:{row.counts.goal || 0}</span>
+            <span className="text-white/35">·</span>
+            <span>A:{row.counts.assist || 0}</span>
+          </div>
           {onSetPhoto && (
             <button
               type="button"
