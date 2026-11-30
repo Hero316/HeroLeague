@@ -3488,6 +3488,41 @@ function ScoringPanel({ cfg, onSave, onClose }: { cfg: ScoringConfig; onSave: (c
 
 
         <div className="overflow-y-auto px-5 py-4 space-y-6">
+          {/* Vorschlag (Dez. 2026): positive Aktionen +30 %, Torhüter neu ausbalanciert –
+              Spieler des Tages ~9, Ø-Spiel ~7. Füllt nur aus, gespeichert wird erst mit „Speichern". */}
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#E9C46A]/35 bg-[#E9C46A]/[.06] px-3 py-2.5">
+            <span className="min-w-0 flex-1 text-[11.5px] text-hl-soft">Vorschlag: positive Aktionen +30 %, Paraden deutlich stärker.</span>
+            <button
+              type="button"
+              onClick={() =>
+                setDraft((d) => ({
+                  ...d,
+                  cleanSheetBonus: 0.25,
+                  points: {
+                    ...d.points,
+                    goal: 0.96,
+                    assist: 0.52,
+                    key_pass: 0.2,
+                    pass_ok: 0.1,
+                    shot_on: 0.13,
+                    dribble_won: 0.17,
+                    duel_won: 0.1,
+                    interception: 0.17,
+                    shot_blocked_def: 0.21,
+                    penalty_goal: 0.26,
+                    penalty_save: 0.52,
+                    save: 0.22,
+                    save_top: 0.08,
+                    gk_position_save: 0.08,
+                    gk_goal_against: -0.2,
+                  },
+                }))
+              }
+              className="shrink-0 px-3 py-1.5 rounded-lg border border-[#E9C46A]/50 bg-[#E9C46A]/15 text-[#E9C46A] text-[11px] font-black uppercase tracking-wider cursor-pointer hover:bg-[#E9C46A]/25"
+            >
+              Vorschlag einsetzen
+            </button>
+          </div>
           <section>
             <h3 className="text-[11px] uppercase tracking-[2px] text-hl-dim mb-2">Note je Aktion</h3>
             <p className="text-[11px] text-hl-dim mb-2 leading-relaxed">
