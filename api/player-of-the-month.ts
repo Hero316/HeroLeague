@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { sql } from './_lib/db.js';
-import { requirePermission, getSession, hasPermission } from './_lib/auth.js';
+import { requirePermission, requirePermissionOrAgent, getSession, hasPermission } from './_lib/auth.js';
 import { badRequest, isNonEmptyString } from './_lib/validate.js';
 import { DEFAULT_PLAYER_OF_MONTH } from './_lib/seed.js';
 
@@ -18,7 +18,7 @@ function cleanKeeper(raw: unknown) {
   return { name, club: str(o.club, 80), teamId: str(o.teamId, 80), image: typeof o.image === 'string' ? o.image.trim() : '' };
 }
 
-const savePom = requirePermission('awards')(async (req: VercelRequest, res: VercelResponse) => {
+const savePom = requirePermissionOrAgent('awards')(async (req: VercelRequest, res: VercelResponse) => {
   const { name, club, teamId, goals, assists, image, matchday, sponsorId, keeper } = req.body ?? {};
   // Ohne Spieler nur als „Wartestand": neuer Spieltag steht schon da, die Karten
   // sind noch leer (Auswertung läuft). Dafür muss eine Spieltag-Nummer gesetzt sein.

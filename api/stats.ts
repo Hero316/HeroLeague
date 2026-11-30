@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { sql } from './_lib/db.js';
-import { requirePermission, requireSuperadmin, getSession, hasPermission } from './_lib/auth.js';
+import { requirePermission, requirePermissionOrAgent, requireSuperadmin, getSession, hasPermission } from './_lib/auth.js';
 import type { SessionPayload } from './_lib/auth.js';
 import { badRequest, isNonEmptyString } from './_lib/validate.js';
 import { sheetInfo } from './_lib/gsheets.js';
@@ -148,7 +148,7 @@ async function visibleLive(session: SessionPayload | null): Promise<{ days: stri
 
 // --- Schreib-Handler (Staff) -----------------------------------------------
 
-const saveScoring = requirePermission('tracking')(async (req: VercelRequest, res: VercelResponse) => {
+const saveScoring = requirePermissionOrAgent('tracking')(async (req: VercelRequest, res: VercelResponse) => {
   const body = req.body;
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     return badRequest(res, 'Ungültige Einstellungen.');
