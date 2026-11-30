@@ -767,7 +767,7 @@ export default function AdminPanel({
       setAwardRows(rows);
       setAwardCfg(cfg);
       const days = trackedMatchdays(rows, currentSeasonId);
-      setAwardDay((d) => (d && days.includes(d) ? d : days[days.length - 1] ?? 0));
+      setAwardDay((d) => (d && days.includes(d) ? d : 0)); // 0 → neuester Spieltag (siehe awardDays)
     } catch {
       /* keine Tracking-Daten erreichbar */
     } finally {
@@ -779,9 +779,28 @@ export default function AdminPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canManagePom, currentSeasonId]);
 
-  const awardDays = useMemo(() => trackedMatchdays(awardRows, currentSeasonId), [awardRows, currentSeasonId]);
-  // Nächster Spieltag für „Auf N. Spieltag umstellen" (siehe handleWaitPom).
-  const waitDay = pomName.trim() ? Math.max(pomMatchday, awardDays[awardDays.length - 1] ?? 0) + 1 : Math.max(pomMatchday, 1);
+  // Auswählbar: alle getrackten Spieltage UND alle schon gespielten – auch wenn
+  // noch kein Spiel davon im Tracking angefasst ist (dann: „Auf N. Spieltag umstellen").
+  const trackedDays = useMemo(() => trackedMatchdays(awardRows, currentSeasonId), [awardRows, currentSeasonId]);
+  const awardDays = useMemo(() => {
+    const set = new Set(trackedDays);
+    for (const m of matches) {
+      if (m.seasonId === currentSeasonId && m.matchday > 0 && (m.status === 'beendet' || m.status === 'live')) set.add(m.matchday);
+    }
+    return [...set].sort((a, b) => a - b);
+  }, [trackedDays, matches, currentSeasonId]);
+  useEffect(() => {
+    if (awardDays.length && !awardDays.includes(awardDay)) setAwardDay(awardDays[awardDays.length - 1]);
+  }, [awardDays, awardDay]);
+  const awardDayTracked = trackedDays.includes(awardDay);
+  // Spieltag für „Auf N. Spieltag umstellen" (siehe handleWaitPom): der gewählte,
+  // wenn er noch keine Tracking-Daten hat – sonst der nächste nach dem letzten.
+  const waitDay =
+    awardDay && !awardDayTracked
+      ? awardDay
+      : pomName.trim()
+        ? Math.max(pomMatchday, trackedDays[trackedDays.length - 1] ?? 0) + 1
+        : Math.max(pomMatchday, 1);
   const awardField = useMemo(
     () => (awardCfg && awardDay ? rankDay(awardRows, currentSeasonId, awardCfg, awardDay, 'field') : []),
     [awardRows, awardCfg, awardDay, currentSeasonId]
@@ -2480,7 +2499,7 @@ export default function AdminPanel({
                 {awardDays.length === 0 && <option value={0}>– kein Spieltag live –</option>}
                 {awardDays.map((d) => (
                   <option key={d} value={d}>
-                    {d}. Spieltag
+                    {d}. Spieltag{trackedDays.includes(d) ? '' : ' (noch nicht ausgewertet)'}
                   </option>
                 ))}
               </select>
@@ -2503,7 +2522,22 @@ export default function AdminPanel({
               </button>
             </div>
 
-            {awardDays.length === 0 ? (
+            {awardDay > 0 && !awardDayTracked ? (
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                <p className="text-xs text-gray-400 font-sans min-w-0 flex-1">
+                  Der {awardDay}. Spieltag ist noch nicht ausgewertet. Umstellen zeigt auf der Startseite „Spieler/Torwart des{' '}
+                  {awardDay}. Spieltages" mit Wartekarten und Ladebalken, bis ihr die Sieger eintragt.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void handleWaitPom()}
+                  className="shrink-0 inline-flex items-center gap-1.5 px-4 py-2 bg-[#E9C46A]/15 hover:bg-[#E9C46A]/25 border border-[#E9C46A]/45 text-[#E9C46A] rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer"
+                >
+                  <Timer className="w-4 h-4" />
+                  <span>Auf {awardDay}. Spieltag umstellen</span>
+                </button>
+              </div>
+            ) : awardDays.length === 0 ? (
               <p className="mt-3 text-xs text-gray-400 font-sans">
                 Noch kein Spieltag dieser Saison im Tracking live geschaltet. Solange könnt ihr unten von Hand auswählen –
                 auf der Startseite erscheint dann eine Foto-Kachel statt der FIFA-Karte.
