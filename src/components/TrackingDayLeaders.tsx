@@ -31,6 +31,7 @@ interface Entry {
   name: string;
   team: string;
   value: string;
+  games: number; // ausgewertete (fertige) Spiele dieses Spielers an dem Abend
   move: number | 'neu' | 0; // Plätze gewonnen (+) / verloren (−) durch das letzte Spiel
 }
 
@@ -80,12 +81,13 @@ export default function TrackingDayLeaders({
       valueOf: (x: T) => string,
       teamOf: (x: T) => string,
       nameOf: (x: T) => string,
+      gamesOf: (x: T) => number,
     ): Entry[] => {
       const prevRank = new Map(prev.map((x, i) => [keyOf(x), i]));
       return now.slice(0, TOP).map((x, i) => {
         const p = prevRank.get(keyOf(x));
         const move: Entry['move'] = done.length < 2 ? 0 : p === undefined || p >= TOP ? 'neu' : p - i;
-        return { key: keyOf(x), name: nameOf(x), team: teamNames.get(teamOf(x)) ?? teamOf(x), value: valueOf(x), move };
+        return { key: keyOf(x), name: nameOf(x), team: teamNames.get(teamOf(x)) ?? teamOf(x), value: valueOf(x), games: gamesOf(x), move };
       });
     };
     type P = ReturnType<typeof matchdayRanking>[number];
@@ -133,10 +135,10 @@ export default function TrackingDayLeaders({
       fiveNew: (p: FivePlayer) => !!fiveBefore && !startersBefore.has(kOf({ teamId: p.teamId, playerName: p.name })),
       teamName: (id: string) => teamNames.get(id) ?? id,
       cols: [
-        { title: 'Spieler des Tages', tone: 'text-brand-accent-light', list: build<P>(players(all), players(before), kOf, (p) => note(p.avgNote), (p) => p.teamId, (p) => p.playerName) },
-        { title: 'Torhüter des Tages', tone: 'text-[#E9C46A]', list: build<P>(keepers(all), keepers(before), kOf, (p) => note(p.avgNote), (p) => p.teamId, (p) => p.playerName) },
-        { title: 'Torjäger des Tages', tone: 'text-white', list: build<S>(scorerRanking(pick(all), cfg), scorerRanking(pick(before), cfg), kOf, (s) => `${s.goals}`, (s) => s.teamId, (s) => s.playerName) },
-        { title: 'Vorlagen des Tages', tone: 'text-white', list: build<S>(assistRanking(pick(all), cfg), assistRanking(pick(before), cfg), kOf, (s) => `${s.assists}`, (s) => s.teamId, (s) => s.playerName) },
+        { title: 'Spieler des Tages', tone: 'text-brand-accent-light', list: build<P>(players(all), players(before), kOf, (p) => note(p.avgNote), (p) => p.teamId, (p) => p.playerName, (p) => p.games) },
+        { title: 'Torhüter des Tages', tone: 'text-[#E9C46A]', list: build<P>(keepers(all), keepers(before), kOf, (p) => note(p.avgNote), (p) => p.teamId, (p) => p.playerName, (p) => p.games) },
+        { title: 'Torjäger des Tages', tone: 'text-white', list: build<S>(scorerRanking(pick(all), cfg), scorerRanking(pick(before), cfg), kOf, (s) => `${s.goals}`, (s) => s.teamId, (s) => s.playerName, (s) => s.games) },
+        { title: 'Vorlagen des Tages', tone: 'text-white', list: build<S>(assistRanking(pick(all), cfg), assistRanking(pick(before), cfg), kOf, (s) => `${s.assists}`, (s) => s.teamId, (s) => s.playerName, (s) => s.games) },
       ],
     };
   }, [rows, dayMatches, statusOf, cfg]);
@@ -164,6 +166,9 @@ export default function TrackingDayLeaders({
                       <span className="text-hl-faint"> · {e.team}</span>
                     </span>
                     <Move move={e.move} />
+                    <span className="shrink-0 w-8 text-right text-[10.5px] tabular-nums text-hl-faint" title={`${e.games} ${e.games === 1 ? 'Spiel' : 'Spiele'} ausgewertet`}>
+                      {e.games} Sp.
+                    </span>
                     <span className="shrink-0 font-display font-black tabular-nums text-white">{e.value}</span>
                   </li>
                 ))}
