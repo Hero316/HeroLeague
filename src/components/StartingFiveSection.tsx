@@ -7,9 +7,9 @@ import { startingFive, type FivePlayer } from '../lib/startingFive';
 import FifaCard from './FifaCard';
 
 // ===========================================================================
-// Abschnitt „Starting Five" (nur Admin-Vorschau unter /starting-five).
+// Abschnitt „First Team" (nur Admin-Vorschau unter /starting-five).
 // Aufstellung des Spieltages im Kleinfeld-Look: 2 Offensive, 2 Defensive,
-// 1 Torwart – darunter die Bank (2 + 2 + 1), etwas zurückgenommen.
+// 1 Torwart – darunter das Second Team (2 + 2 + 1), etwas zurückgenommen.
 // Jede Karte ist die normale Saisonkarte (unverändert), daneben die
 // Spieltagsnote dieses Abends. Der Spieler des Spieltages bekommt den goldenen
 // Rahmen mit Stern. Auswahl, welcher Spieltag gezeigt wird.
@@ -138,7 +138,7 @@ export default function StartingFiveSection({
         <span className="inline-flex items-center rounded-full border border-white/15 bg-white/[.04] px-3 py-1 font-sans font-bold uppercase tracking-[2px] text-[9.5px] text-white/55">
           Vorschau · nur Admins
         </span>
-        <h2 className="font-display font-black uppercase text-white text-[34px] sm:text-5xl leading-none tracking-tight">Starting Five</h2>
+        <h2 className="font-display font-black uppercase text-white text-[34px] sm:text-5xl leading-none tracking-tight">First Team</h2>
         {days.length > 0 && (
           <div className="mt-1 flex flex-wrap justify-center gap-1.5" role="group" aria-label="Spieltag wählen">
             {days.map((d) => (
@@ -181,9 +181,9 @@ export default function StartingFiveSection({
             </div>
           </div>
 
-          {/* Bank */}
+          {/* Second Team */}
           <div className="mt-10 sm:mt-12 mx-auto max-w-[1100px]">
-            <div className="mb-5 text-center font-display font-black uppercase text-white/80 text-[22px] sm:text-[26px] leading-none tracking-tight">Bank</div>
+            <div className="mb-5 text-center font-display font-black uppercase text-white/80 text-[22px] sm:text-[26px] leading-none tracking-tight">Second Team</div>
             <div className="flex flex-wrap justify-center items-start gap-x-8 lg:gap-x-12 gap-y-6">
               <Row label={POS_LABEL.off} players={five.bench.off} ctx={ctx} bench />
               <Row label={POS_LABEL.def} players={five.bench.def} ctx={ctx} bench />
