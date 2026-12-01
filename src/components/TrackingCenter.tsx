@@ -399,7 +399,7 @@ export default function TrackingCenter({
   //    ausgeblendet (aus der Spiel-Verwaltung, `absent`).
   // Bei Events (kein rk) wird nicht nach Aufstellung gefiltert.
   const squadFor = useCallback(
-    (key: string, rk: string | null, absent?: Set<string>, rmap?: RosterMap): { name: string; role: StatRole; number?: number; imageUrl?: string }[] => {
+    (key: string, rk: string | null, absent?: Set<string>, rmap?: RosterMap): { name: string; role: StatRole; number?: number; imageUrl?: string; keeperSet?: boolean }[] => {
       // Event-Modus: zuerst der EIGENE Event-Kader (namensbasiert), sonst der
       // gleichnamige Liga-Verein. So lassen sich auch reine Gastteams tracken.
       if (selectedEvent) {
@@ -421,6 +421,7 @@ export default function TrackingCenter({
             return {
               name: p.name,
               role: (p.name === keeperName ? 'keeper' : 'field') as StatRole,
+              keeperSet: !!eveningKeeper,
               number: (p as { number?: number }).number ?? fromClub?.number,
               imageUrl: (p as { imageUrl?: string }).imageUrl || fromClub?.imageUrl,
             };
@@ -444,6 +445,7 @@ export default function TrackingCenter({
           role: p.name === keeper ? ('keeper' as StatRole) : ('field' as StatRole),
           number: p.number,
           imageUrl: p.imageUrl,
+          keeperSet: !!rt?.goalkeeper,
         }));
     },
     [resolveTeam, rosterState, selectedEvent]
@@ -480,11 +482,13 @@ export default function TrackingCenter({
           ([m.homeTeamId, m.awayTeamId] as const).forEach((tid) => {
             const teamName = resolveTeam(tid)?.name ?? tid;
             const squad = squadFor(tid, rk, absentByTeam[tid], rmap);
-            // Ist für das Team ein Torwart bestimmt (Aufstellung/Anwesenheit oder
+            // Ist für den Abend ein Torwart bestimmt (Anwesenheit/Torwart oder
             // Schiedsrichter-Modus), gilt DIESE Zuordnung – auch für bereits
-            // getrackte Spieler. Nur wenn kein Torwart bestimmt ist, greift die
-            // zuletzt getrackte/manuell im Tracker gesetzte Rolle.
-            const teamHasKeeper = squad.some((p) => p.role === 'keeper');
+            // getrackte Spieler. Der feste Torwart-Haken im Kader ist nur eine
+            // Vorauswahl: Er überschreibt NIE eine im Tracker gesetzte Rolle
+            // (sonst landet z. B. ein Torwart, der an dem Abend auf dem Feld
+            // stand, nach dem Neuladen wieder im Tor).
+            const teamHasKeeper = squad.some((p) => p.role === 'keeper' && p.keeperSet);
             squad.forEach((pl) => {
               const k = rowKey(m.id, tid, pl.name);
               const sv = savedMap[k];
