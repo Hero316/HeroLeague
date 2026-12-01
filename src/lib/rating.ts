@@ -118,9 +118,20 @@ export function countCleanSheets(rows: { role: StatRole; counts: ActionCounts }[
 }
 
 // Note eines Spiels: base + factor · Rohscore, begrenzt auf [min, max].
+// Oberhalb des „Knicks" (Standard 8,0) wird es immer schwerer: der Teil über dem
+// Knick nähert sich nur noch langsam dem Maximum – bis zum Knick geht es wie
+// gewohnt schnell hoch, eine 10,0 braucht dagegen ein außergewöhnliches Spiel.
+//   Note = Knick + (Max − Knick) · (1 − e^(−(linear − Knick) / (Max − Knick)))
+// Beispiel (Knick 8): linear 9 → 8,8 · linear 10 → 9,3 · linear 12 → 9,7.
 export function matchNote(c: ActionCounts, cfg: ScoringConfig, role: StatRole = 'field'): number {
-  const raw = cfg.rating.base + cfg.rating.factor * rohscore(c, cfg, role);
-  return round2(clamp(raw, cfg.rating.min, cfg.rating.max));
+  const { base, factor, min, max } = cfg.rating;
+  const knee = cfg.rating.knee ?? 8;
+  let note = base + factor * rohscore(c, cfg, role);
+  if (knee < max && note > knee) {
+    const room = max - knee;
+    note = knee + room * (1 - Math.exp(-(note - knee) / room));
+  }
+  return round2(clamp(note, min, max));
 }
 
 // --- Quoten (Saison) --------------------------------------------------------

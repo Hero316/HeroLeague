@@ -3580,14 +3580,16 @@ function ScoringPanel({ cfg, onSave, onClose }: { cfg: ScoringConfig; onSave: (c
 
           <section>
             <h3 className="text-[11px] uppercase tracking-[2px] text-hl-dim mb-2">Note</h3>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               <NumField label="Start" value={draft.rating.base} step={0.1} onChange={(v) => setDraft((d) => ({ ...d, rating: { ...d.rating, base: v } }))} />
               <NumField label="Minimum" value={draft.rating.min} step={0.5} onChange={(v) => setDraft((d) => ({ ...d, rating: { ...d.rating, min: v } }))} />
               <NumField label="Maximum" value={draft.rating.max} step={0.5} onChange={(v) => setDraft((d) => ({ ...d, rating: { ...d.rating, max: v } }))} />
+              <NumField label="Ab hier schwerer" value={draft.rating.knee ?? 8} step={0.5} onChange={(v) => setDraft((d) => ({ ...d, rating: { ...d.rating, knee: v } }))} />
             </div>
             <p className="text-[11px] text-hl-dim mt-2 leading-relaxed">
-              Note eines Spiels = <b>Start</b> + Summe aller Aktionen oben, begrenzt auf Minimum–Maximum. Zu viele 9–10er? Dann einzelne
-              Aktionen oben kleiner machen. Wirkt sofort auf alle Noten – auch rückwirkend.
+              Note eines Spiels = <b>Start</b> + Summe aller Aktionen oben, begrenzt auf Minimum–Maximum. Über <b>„Ab hier schwerer"</b>
+              steigt die Note nur noch gebremst Richtung Maximum – eine 10,0 braucht ein außergewöhnliches Spiel (Wert = Maximum: aus).
+              Wirkt sofort auf alle Noten – auch rückwirkend.
             </p>
           </section>
 

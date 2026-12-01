@@ -808,6 +808,10 @@ export interface RatingRegler {
   factor: number; // Note-Änderung je Rohscore-Punkt (0,20)
   min: number; // Untergrenze (1,00)
   max: number; // Obergrenze (10,00)
+  // Ab dieser Note wird es schwerer, weiter zu steigen: darüber nähert sich die
+  // Note nur noch langsam dem Maximum (eine 10,0 ist so kaum zu erreichen).
+  // Fehlt der Wert → Standard 8,0. Wert ≥ Maximum = aus (wie früher linear).
+  knee?: number;
 }
 
 // Elite-Index eines Kartenattributs: Ziel-Quote und Ziel-Menge (Index 1,00),
