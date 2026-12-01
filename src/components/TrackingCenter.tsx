@@ -3491,7 +3491,7 @@ function ScoringPanel({ cfg, onSave, onClose }: { cfg: ScoringConfig; onSave: (c
           {/* Vorschlag (Dez. 2026): positive Aktionen +30 %, Torhüter neu ausbalanciert –
               Spieler des Tages ~9, Ø-Spiel ~7. Füllt nur aus, gespeichert wird erst mit „Speichern". */}
           <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#E9C46A]/35 bg-[#E9C46A]/[.06] px-3 py-2.5">
-            <span className="min-w-0 flex-1 text-[11.5px] text-hl-soft">Vorschlag: positive Aktionen +30 %, Paraden deutlich stärker.</span>
+            <span className="min-w-0 flex-1 text-[11.5px] text-hl-soft">Vorschlag: positive Aktionen +30 %, Paraden deutlich stärker. „Alte Werte" = Stand davor.</span>
             <button
               type="button"
               onClick={() =>
@@ -3521,6 +3521,37 @@ function ScoringPanel({ cfg, onSave, onClose }: { cfg: ScoringConfig; onSave: (c
               className="shrink-0 px-3 py-1.5 rounded-lg border border-[#E9C46A]/50 bg-[#E9C46A]/15 text-[#E9C46A] text-[11px] font-black uppercase tracking-wider cursor-pointer hover:bg-[#E9C46A]/25"
             >
               Vorschlag einsetzen
+            </button>
+            {/* Zurück auf den Stand VOR dem Vorschlag (gespeicherte Werte bis 30.11.2026). */}
+            <button
+              type="button"
+              onClick={() =>
+                setDraft((d) => ({
+                  ...d,
+                  cleanSheetBonus: 0.4,
+                  points: {
+                    ...d.points,
+                    goal: 0.74,
+                    assist: 0.4,
+                    key_pass: 0.15,
+                    pass_ok: 0.08,
+                    shot_on: 0.1,
+                    dribble_won: 0.13,
+                    duel_won: 0.08,
+                    interception: 0.13,
+                    shot_blocked_def: 0.16,
+                    penalty_goal: 0.2,
+                    penalty_save: 0.4,
+                    save: 0.06,
+                    save_top: 0.03,
+                    gk_position_save: 0.06,
+                    gk_goal_against: -0.11,
+                  },
+                }))
+              }
+              className="shrink-0 px-3 py-1.5 rounded-lg border border-white/15 bg-white/[.04] text-hl-soft text-[11px] font-black uppercase tracking-wider cursor-pointer hover:bg-white/10"
+            >
+              Alte Werte
             </button>
           </div>
           <section>
