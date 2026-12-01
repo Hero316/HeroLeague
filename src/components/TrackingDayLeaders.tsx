@@ -91,7 +91,14 @@ export default function TrackingDayLeaders({
     type P = ReturnType<typeof matchdayRanking>[number];
     type S = ReturnType<typeof scorerRanking>[number];
     const kOf = (x: { teamId: string; playerName: string }) => `${x.teamId}::${x.playerName}`;
-    const players = (ids: Set<string>) => matchdayRanking(pick(ids), cfg, ids).filter((p) => p.role === 'field');
+    // Reihenfolge = Spieltagsnote (Schnitt der Spielnoten), bei Gleichstand mehr
+    // Tore – dieselbe Regel wie „Spieler des Spieltages" (rankDay) und das First
+    // Team. Früher: Summe der Punkte über alle Spiele → wer schon mehr fertige
+    // Spiele hatte, stand vorne, auch mit schlechterer Note.
+    const players = (ids: Set<string>) =>
+      matchdayRanking(pick(ids), cfg, ids)
+        .filter((p) => p.role === 'field')
+        .sort((a, b) => Math.round(b.avgNote * 10) - Math.round(a.avgNote * 10) || b.total.goal - a.total.goal);
     const keepers = (ids: Set<string>) =>
       matchdayRanking(pick(ids), cfg, ids)
         .filter((p) => p.role === 'keeper')
