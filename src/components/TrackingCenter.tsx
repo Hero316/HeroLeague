@@ -93,6 +93,7 @@ import {
 } from '../lib/stats';
 import { usePolling } from '../lib/usePolling';
 import TrackingDayLeaders from './TrackingDayLeaders';
+import TrackingCardPeek from './TrackingCardPeek';
 import { VersionBar, VersionCompare, type VersionView } from './TrackingVersions';
 import { fetchMatchVersions, adoptVersion, deleteVersion, type TrackVersion } from '../lib/stats';
 
@@ -1246,6 +1247,8 @@ export default function TrackingCenter({
               statusOf={(id) => trackStatus[`${dayKey}|${id}`]}
               onStatus={changeTrackStatus}
               cfg={cfg}
+              dayKey={dayKey}
+              seasonId={seasonId}
             />
           ) : (
             <DayList
@@ -1579,8 +1582,12 @@ function DayView({
   statusOf,
   onStatus,
   cfg,
+  dayKey,
+  seasonId,
 }: {
   cfg: ScoringConfig;
+  dayKey: string;
+  seasonId: string;
   title: string;
   isEvent: boolean;
   dayMatches: Match[];
@@ -1668,6 +1675,19 @@ function DayView({
       </div>
 
       {!loading && <TrackingDayLeaders rows={rows} dayMatches={dayMatches} statusOf={statusOf} cfg={cfg} />}
+
+      {!loading && !isEvent && (
+        <TrackingCardPeek
+          key={dayKey}
+          rows={rows}
+          dayKey={dayKey}
+          seasonId={seasonId}
+          dayMatches={dayMatches}
+          statusOf={statusOf}
+          cfg={cfg}
+          resolveTeam={resolveTeam}
+        />
+      )}
 
       {loading ? (
         <div className="hl-card p-8 text-center text-hl-mute">Lade Daten…</div>
