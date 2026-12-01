@@ -120,13 +120,13 @@ export function countCleanSheets(rows: { role: StatRole; counts: ActionCounts }[
 }
 
 // Note eines Spiels: base + factor · Rohscore, begrenzt auf [min, max].
-// Bremse oben: Bis zur Note „knee" (Standard 8,0) geht es wie gewohnt schnell
+// Bremse oben: Bis zur Note „knee" (Standard 8,5) geht es wie gewohnt schnell
 // hoch. Darüber zählt jede weitere Aktion nur noch anteilig – die 10,0 gibt es
 // erst ab einer linearen Note von „tenAt" (Standard 12,5), z. B. 4 Tore + 1
-// Vorlage oder 3 Tore + 3 Vorlagen. Beispiel: linear 10,3 → 9,0 · 11,0 → 9,3.
+// Vorlage oder 3 Tore + 3 Vorlagen. Beispiel: linear 10,5 → 9,3 · 11,5 → 9,6.
 export function matchNote(c: ActionCounts, cfg: ScoringConfig, role: StatRole = 'field'): number {
   const { base, factor, min, max } = cfg.rating;
-  const knee = cfg.rating.knee ?? 8;
+  const knee = cfg.rating.knee ?? 8.5;
   const tenAt = Math.max(cfg.rating.tenAt ?? 12.5, max + 0.01);
   let note = base + factor * rohscore(c, cfg, role);
   if (knee < max && note > knee) note = knee + (note - knee) * ((max - knee) / (tenAt - knee));

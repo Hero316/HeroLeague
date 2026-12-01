@@ -3491,7 +3491,7 @@ function ScoringPanel({ cfg, onSave, onClose }: { cfg: ScoringConfig; onSave: (c
           {/* Vorschlag (Dez. 2026): positive Aktionen +30 %, Torhüter neu ausbalanciert –
               Spieler des Tages ~9, Ø-Spiel ~7. Füllt nur aus, gespeichert wird erst mit „Speichern". */}
           <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#E9C46A]/35 bg-[#E9C46A]/[.06] px-3 py-2.5">
-            <span className="min-w-0 flex-1 text-[11.5px] text-hl-soft">Vorschlag: positive Aktionen +30 %, Paraden deutlich stärker. „Alte Werte" = Stand davor.</span>
+            <span className="min-w-0 flex-1 text-[11.5px] text-hl-soft">Vorschlag: positive Aktionen +30 %, Paraden deutlich stärker. „Stand Spieltag 2" = alles wie vorher (ohne Bremse/Hattrick).</span>
             <button
               type="button"
               onClick={() =>
@@ -3522,13 +3522,16 @@ function ScoringPanel({ cfg, onSave, onClose }: { cfg: ScoringConfig; onSave: (c
             >
               Vorschlag einsetzen
             </button>
-            {/* Zurück auf den Stand VOR dem Vorschlag (gespeicherte Werte bis 30.11.2026). */}
+            {/* Zurück auf den kompletten Stand nach Spieltag 2 (gespeicherte Werte bis
+                30.11.2026): alte Punkte, Zu-null 0,40, KEINE Bremse, KEIN Hattrick-Bonus. */}
             <button
               type="button"
               onClick={() =>
                 setDraft((d) => ({
                   ...d,
                   cleanSheetBonus: 0.4,
+                  hattrickBonus: 0,
+                  rating: { ...d.rating, knee: d.rating.max, tenAt: 12.5 },
                   points: {
                     ...d.points,
                     goal: 0.74,
@@ -3551,7 +3554,7 @@ function ScoringPanel({ cfg, onSave, onClose }: { cfg: ScoringConfig; onSave: (c
               }
               className="shrink-0 px-3 py-1.5 rounded-lg border border-white/15 bg-white/[.04] text-hl-soft text-[11px] font-black uppercase tracking-wider cursor-pointer hover:bg-white/10"
             >
-              Alte Werte
+              Stand Spieltag 2
             </button>
           </div>
           <section>
@@ -3584,7 +3587,7 @@ function ScoringPanel({ cfg, onSave, onClose }: { cfg: ScoringConfig; onSave: (c
               <NumField label="Start" value={draft.rating.base} step={0.1} onChange={(v) => setDraft((d) => ({ ...d, rating: { ...d.rating, base: v } }))} />
               <NumField label="Minimum" value={draft.rating.min} step={0.5} onChange={(v) => setDraft((d) => ({ ...d, rating: { ...d.rating, min: v } }))} />
               <NumField label="Maximum" value={draft.rating.max} step={0.5} onChange={(v) => setDraft((d) => ({ ...d, rating: { ...d.rating, max: v } }))} />
-              <NumField label="Ab hier schwerer" value={draft.rating.knee ?? 8} step={0.5} onChange={(v) => setDraft((d) => ({ ...d, rating: { ...d.rating, knee: v } }))} />
+              <NumField label="Ab hier schwerer" value={draft.rating.knee ?? 8.5} step={0.5} onChange={(v) => setDraft((d) => ({ ...d, rating: { ...d.rating, knee: v } }))} />
               <NumField label="10,0 ab (linear)" value={draft.rating.tenAt ?? 12.5} step={0.5} onChange={(v) => setDraft((d) => ({ ...d, rating: { ...d.rating, tenAt: v } }))} />
               <NumField label="Hattrick-Bonus" value={draft.hattrickBonus ?? 0.8} step={0.1} onChange={(v) => setDraft((d) => ({ ...d, hattrickBonus: v }))} />
             </div>

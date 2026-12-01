@@ -808,7 +808,7 @@ export interface RatingRegler {
   factor: number; // Note-Änderung je Rohscore-Punkt (0,20)
   min: number; // Untergrenze (1,00)
   max: number; // Obergrenze (10,00)
-  // Bremse oben: Ab „knee" (Standard 8,0) zählt jede weitere Aktion nur noch
+  // Bremse oben: Ab „knee" (Standard 8,5) zählt jede weitere Aktion nur noch
   // anteilig – das Maximum (10,0) gibt es erst ab einer linearen Note von
   // „tenAt" (Standard 12,5). knee ≥ max = aus (wie früher linear).
   knee?: number;
