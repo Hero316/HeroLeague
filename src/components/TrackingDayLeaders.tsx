@@ -11,8 +11,9 @@ import { startingFive, type FivePlayer, type StartingFive } from '../lib/startin
 // Top 10 je Spieler des Tages, Torhüter des Tages, Torjäger und Vorlagen –
 // gezählt werden die Spiele, die auf „Fertig" stehen. Pfeile zeigen, wie sich
 // der Platz durch das zuletzt fertig gemeldete Spiel verändert hat.
-// Darunter die Starting Five des Abends samt Bank (gleiche Rechnung wie
-// /starting-five, lib/startingFive.ts) – „neu" = durch das letzte Spiel reingekommen.
+// Darunter First Team und Second Team des Abends (wie All-NBA; gleiche Rechnung
+// wie /starting-five, lib/startingFive.ts) – „neu" = durch das letzte Spiel ins
+// First Team gekommen, „Raus" = daraus rausgeflogen.
 // ===========================================================================
 
 interface Row {
@@ -169,8 +170,8 @@ export default function TrackingDayLeaders({
   );
 }
 
-// Starting Five des Abends (live) als kleines Spielfeld + Bank. Wer durch das
-// zuletzt fertige Spiel reingekommen ist, leuchtet auf („NEU"); wer rausgeflogen
+// First Team (= Starting Five) und Second Team (= nächste 2+2+1) des Abends live
+// als zwei Spielfelder. Wer durch das zuletzt fertige Spiel ins First Team kam, leuchtet auf („NEU"); wer rausgeflogen
 // ist, steht darunter. Rechnung: lib/startingFive.ts (wie /starting-five).
 const GOLD = '#E9C46A';
 const TEAL = '#22DFC9';
@@ -220,7 +221,7 @@ function Slot({ p, bench, props }: { p: FivePlayer; bench?: boolean; props: Five
   );
 }
 
-// Ein Spielfeld (Starting Five oder Bank): oben 2 Offensive, darunter 2 Defensive, dann der Torwart.
+// Ein Spielfeld (First oder Second Team): oben 2 Offensive, darunter 2 Defensive, dann der Torwart.
 function Pitch({ part, bench, props }: { part: StartingFive['starters']; bench?: boolean; props: FiveProps }) {
   const row = (label: string, list: FivePlayer[]) =>
     list.length === 0 ? null : (
@@ -235,7 +236,7 @@ function Pitch({ part, bench, props }: { part: StartingFive['starters']; bench?:
     );
   return (
     <div
-      className={`relative rounded-2xl border border-white/10 overflow-hidden px-2 pt-4 pb-5 sm:px-4 ${bench ? 'opacity-75' : ''}`}
+      className="relative rounded-2xl border border-white/10 overflow-hidden px-2 pt-4 pb-5 sm:px-4"
       style={{
         background: bench
           ? 'linear-gradient(180deg, rgba(255,255,255,.05), rgba(6,14,15,.85))'
@@ -256,22 +257,25 @@ function Pitch({ part, bench, props }: { part: StartingFive['starters']; bench?:
 
 function FiveLive(props: FiveProps) {
   const { five, out, games } = props;
+  const gamesLabel = `nach ${games} ${games === 1 ? 'Spiel' : 'Spielen'}`;
   return (
     <div className="mt-2.5 hl-card p-3 sm:p-4 min-w-0">
-      <div className="flex items-baseline justify-between gap-3 mb-3">
-        <div className="font-display font-black uppercase tracking-tight text-[15px] sm:text-[17px]" style={{ color: GOLD }}>
-          Starting Five
-        </div>
-        <div className="text-[10px] font-bold uppercase tracking-[1.5px] text-hl-dim">nach {games} {games === 1 ? 'Spiel' : 'Spielen'}</div>
-      </div>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 items-start">
-        <Pitch part={five.starters} props={props} />
         <div className="min-w-0">
-          <div className="mb-2 lg:hidden text-[9px] font-black uppercase tracking-[.18em] text-white/40">Bank</div>
-          <div className="relative">
-            <span className="hidden lg:block absolute -top-6 left-0 text-[9px] font-black uppercase tracking-[.18em] text-white/40">Bank</span>
-            <Pitch part={five.bench} bench props={props} />
+          <div className="flex items-baseline justify-between gap-3 mb-3">
+            <div className="font-display font-black uppercase tracking-tight text-[15px] sm:text-[17px]" style={{ color: GOLD }}>
+              First Team
+            </div>
+            <div className="lg:hidden text-[10px] font-bold uppercase tracking-[1.5px] text-hl-dim">{gamesLabel}</div>
           </div>
+          <Pitch part={five.starters} props={props} />
+        </div>
+        <div className="min-w-0">
+          <div className="flex items-baseline justify-between gap-3 mb-3">
+            <div className="font-display font-black uppercase tracking-tight text-[15px] sm:text-[17px] text-[#C9D3D6]">Second Team</div>
+            <div className="hidden lg:block text-[10px] font-bold uppercase tracking-[1.5px] text-hl-dim">{gamesLabel}</div>
+          </div>
+          <Pitch part={five.bench} bench props={props} />
           {out.length > 0 && (
             <div className="mt-3 text-[11.5px] text-rose-300/90 min-w-0">
               <span className="font-black uppercase tracking-wider text-[9.5px] mr-1.5">Raus</span>
