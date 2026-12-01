@@ -46,7 +46,8 @@ export const DEFAULT_SCORING: ScoringConfig = {
   },
   cleanSheetBonus: 0.4,
   // factor bleibt aus Kompatibilität im Typ, ist aber immer 1: Note = Start + Summe.
-  rating: { base: 6.0, factor: 1, min: 1.0, max: 10.0, knee: 8.0 },
+  rating: { base: 6.0, factor: 1, min: 1.0, max: 10.0, knee: 8.0, tenAt: 12.5 },
+  hattrickBonus: 0.8,
   shotBlockFactor: 0.5,
   minimums: { apps: 5, passes: 25, shots: 10, duels: 15, gk: 5 },
   card: {
@@ -97,6 +98,7 @@ export function mergeScoring(saved: unknown): ScoringConfig {
   return {
     points: { ...d.points, ...(s.points ?? {}) },
     cleanSheetBonus: num(s.cleanSheetBonus, d.cleanSheetBonus),
+    hattrickBonus: num(s.hattrickBonus, d.hattrickBonus ?? 0.8),
     rating: { ...d.rating, ...(s.rating ?? {}), factor: 1 },
     shotBlockFactor: num(s.shotBlockFactor, d.shotBlockFactor),
     minimums: { ...d.minimums, ...(s.minimums ?? {}) },

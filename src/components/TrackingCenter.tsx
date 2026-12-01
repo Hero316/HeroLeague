@@ -3585,10 +3585,13 @@ function ScoringPanel({ cfg, onSave, onClose }: { cfg: ScoringConfig; onSave: (c
               <NumField label="Minimum" value={draft.rating.min} step={0.5} onChange={(v) => setDraft((d) => ({ ...d, rating: { ...d.rating, min: v } }))} />
               <NumField label="Maximum" value={draft.rating.max} step={0.5} onChange={(v) => setDraft((d) => ({ ...d, rating: { ...d.rating, max: v } }))} />
               <NumField label="Ab hier schwerer" value={draft.rating.knee ?? 8} step={0.5} onChange={(v) => setDraft((d) => ({ ...d, rating: { ...d.rating, knee: v } }))} />
+              <NumField label="10,0 ab (linear)" value={draft.rating.tenAt ?? 12.5} step={0.5} onChange={(v) => setDraft((d) => ({ ...d, rating: { ...d.rating, tenAt: v } }))} />
+              <NumField label="Hattrick-Bonus" value={draft.hattrickBonus ?? 0.8} step={0.1} onChange={(v) => setDraft((d) => ({ ...d, hattrickBonus: v }))} />
             </div>
             <p className="text-[11px] text-hl-dim mt-2 leading-relaxed">
-              Note eines Spiels = <b>Start</b> + Summe aller Aktionen oben, begrenzt auf Minimum–Maximum. Über <b>„Ab hier schwerer"</b>
-              steigt die Note nur noch gebremst Richtung Maximum – eine 10,0 braucht ein außergewöhnliches Spiel (Wert = Maximum: aus).
+              Note eines Spiels = <b>Start</b> + Summe aller Aktionen oben (+ <b>Hattrick-Bonus</b> ab 3 Toren), begrenzt auf
+              Minimum–Maximum. Über <b>„Ab hier schwerer"</b> zählt jede Aktion nur noch anteilig: die 10,0 gibt es erst ab der linearen
+              Note <b>„10,0 ab"</b> (z. B. 4 Tore + 1 Vorlage). „Ab hier schwerer" = Maximum: Bremse aus.
               Wirkt sofort auf alle Noten – auch rückwirkend.
             </p>
           </section>

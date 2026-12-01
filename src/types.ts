@@ -808,10 +808,11 @@ export interface RatingRegler {
   factor: number; // Note-Änderung je Rohscore-Punkt (0,20)
   min: number; // Untergrenze (1,00)
   max: number; // Obergrenze (10,00)
-  // Ab dieser Note wird es schwerer, weiter zu steigen: darüber nähert sich die
-  // Note nur noch langsam dem Maximum (eine 10,0 ist so kaum zu erreichen).
-  // Fehlt der Wert → Standard 8,0. Wert ≥ Maximum = aus (wie früher linear).
+  // Bremse oben: Ab „knee" (Standard 8,0) zählt jede weitere Aktion nur noch
+  // anteilig – das Maximum (10,0) gibt es erst ab einer linearen Note von
+  // „tenAt" (Standard 12,5). knee ≥ max = aus (wie früher linear).
   knee?: number;
+  tenAt?: number;
 }
 
 // Elite-Index eines Kartenattributs: Ziel-Quote und Ziel-Menge (Index 1,00),
@@ -827,6 +828,7 @@ export interface CardAttrTarget {
 export interface ScoringConfig {
   points: Record<ActionKey, number>; // Rohscore-Gewicht je Aktion
   cleanSheetBonus: number; // Zu-null-Bonus für den Torwart (abgeleitet, nicht gezählt)
+  hattrickBonus?: number; // einmaliger Bonus ab 3 Toren in einem Spiel (Standard 0,8)
   rating: RatingRegler;
   shotBlockFactor: number; // geblockter Offensiv-Schuss zählt als halber gehaltener Schuss
   minimums: { apps: number; passes: number; shots: number; duels: number; gk: number };
