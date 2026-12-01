@@ -90,6 +90,8 @@ export function rohscore(c: ActionCounts, cfg: ScoringConfig, role: StatRole = '
   if (role === 'keeper' && c.gk_goal_against === 0 && isKeeperActive(c)) {
     sum += cfg.cleanSheetBonus;
   }
+  // Hattrick: ab 3 Toren in einem Spiel einmalig ein Bonus obendrauf.
+  if (c.goal >= 3) sum += cfg.hattrickBonus ?? 0.8;
   return round2(sum);
 }
 
@@ -118,9 +120,17 @@ export function countCleanSheets(rows: { role: StatRole; counts: ActionCounts }[
 }
 
 // Note eines Spiels: base + factor · Rohscore, begrenzt auf [min, max].
+// Bremse oben: Bis zur Note „knee" (Standard 8,5) geht es wie gewohnt schnell
+// hoch. Darüber zählt jede weitere Aktion nur noch anteilig – die 10,0 gibt es
+// erst ab einer linearen Note von „tenAt" (Standard 12,5), z. B. 4 Tore + 1
+// Vorlage oder 3 Tore + 3 Vorlagen. Beispiel: linear 10,5 → 9,3 · 11,5 → 9,6.
 export function matchNote(c: ActionCounts, cfg: ScoringConfig, role: StatRole = 'field'): number {
-  const raw = cfg.rating.base + cfg.rating.factor * rohscore(c, cfg, role);
-  return round2(clamp(raw, cfg.rating.min, cfg.rating.max));
+  const { base, factor, min, max } = cfg.rating;
+  const knee = cfg.rating.knee ?? 8.5;
+  const tenAt = Math.max(cfg.rating.tenAt ?? 12.5, max + 0.01);
+  let note = base + factor * rohscore(c, cfg, role);
+  if (knee < max && note > knee) note = knee + (note - knee) * ((max - knee) / (tenAt - knee));
+  return round2(clamp(note, min, max));
 }
 
 // --- Quoten (Saison) --------------------------------------------------------
