@@ -1,7 +1,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { put } from '@vercel/blob';
 import { handleUpload, type HandleUploadBody } from '@vercel/blob/client';
-import { requireAuth, getSession } from './_lib/auth.js';
+import { requireAuth, getSession, requireSuperadmin } from './_lib/auth.js';
+import { scanStorage, deleteConfirmedOrphans } from './_lib/blobStorage.js';
 import { badRequest } from './_lib/validate.js';
 
 // Erlaubte Bildformate (kein SVG – Skript-Injektionsrisiko). Bilder werden
@@ -116,9 +117,30 @@ const legacyUpload = requireAuth(async function handler(req: VercelRequest, res:
   }
 });
 
+// Speicher-Übersicht / Aufräumen (nur Super-Admins):
+//   GET  ?resource=storage → Übersicht, NICHTS wird gelöscht
+//   POST ?resource=storage { urls } → nur diese (in der Übersicht bestätigten)
+//        Dateien löschen – und nur, wenn sie bei erneuter Prüfung noch unbenutzt sind.
+const storage = requireSuperadmin(async function storage(req: VercelRequest, res: VercelResponse) {
+  try {
+    if (req.method === 'GET') return res.json(await scanStorage());
+    if (req.method === 'POST') {
+      const body = (req.body ?? {}) as { urls?: unknown };
+      const urls = Array.isArray(body.urls) ? body.urls.filter((u): u is string => typeof u === 'string').slice(0, 20000) : [];
+      if (urls.length === 0) return badRequest(res, 'Keine Dateien ausgewählt.');
+      return res.json(await deleteConfirmedOrphans(urls));
+    }
+    return res.status(405).json({ error: 'Nicht unterstützt' });
+  } catch (err) {
+    console.error('Speicher-Übersicht fehlgeschlagen:', err);
+    return res.status(500).json({ error: err instanceof Error ? err.message : 'Fehler beim Prüfen des Speichers' });
+  }
+});
+
 // Verteiler: ?resource=blob → direkter Blob-Upload (große Videos), sonst der
 // klassische Base64-Weg (kleine Bilder/Dateien/Audio, serverseitig geschützt).
 export default async function upload(req: VercelRequest, res: VercelResponse) {
   if (req.query.resource === 'blob') return blobClientUpload(req, res);
+  if (req.query.resource === 'storage') return storage(req, res);
   return legacyUpload(req, res);
 }
