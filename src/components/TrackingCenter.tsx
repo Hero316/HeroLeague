@@ -95,6 +95,7 @@ import {
 import { usePolling } from '../lib/usePolling';
 import TrackingDayLeaders from './TrackingDayLeaders';
 import TrackingCardPeek from './TrackingCardPeek';
+import { apiFetch } from '../lib/api';
 import { VersionBar, VersionCompare, type VersionView } from './TrackingVersions';
 import { fetchMatchVersions, adoptVersion, deleteVersion, type TrackVersion } from '../lib/stats';
 
@@ -133,6 +134,8 @@ interface EditRow {
 type RowMap = Record<string, EditRow>; // Schlüssel: `${matchId}::${teamId}::${name}`
 
 const rowKey = (matchId: string, teamId: string, name: string) => `${matchId}::${teamId}::${name}`;
+// Nur-Torwart-Zähler – wandern beim Torwart-Wechsel in einem Spiel mit zum neuen Torwart.
+const KEEPER_ONLY_KEYS = ['save', 'save_top', 'gk_goal_against', 'gk_position_save', 'penalty_save'] as const;
 const normName = (s: string) => s.toLowerCase().replace(/\./g, '').replace(/\s+/g, ' ').trim();
 const NAV_KEY = 'hl-tracking-nav'; // gemerkte Position (Spieltag/Spiel) für Seiten-Neuladen
 
@@ -272,6 +275,9 @@ export default function TrackingCenter({
   // Lokaler Aufstellungs-Stand (Anwesenheit/Torwart) – wird beim Speichern im
   // Tracker sofort aktualisiert; folgt sonst dem Prop.
   const [rosterState, setRosterState] = useState<RosterMap>(roster);
+  // Im Tracking gesetzte Torwart-Wechsel für einzelne Spiele (`${matchId}|${teamId}` →
+  // Name) – gelten sofort, auch bevor die Spiele neu geladen sind.
+  const keeperOverrides = useRef<Record<string, string>>({});
   useEffect(() => setRosterState(roster), [roster]);
   // Hier im Tracker gespeicherte Abwesenheiten (je Spieltag „saison:spieltag" →
   // Team → Namen). Die Spiele (matches) kommen erst beim nächsten Laden mit den
@@ -490,10 +496,21 @@ export default function TrackingCenter({
             // (sonst landet z. B. ein Torwart, der an dem Abend auf dem Feld
             // stand, nach dem Neuladen wieder im Tor).
             const teamHasKeeper = squad.some((p) => p.role === 'keeper' && p.keeperSet);
+            // Ausnahme für EIN Spiel: Steht bei diesem Spiel ein anderer Torwart
+            // als der Abend-Torwart (im Tracking per „Ins Tor" gesetzt, oder vom
+            // Schiri beim Ergebnis eingetragen), gilt in DIESEM Spiel er.
+            // (Nur Liga – beim Speichern der Anwesenheit wird der Abend-Torwart
+            // wieder auf alle Spiele übertragen.)
+            const eveningGk = squad.find((p) => p.role === 'keeper' && p.keeperSet)?.name;
+            const matchGk = rk
+              ? keeperOverrides.current[`${m.id}|${tid}`] ?? (m.goalkeepers ?? []).find((g) => g.teamId === tid)?.playerName
+              : undefined;
+            const gameGk = eveningGk && matchGk && matchGk !== eveningGk && squad.some((p) => p.name === matchGk) ? matchGk : null;
             squad.forEach((pl) => {
               const k = rowKey(m.id, tid, pl.name);
               const sv = savedMap[k];
-              const role: StatRole = teamHasKeeper ? pl.role : (sv?.role as StatRole) || pl.role;
+              const fixedRole: StatRole = gameGk ? (pl.name === gameGk ? 'keeper' : 'field') : pl.role;
+              const role: StatRole = teamHasKeeper ? fixedRole : (sv?.role as StatRole) || pl.role;
               next[k] = { teamId: tid, teamName, playerName: pl.name, role, counts: sv?.counts ?? emptyCounts(), out: sv?.out || undefined, number: pl.number, imageUrl: pl.imageUrl };
               // Korrigierte Rolle (Torwart-Zuordnung) auch in der DB festschreiben,
               // damit Auswertung/Export sie nutzen – nur bei echter Abweichung.
@@ -689,6 +706,48 @@ export default function TrackingCenter({
       });
     },
     [scheduleSave, setTargetRows]
+  );
+
+  // Torwart für EIN Spiel wechseln (z. B. Feldspieler stand heute in diesem Spiel
+  // im Tor): Er wird Torwart, der bisherige Torwart dieses Spiels Feldspieler.
+  // Die Nur-Torwart-Zähler (Paraden, Gegentore, Standparaden …) wandern mit zum
+  // neuen Torwart – alle anderen Aktionen bleiben, wo sie sind. Bei Liga-Spielen
+  // wird der Torwart zusätzlich am Spiel gespeichert, damit es beim Neuladen bleibt.
+  const makeKeeper = useCallback(
+    (matchId: string, teamId: string, name: string) => {
+      const prefix = `${matchId}::${teamId}::`;
+      const kNew = rowKey(matchId, teamId, name);
+      setTargetRows((prev) => {
+        const cur = prev[kNew];
+        if (!cur) return prev;
+        const next = { ...prev };
+        const counts = { ...cur.counts };
+        for (const [k, r] of Object.entries(prev)) {
+          if (!k.startsWith(prefix) || k === kNew || r.role !== 'keeper') continue;
+          const oc = { ...r.counts };
+          for (const a of KEEPER_ONLY_KEYS) {
+            counts[a] = (counts[a] || 0) + (oc[a] || 0);
+            oc[a] = 0;
+          }
+          const upd: EditRow = { ...r, role: 'field', counts: oc };
+          next[k] = upd;
+          scheduleSave(k, upd, matchId);
+        }
+        const updNew: EditRow = { ...cur, role: 'keeper', counts, out: undefined };
+        next[kNew] = updNew;
+        scheduleSave(kNew, updNew, matchId);
+        return next;
+      });
+      if (!selectedEvent && !editVersionRef.current) {
+        keeperOverrides.current[`${matchId}|${teamId}`] = name;
+        const m = dayMatches.find((x) => x.id === matchId);
+        const goalkeepers = [...(m?.goalkeepers ?? []).filter((g) => g.teamId !== teamId), { playerName: name, teamId }];
+        apiFetch(`/api/matches/${encodeURIComponent(matchId)}`, { method: 'PUT', body: JSON.stringify({ goalkeepers }) }).catch(() =>
+          window.alert('Torwart konnte am Spiel nicht gespeichert werden – bitte später nochmal „Ins Tor" drücken.')
+        );
+      }
+    },
+    [scheduleSave, setTargetRows, selectedEvent, dayMatches]
   );
 
   // „Spielt nicht" für EIN Spiel an/aus (z. B. setzt jemand am Abend Spiele aus).
@@ -1219,6 +1278,7 @@ export default function TrackingCenter({
               cfg={cfg}
               onDelta={applyDelta}
               onRole={setRole}
+              onMakeKeeper={makeKeeper}
               onOut={setOut}
               onUndo={undo}
               undoCount={undoCount >= 0 ? undoStack.current.filter((e) => e.matchId === selectedMatchId && e.v === editVersionRef.current).length : 0}
@@ -1798,6 +1858,7 @@ function MatchEditor({
   onDelta,
   onRole,
   onOut,
+  onMakeKeeper,
   onUndo,
   undoCount,
   onBack,
@@ -1813,6 +1874,7 @@ function MatchEditor({
   cfg: ScoringConfig;
   onDelta: (k: string, matchId: string, action: keyof ActionCounts, delta: number) => void;
   onRole: (k: string, matchId: string, role: StatRole) => void;
+  onMakeKeeper: (matchId: string, teamId: string, name: string) => void;
   onOut: (k: string, matchId: string, out: boolean) => void;
   onUndo: (matchId: string) => void;
   undoCount: number;
@@ -2055,6 +2117,13 @@ function MatchEditor({
                     onDelta={(action, delta) => onDelta(k, match.id, action, delta)}
                     onToggleRole={() => onRole(k, match.id, r.role === 'keeper' ? 'field' : 'keeper')}
                     onToggleOut={() => onOut(k, match.id, !r.out)}
+                    onMakeKeeper={() => {
+                      const old = list.find((x) => x.r.role === 'keeper' && x.k !== k)?.r.playerName;
+                      const msg = old
+                        ? `${r.playerName} in diesem Spiel ins Tor?\n\n${old} spielt dann auf dem Feld. Seine Torwart-Aktionen (Paraden, Gegentore, Standparaden …) werden zu ${r.playerName} umgebucht, alle anderen Aktionen bleiben.`
+                        : `${r.playerName} in diesem Spiel ins Tor?`;
+                      if (window.confirm(msg)) onMakeKeeper(match.id, teamId, r.playerName);
+                    }}
                     displayNumber={effNumber(k, r)}
                     tempNumber={typeof numOverrides[k] === 'number'}
                     onSetNumber={(n) => setRowNumber(k, n)}
@@ -2453,6 +2522,7 @@ function PlayerCard({
   onDelta,
   onToggleRole,
   onToggleOut,
+  onMakeKeeper,
   displayNumber,
   tempNumber,
   onSetNumber,
@@ -2467,6 +2537,7 @@ function PlayerCard({
   onDelta: (action: keyof ActionCounts, delta: number) => void;
   onToggleRole: () => void;
   onToggleOut?: () => void; // „Spielt nicht" in diesem Spiel an/aus
+  onMakeKeeper?: () => void; // Pro-Modus: in DIESEM Spiel ins Tor stellen
   displayNumber?: number;
   tempNumber?: boolean;
   onSetNumber?: (n: number | null) => void;
@@ -2588,10 +2659,21 @@ function PlayerCard({
         </div>
         <div className="mt-2.5 flex items-start gap-1.5">
           <span className="font-display font-black text-lg leading-tight break-words min-w-0 flex-1">{row.playerName}</span>
-          {isKeeper && (
+          {isKeeper ? (
             <span className="shrink-0 mt-0.5 text-[9px] px-1.5 py-0.5 rounded font-bold uppercase tracking-wider bg-hl-gold/15 border border-hl-gold/40 text-hl-gold">
               TW
             </span>
+          ) : (
+            onMakeKeeper && (
+              <button
+                type="button"
+                onClick={onMakeKeeper}
+                title="In diesem Spiel ins Tor stellen"
+                className="shrink-0 mt-0.5 text-[9px] px-1.5 py-0.5 rounded font-bold uppercase tracking-wider cursor-pointer border border-dashed border-white/20 text-hl-faint hover:text-hl-gold hover:border-hl-gold/50"
+              >
+                Ins Tor
+              </button>
+            )
           )}
         </div>
         {/* Unten: „Spielt nicht" links, rechts Tore, Vorlagen und getrackte Aktionen dieses Spiels. */}
