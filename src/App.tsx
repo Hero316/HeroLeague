@@ -50,6 +50,7 @@ const PartnerAdmin = lazyPage(() => import('./components/PartnerAdmin'));
 // Partner-Landingpage nur bei Bedarf laden (bringt die Livestream-Vorschau mit).
 const PartnerLanding = React.lazy(() => import('./components/partner/PartnerLanding'));
 const Season2BookingAdmin = lazyPage(() => import('./components/Season2BookingAdmin'));
+const StorageAdmin = lazyPage(() => import('./components/StorageAdmin'));
 import { FadeIn, Reveal } from './components/anim';
 import HomeIntro from './components/HomeIntro';
 import HomeMatchRow from './components/HomeMatchRow';
@@ -65,7 +66,7 @@ const ChatApp = lazyPage(() => import('./components/ChatApp'));
 import Avatar from './components/Avatar';
 import DeepLinkModal from './components/DeepLinkModal';
 import { PageHeader, Footer, AccordionGroup, AccordionSection, loadPartners } from './components/ui';
-import { Shield, Sparkles, LogOut, ArrowLeft, CalendarPlus, History, Users, Printer, Pencil, Ticket, Trophy, ChevronRight, Target, Star, Twitch, MonitorPlay, Crown, Clapperboard, Handshake } from 'lucide-react';
+import { Shield, Sparkles, LogOut, ArrowLeft, CalendarPlus, History, Users, Printer, Pencil, Ticket, Trophy, ChevronRight, Target, Star, Twitch, MonitorPlay, Crown, Clapperboard, Handshake, HardDrive } from 'lucide-react';
 const TrackingCenter = lazyPage(() => import('./components/TrackingCenter'));
 const HeroOneAdmin = lazyPage(() => import('./components/HeroOneAdmin'));
 // Admin-Vorschau „Starting Five" (/starting-five) – nur für Super-Admins.
@@ -2151,6 +2152,19 @@ export default function App() {
                       accent="#C9D1CC"
                     >
                       <UserManager />
+                    </AccordionSection>
+                  )}
+
+                  {isSuperadmin && (
+                    <AccordionSection
+                      id="storage"
+                      category="zugaenge"
+                      title="Speicher aufräumen"
+                      subtitle="Dateien gelöschter Fotos & Ordner finden und endgültig entfernen"
+                      icon={<HardDrive className="w-5 h-5" />}
+                      accent="#E9C46A"
+                    >
+                      <StorageAdmin />
                     </AccordionSection>
                   )}
                 </div>

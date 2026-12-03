@@ -2,6 +2,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import type { EventArchive, EventMatch } from '../src/types';
 import { createEventDemo, removeEventDemo } from './_lib/eventDemo.js';
 import { sql, getTeams } from './_lib/db.js';
+import { deleteIfUnreferenced } from './_lib/blobStorage.js';
 import { requirePermission, requireMatchWrite, requireSuperadmin, getSession, hasPermission } from './_lib/auth.js';
 import { applyRosterToMatches, type RosterTeamIn } from './_lib/roster.js';
 import { managerRequestCode, managerVerify, managerGetRoster, managerSaveRoster, adminGetManagers, adminSaveManagers, adminGetManagerConfig, adminSaveManagerConfig } from './_lib/managers.js';
@@ -668,12 +669,22 @@ function normalizeHighlights(body: unknown) {
   return { items, albums: [] as HighlightAlbum[] };
 }
 
+// Alle Blob-Links in einem Galerie-Stand (Fotos, Videos, Vorschaubilder, Titelbilder).
+const blobLinks = (v: unknown) =>
+  new Set(JSON.stringify(v ?? null).match(/https?:\/\/[a-z0-9-]+\.public\.blob\.vercel-storage\.com\/[^"\s]+/gi) ?? []);
+
 const saveHighlights = requirePermission('highlights')(async (req: VercelRequest, res: VercelResponse) => {
   const cfg = normalizeHighlights(req.body);
+  const before = await sql`SELECT value FROM settings WHERE key = 'highlights'`;
   await sql`
     INSERT INTO settings (key, value) VALUES ('highlights', ${JSON.stringify(cfg)}::jsonb)
     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
   `;
+  // Gelöschte Fotos/Ordner: Dateien aus dem Speicher entfernen – aber nur, wenn
+  // sie sonst nirgends mehr benutzt werden (Prüfung über die ganze Datenbank).
+  const now = blobLinks(cfg);
+  const removed = [...blobLinks(before[0]?.value)].filter((u) => !now.has(u));
+  if (removed.length) await deleteIfUnreferenced(removed);
   return res.json(cfg);
 });
 
