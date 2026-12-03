@@ -232,3 +232,16 @@ export const COUPLED_ACTIONS: Partial<Record<ActionKey, ActionKey>> = {
   foul: 'duel_lost',
   fouled: 'dribble_won',
 };
+
+// Anzahl getrackter Aktionen eines Spielers (wie aktiv war er / wie viel lief
+// über ihn). Jede Eingabe zählt EINMAL: Gekoppelte Aktionen (Vorlage ⇒ auch
+// Pass, Kopfballtor ⇒ auch Tor, Foul ⇒ auch Zweikampf − …) werden nicht doppelt
+// gezählt. Gegentore sind keine Aktion des Torwarts und zählen nicht.
+export function actionCount(c: Partial<Record<ActionKey, number>>): number {
+  let n = 0;
+  for (const [k, v] of Object.entries(c)) if (k !== 'gk_goal_against' && typeof v === 'number' && v > 0) n += v;
+  for (const [src, target] of Object.entries(COUPLED_ACTIONS) as [ActionKey, ActionKey][]) {
+    n -= Math.min(c[src] ?? 0, c[target] ?? 0);
+  }
+  return Math.max(0, n);
+}
