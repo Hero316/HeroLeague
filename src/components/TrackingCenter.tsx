@@ -53,6 +53,7 @@ import type {
 } from '../types';
 import {
   ACTION_META,
+  actionCount,
   COUPLED_ACTIONS,
   DEFAULT_SCORING,
   FIELD_GROUPS,
@@ -1973,6 +1974,12 @@ function MatchEditor({
           <span className="shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-brand-accent/12 border border-brand-accent/30 px-2.5 py-1 tabular-nums text-brand-accent-light">
             {homeScore}<span className="text-hl-faint">:</span>{awayScore}
           </span>
+          {/* Von den Schiris gemeldetes Ergebnis – zum Abgleich mit dem Tracking. */}
+          {match.homeScore != null && match.awayScore != null && (
+            <span className="shrink-0 text-sm font-bold tabular-nums text-hl-faint" title="Gemeldetes Ergebnis (Schiedsrichter)">
+              ({match.homeScore}:{match.awayScore})
+            </span>
+          )}
           <span className="truncate max-w-[26vw] sm:max-w-none">{away?.name ?? match.awayTeamId}</span>
         </h1>
         <button
@@ -2559,16 +2566,6 @@ function PlayerCard({
           >
             {note.toFixed(1)}
           </div>
-          {/* Tore + Vorlagen dieses Spiels – klein auf dem Foto, damit die Karte
-              nicht größer wird (sonst müsste man für die Stats den Pro-Modus verlassen). */}
-          <div
-            className="absolute -bottom-1 -left-1 h-7 px-2 rounded-lg flex items-center gap-1.5 bg-black/80 border border-white/20 text-[11px] font-black tabular-nums text-white leading-none pointer-events-none"
-            title={`${row.counts.goal || 0} Tore · ${row.counts.assist || 0} Vorlagen`}
-          >
-            <span>⚽:{row.counts.goal || 0}</span>
-            <span className="text-white/35">·</span>
-            <span>A:{row.counts.assist || 0}</span>
-          </div>
           {onSetPhoto && (
             <button
               type="button"
@@ -2591,7 +2588,18 @@ function PlayerCard({
             </span>
           )}
         </div>
-        {outBtn && <div className="mt-1.5">{outBtn}</div>}
+        {/* Unten: „Spielt nicht" links, rechts Tore, Vorlagen und getrackte Aktionen dieses Spiels. */}
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+          {outBtn}
+          <div
+            className="ml-auto flex items-center gap-2 text-[11.5px] font-black tabular-nums text-white leading-none whitespace-nowrap"
+            title={`${row.counts.goal || 0} Tore · ${row.counts.assist || 0} Vorlagen · ${actionCount(row.counts)} getrackte Aktionen`}
+          >
+            <span>⚽ {row.counts.goal || 0}</span>
+            <span>🅰️ {row.counts.assist || 0}</span>
+            <span className="text-hl-soft font-bold">Aktionen: {actionCount(row.counts)}</span>
+          </div>
+        </div>
       </div>
     );
   }
