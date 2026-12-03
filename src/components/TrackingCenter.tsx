@@ -1962,7 +1962,8 @@ function MatchEditor({
 
   return (
     <div className="hl-fade">
-      <div className="flex flex-wrap items-center gap-3 mb-4">
+      {/* Größerer Zeilenabstand: unter dem Ergebnis hängt klein das gemeldete Ergebnis. */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-5 mb-5">
         <button
           onClick={onBack}
           className="text-xs font-semibold uppercase tracking-wider text-hl-mute hover:text-hl-text flex items-center gap-1.5 cursor-pointer"
@@ -1971,15 +1972,20 @@ function MatchEditor({
         </button>
         <h1 className="font-display font-black text-xl uppercase tracking-tight flex items-center gap-2 min-w-0">
           <span className="truncate max-w-[26vw] sm:max-w-none">{home?.name ?? match.homeTeamId}</span>
-          <span className="shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-brand-accent/12 border border-brand-accent/30 px-2.5 py-1 tabular-nums text-brand-accent-light">
-            {homeScore}<span className="text-hl-faint">:</span>{awayScore}
-          </span>
-          {/* Von den Schiris gemeldetes Ergebnis – zum Abgleich mit dem Tracking. */}
-          {match.homeScore != null && match.awayScore != null && (
-            <span className="shrink-0 text-sm font-bold tabular-nums text-hl-faint" title="Gemeldetes Ergebnis (Schiedsrichter)">
-              ({match.homeScore}:{match.awayScore})
+          <span className="relative shrink-0">
+            <span className="inline-flex items-center gap-1.5 rounded-lg bg-brand-accent/12 border border-brand-accent/30 px-2.5 py-1 tabular-nums text-brand-accent-light">
+              {homeScore}<span className="text-hl-faint">:</span>{awayScore}
             </span>
-          )}
+            {/* Von den Schiris gemeldetes Ergebnis – klein UNTER dem getrackten, zum Abgleich. */}
+            {match.homeScore != null && match.awayScore != null && (
+              <span
+                className="absolute left-1/2 -translate-x-1/2 top-full mt-0.5 whitespace-nowrap font-sans text-[11px] font-bold tabular-nums tracking-normal text-hl-faint"
+                title="Gemeldetes Ergebnis (Schiedsrichter)"
+              >
+                ({match.homeScore}:{match.awayScore})
+              </span>
+            )}
+          </span>
           <span className="truncate max-w-[26vw] sm:max-w-none">{away?.name ?? match.awayTeamId}</span>
         </h1>
         <button
@@ -2589,14 +2595,18 @@ function PlayerCard({
           )}
         </div>
         {/* Unten: „Spielt nicht" links, rechts Tore, Vorlagen und getrackte Aktionen dieses Spiels. */}
-        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
-          {outBtn}
+        <div className="mt-1.5 flex items-center gap-2 min-w-0">
+          {outBtn && <div className="min-w-0">{outBtn}</div>}
+          {/* Zwei Zeilen untereinander, damit die Karte nicht breiter wird:
+              oben Tore + Vorlagen, darunter die getrackten Aktionen. */}
           <div
-            className="ml-auto flex items-center gap-2 text-[11.5px] font-black tabular-nums text-white leading-none whitespace-nowrap"
+            className="ml-auto shrink-0 flex flex-col items-end gap-1 text-[11.5px] font-black tabular-nums text-white leading-none whitespace-nowrap"
             title={`${row.counts.goal || 0} Tore · ${row.counts.assist || 0} Vorlagen · ${actionCount(row.counts)} getrackte Aktionen`}
           >
-            <span>⚽ {row.counts.goal || 0}</span>
-            <span>🅰️ {row.counts.assist || 0}</span>
+            <div className="flex items-center gap-2">
+              <span>⚽ {row.counts.goal || 0}</span>
+              <span>🅰️ {row.counts.assist || 0}</span>
+            </div>
             <span className="text-hl-soft font-bold">Aktionen: {actionCount(row.counts)}</span>
           </div>
         </div>
