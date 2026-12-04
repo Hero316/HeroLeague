@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Star } from 'lucide-react';
 import type { MatchPlayerStat, PlayerCard, PlayerOfMonth, ScoringConfig, Team } from '../types';
-import { fmtNote, trackedMatchdays } from '../lib/awards';
+import { fmtGlove, fmtNote, trackedMatchdays } from '../lib/awards';
 import { cardForPlayer } from '../lib/playerCards';
 import { startingFive, type FivePlayer } from '../lib/startingFive';
 import FifaCard from './FifaCard';
+import FiveExplain from './FiveExplain';
 
 // ===========================================================================
 // Abschnitt „First Team" (nur Admin-Vorschau unter /starting-five).
@@ -81,6 +82,11 @@ function PlayerSlot({ p, ctx, bench = false }: { p: FivePlayer; ctx: Ctx; bench?
         </span>
         <span className="font-sans font-bold uppercase tracking-[1.2px] text-[9.5px] sm:text-[10.5px] text-white/55">Note</span>
       </div>
+      {p.glove !== undefined && (
+        <div className="mt-0.5 font-sans font-bold tabular-nums text-[10px] sm:text-[11px] text-white/60">
+          {fmtGlove(p.glove)} Handschuh-Pkt.
+        </div>
+      )}
       {!bench && (p.potd || p.kotd) && (
         <div className="mt-1 font-sans font-bold uppercase tracking-[1.2px] text-[9px] sm:text-[10px] text-center" style={{ color: GOLD }}>
           {p.potd ? 'Spieler des Spieltages' : 'Torwart des Spieltages'}
@@ -200,6 +206,10 @@ export default function StartingFiveSection({
               <Row label={POS_LABEL.def} players={five.bench.def} ctx={ctx} bench />
               <Row label={POS_LABEL.gk} players={five.bench.gk ? [five.bench.gk] : []} ctx={ctx} bench />
             </div>
+          </div>
+
+          <div className="mt-8">
+            <FiveExplain byGlove={five.keeperByGlove} />
           </div>
         </>
       )}

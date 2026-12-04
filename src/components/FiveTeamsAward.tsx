@@ -1,9 +1,10 @@
 import { Star } from 'lucide-react';
 import type { MatchPlayerStat, PlayerCard, ScoringConfig, Team } from '../types';
-import { fmtNote } from '../lib/awards';
+import { fmtGlove, fmtNote } from '../lib/awards';
 import { cardForPlayer } from '../lib/playerCards';
 import type { FivePlayer, StartingFive } from '../lib/startingFive';
 import FifaCard from './FifaCard';
+import FiveExplain from './FiveExplain';
 
 // ===========================================================================
 // Startseite „Auszeichnungen des Spieltages": First Team und Second Team des
@@ -75,6 +76,11 @@ function Slot({ p, ctx, first }: { p: FivePlayer; ctx: Ctx; first: boolean }) {
         </span>
         <span className="font-sans font-bold uppercase tracking-[1.2px] text-[9px] sm:text-[10px] text-white/55">Note</span>
       </div>
+      {p.glove !== undefined && (
+        <div className="mt-0.5 font-sans font-bold tabular-nums text-[10px] sm:text-[11px] text-white/60">
+          {fmtGlove(p.glove)} Handschuh-Pkt.
+        </div>
+      )}
       {first && (p.potd || p.kotd) && (
         <div className="mt-0.5 font-sans font-bold uppercase tracking-[1.1px] text-[8.5px] sm:text-[9.5px] text-center" style={{ color: GOLD }}>
           {p.potd ? 'Spieler des Spieltages' : 'Torwart des Spieltages'}
@@ -135,9 +141,12 @@ export default function FiveTeamsAward({
 }) {
   const ctx: Ctx = { teams, trackingRows, scoring, onSelectTeam };
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-6 xl:gap-10 items-stretch">
-      <Pitch title="First Team" color={GOLD} team={five.starters} ctx={ctx} first />
-      <Pitch title="Second Team" color={SILVER} team={five.bench} ctx={ctx} first={false} />
+    <div className="flex flex-col gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-6 xl:gap-10 items-stretch">
+        <Pitch title="First Team" color={GOLD} team={five.starters} ctx={ctx} first />
+        <Pitch title="Second Team" color={SILVER} team={five.bench} ctx={ctx} first={false} />
+      </div>
+      <FiveExplain byGlove={five.keeperByGlove} />
     </div>
   );
 }

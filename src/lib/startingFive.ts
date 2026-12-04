@@ -1,5 +1,5 @@
 import type { MatchPlayerStat, PlayerOfMonth, ScoringConfig, StatRole } from '../types';
-import { rankDay, type DayCandidate } from './awards';
+import { keeperByGlove, rankDay, type DayCandidate } from './awards';
 import { countCleanSheets, normalizeCounts, playerCard, sumCounts } from './rating';
 import { leagueDayKey } from './stats';
 
@@ -39,10 +39,12 @@ export interface FivePlayer {
   def: number; // Defensiv-Wertung des Abends (Feldspieler)
   potd?: boolean; // Spieler des Spieltages
   kotd?: boolean; // Torwart des Spieltages
+  glove?: number; // Torwart: Handschuh-Punkte pro Spiel (nur wenn danach gereiht wird)
 }
 
 export interface StartingFive {
   matchday: number;
+  keeperByGlove: boolean; // Torhüter nach Handschuh-Punkten gereiht (ab Spieltag 3) statt nach Note
   starters: { off: FivePlayer[]; def: FivePlayer[]; gk: FivePlayer | null };
   bench: { off: FivePlayer[]; def: FivePlayer[]; gk: FivePlayer | null };
 }
@@ -87,9 +89,10 @@ export function startingFive(
 
   // --- Torhüter ---------------------------------------------------------
   const keepers: DayCandidate[] = rankDay(rows, seasonId, cfg, matchday, 'keeper');
+  const byGlove = keeperByGlove(seasonId, matchday);
   const toKeeper = (c: DayCandidate): FivePlayer => {
     const a = dayAttrs(rowsOf(c.teamId, c.name, 'keeper'), 'keeper', cfg);
-    return { teamId: c.teamId, name: c.name, pos: 'gk', note: c.note, games: c.games, score: r1(gkScore(a)), off: 0, def: 0 };
+    return { teamId: c.teamId, name: c.name, pos: 'gk', note: c.note, games: c.games, score: r1(gkScore(a)), off: 0, def: 0, glove: byGlove ? c.glove : undefined };
   };
   const storedKeeper = stored?.keeper?.name
     ? keepers.find((c) => c.name === stored.keeper!.name && (!stored.keeper!.teamId || c.teamId === stored.keeper!.teamId))
@@ -138,7 +141,21 @@ export function startingFive(
 
   return {
     matchday,
+    keeperByGlove: byGlove,
     starters: { off: offs.slice(0, 2), def: defs.slice(0, 2), gk },
     bench: { off: offs.slice(2, 4), def: defs.slice(2, 4), gk: benchGk },
   };
+}
+
+// Erklärung für das „i" bei First/Second Team (Startseite, Bestenlisten).
+export function fiveExplain(byGlove: boolean): string[] {
+  return [
+    'Feldspieler: Reihenfolge nach Spieltagsnote (Schnitt seiner Spiele an diesem Abend), bei Gleichstand mehr Tore.',
+    'Offensive oder Defensive ergibt sich aus seinen Werten an diesem Abend: Offensive = Schuss + Dribbling + halber Pass, Defensive = Defensive + Pass + halbes Dribbling. Der höhere Wert entscheidet.',
+    'First Team: die 2 besten Offensiven und die 2 besten Defensiven. Second Team: die nächsten 2 + 2.',
+    'Spieler des Spieltages: die beste Note. Er steht immer im First Team.',
+    byGlove
+      ? 'Torwart: nicht nach Note, sondern nur nach Torwartleistung – Goldener-Handschuh-Punkte pro Spiel an diesem Spieltag (Gegentore im Vergleich zu den erwarteten, Paraden, Spiele zu null, gehaltene Elfmeter). Der Beste ist Torwart des Spieltages (First Team), der Zweite steht im Second Team. Die Note eines Torwarts enthält auch Pässe, Tore und Vorlagen – deshalb kann ein Torwart mit niedrigerer Note vorne stehen.'
+      : 'Torwart: die beste Spieltagsnote eines Torhüters. Der Beste ist Torwart des Spieltages (First Team), der Zweite steht im Second Team.',
+  ];
 }
