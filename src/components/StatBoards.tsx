@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
-import { ArrowDown, Hand, Shirt } from 'lucide-react';
+import { ArrowDown, Hand, Shirt, Users } from 'lucide-react';
 import type { PlayerStat, Team } from '../types';
 import { sortStatRows, type StatTableCol, type StatTableRow } from './StatTable';
 import { TeamCrest, TeamLogoImg, monogram, shade } from './ui';
@@ -37,7 +37,7 @@ export type Board =
   | (BoardBase & { kind: 'list'; unit: string; entries: BoardEntry[] })
   | (BoardBase & { kind: 'table'; rows: StatTableRow[]; cols: StatTableCol[]; defaultSort: string });
 
-type Group = 'field' | 'keeper';
+type Group = 'field' | 'keeper' | 'five';
 
 const MEDAL = ['#E9C46A', '#C7D0DA', '#E0A46B'];
 const plain = (s: string) => s.replace(/­/g, '');
@@ -49,6 +49,8 @@ export default function StatBoards({
   teams,
   players,
   onSelectTeam,
+  scope,
+  five,
 }: {
   title: string;
   field: Board[];
@@ -56,15 +58,18 @@ export default function StatBoards({
   teams: Team[];
   players: PlayerStat[];
   onSelectTeam?: (teamId: string, playerName?: string) => void;
+  scope?: string; // kleiner Zusatz am Listen-Titel, z. B. „3. Spieltag" / „Gesamt"
+  five?: React.ReactNode; // dritter Reiter „Starting Five" (First + Second Team), nur wenn gesetzt
 }) {
   // Auswahl gehört zur Seite in der Browser-History → „Zurück" (z. B. von einer
   // Spielerseite) zeigt wieder dieselbe Liste.
   const [group, setGroup] = useHistoryState<Group>('bestenlisten-gruppe', 'field');
-  const [picked, setPicked] = useHistoryState<Record<Group, string | null>>('bestenlisten-kategorie', { field: null, keeper: null });
+  const [picked, setPicked] = useHistoryState<Record<Group, string | null>>('bestenlisten-kategorie', { field: null, keeper: null, five: null });
   const [sortBy, setSortBy] = useHistoryState<Record<string, string>>('bestenlisten-sortierung', {});
   const reduce = useReducedMotion();
 
-  const boards = group === 'field' ? field : keeper;
+  const showFive = group === 'five' && !!five;
+  const boards = group === 'keeper' ? keeper : field;
   // Gewählte Kategorie – fällt sie weg (z. B. anderer Spieltag), die erste nehmen.
   const board = boards.find((b) => b.id === picked[group]) ?? boards[0];
   // Gibt es (noch) keine Torhüter-Listen, bleibt der Umschalter auf Feldspieler.
@@ -72,22 +77,28 @@ export default function StatBoards({
   useEffect(() => {
     if (group === 'keeper' && keeper.length === 0 && field.length > 0) setGroup('field');
     if (group === 'field' && field.length === 0 && keeper.length > 0) setGroup('keeper');
-  }, [group, keeper.length, field.length]);
+    if (group === 'five' && !five) setGroup('field');
+  }, [group, keeper.length, field.length, five]);
 
-  if (!board) return null;
-  const sortKey = board.kind === 'table' ? sortBy[board.id] ?? board.defaultSort : '';
+  if (!board && !showFive) return null;
+  const sortKey = board?.kind === 'table' ? sortBy[board.id] ?? board.defaultSort : '';
 
   return (
     <div>
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3 mb-4">
         <h2 className="font-display font-black text-[26px] sm:text-4xl uppercase tracking-tight text-white leading-none">{title}</h2>
-        {keeper.length > 0 && (
-          <div className="inline-flex p-1 rounded-2xl bg-white/[.04] border border-white/10" role="tablist" aria-label="Feldspieler oder Torhüter">
+        {(keeper.length > 0 || five) && (
+          <div
+            className={`p-1 rounded-2xl bg-white/[.04] border border-white/10 ${five ? 'grid grid-cols-3 w-full sm:inline-flex sm:w-auto' : 'inline-flex'}`}
+            role="tablist"
+            aria-label="Feldspieler, Torhüter oder Starting Five"
+          >
             {(
               [
                 { id: 'field', label: 'Feldspieler', icon: <Shirt className="w-4 h-4" /> },
-                { id: 'keeper', label: 'Torhüter', icon: <Hand className="w-4 h-4" /> },
-              ] as const
+                ...(keeper.length > 0 ? [{ id: 'keeper', label: 'Torhüter', icon: <Hand className="w-4 h-4" /> }] : []),
+                ...(five ? [{ id: 'five', label: 'Starting Five', icon: <Users className="w-4 h-4" /> }] : []),
+              ] as { id: Group; label: string; icon: React.ReactNode }[]
             ).map((g) => {
               const on = g.id === group;
               return (
@@ -97,7 +108,7 @@ export default function StatBoards({
                   role="tab"
                   aria-selected={on}
                   onClick={() => setGroup(g.id)}
-                  className={`relative inline-flex items-center gap-2 px-4 sm:px-5 py-2 sm:py-2.5 rounded-xl font-display font-black uppercase tracking-tight text-[15px] sm:text-lg cursor-pointer transition-colors ${
+                  className={`relative inline-flex items-center justify-center gap-2 py-2 sm:py-2.5 rounded-xl font-display font-black uppercase tracking-tight sm:text-lg cursor-pointer transition-colors ${five ? 'px-1.5 sm:px-5 text-[13px] whitespace-nowrap' : 'px-4 sm:px-5 text-[15px]'} ${
                     on ? 'text-[#04201c]' : 'text-hl-mute hover:text-white'
                   }`}
                 >
@@ -108,7 +119,7 @@ export default function StatBoards({
                       transition={reduce ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 36 }}
                     />
                   )}
-                  <span className="relative">{g.icon}</span>
+                  <span className={`relative ${five ? 'hidden sm:inline' : ''}`}>{g.icon}</span>
                   <span className="relative">{g.label}</span>
                 </button>
               );
@@ -117,6 +128,10 @@ export default function StatBoards({
         )}
       </div>
 
+      {showFive ? (
+        <div className="mt-4">{five}</div>
+      ) : board ? (
+      <>
       {/* Kategorien: am Handy eine wischbare Reihe, am PC umbrechend */}
       {/* Innenabstand rundum (mit Gegen-Rand): Die Leiste schneidet sonst den Schein
           der gewählten Taste ab – overflow-x schneidet auch oben/unten. */}
@@ -162,9 +177,12 @@ export default function StatBoards({
             teams={teams}
             players={players}
             onSelectTeam={onSelectTeam}
+            scope={scope}
           />
         </motion.div>
       </AnimatePresence>
+      </>
+      ) : null}
     </div>
   );
 }
@@ -179,6 +197,7 @@ function BoardView({
   teams,
   players,
   onSelectTeam,
+  scope,
 }: {
   board: Board;
   sortKey: string;
@@ -186,6 +205,7 @@ function BoardView({
   teams: Team[];
   players: PlayerStat[];
   onSelectTeam?: (teamId: string, playerName?: string) => void;
+  scope?: string;
 }) {
   const [all, setAll] = useHistoryState(`bestenlisten-alle-${board.id}`, false);
   const sorted = useMemo(() => (board.kind === 'table' ? sortStatRows(board.rows, sortKey) : []), [board, sortKey]);
@@ -224,6 +244,7 @@ function BoardView({
         <h3 className="font-display font-black uppercase tracking-tight text-white text-xl sm:text-3xl leading-none flex items-center gap-2.5">
           <span style={{ color: board.accent }}>{board.icon}</span>
           {board.title}
+          {scope && <span className="font-sans font-bold text-[11px] sm:text-xs tracking-[1.5px] text-hl-dim mt-1">{scope}</span>}
         </h3>
         {board.kind === 'table' && (
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Sortieren nach">

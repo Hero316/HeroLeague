@@ -1,7 +1,7 @@
 import type { ActionCounts, MatchPlayerStat, ScoringConfig, StatRole } from '../types';
 import { countCleanSheets, matchNote, normalizeCounts, passversuche, sumCounts } from './rating';
 import { leagueDayKey } from './stats';
-import { gloveScore, leagueGaPerShot } from './trackingAwards';
+import { gloveScore, glovePerGame, KEEPER_MIN_GAMES, leagueGaPerShot } from './trackingAwards';
 
 // ===========================================================================
 // Auszeichnungen des Spieltages (Spieler + Torwart) aus den GETRACKTEN Daten.
@@ -13,7 +13,8 @@ import { gloveScore, leagueGaPerShot } from './trackingAwards';
 // Liga-Spieltage haben den Schlüssel "s:<saison>:<spieltag>".
 // ===========================================================================
 
-const round1 = (n: number) => Math.round(n * 10) / 10;
+// Spieltagsnote: Schnitt der Spielnoten, EINMAL auf eine Stelle gerundet – überall gleich.
+export const round1 = (n: number) => Math.round(n * 10) / 10;
 
 // Spieltag-Nummer aus einem Liga-Schlüssel (null für Events/fremde Saisons).
 function matchdayOf(dayKey: string, seasonId: string): number | null {
@@ -39,7 +40,7 @@ export interface DayCandidate {
   note: number; // Schnitt der Spielnoten an diesem Spieltag
   games: number;
   counts: ActionCounts; // Summe des Spieltags
-  glove?: number; // Torwart: Goldener-Handschuh-Punkte NUR dieses Spieltages
+  glove?: number; // Torwart: Goldener-Handschuh-Punkte pro Spiel, NUR dieser Spieltag
   cleanSheets?: number; // Torwart: Spiele zu null an diesem Spieltag
 }
 
@@ -53,11 +54,25 @@ export function trackedMatchdays(rows: MatchPlayerStat[], seasonId: string): num
   return [...set].sort((a, b) => a - b);
 }
 
+// Torwart nach Torwartleistung gilt ab Spieltag 3 der Saison 2026/27 (so
+// entschieden: Spieltag 1 und 2 bleiben, wie sie vergeben wurden – nach Note).
+// Alle anderen Saisons von Anfang an.
+const KEEPER_RULE_FROM: Record<string, number> = { 'saison-2026-27': 3 };
+export function keeperByGlove(seasonId: string, matchday: number): boolean {
+  return matchday >= (KEEPER_RULE_FROM[seasonId] ?? 1);
+}
+
 // Rangliste einer Rolle an einem Spieltag.
 //  • Feldspieler: beste Note (Schnitt seiner Spiele) zuerst, Gleichstand → Tore.
-//  • Torwart: ebenfalls die beste Note (alle Aktionen zählen – auch Pässe,
-//    Vorlagen, Tore). Gleichstand → Goldener-Handschuh-Punkte des Abends,
-//    dann zu null, weniger Gegentore, mehr Paraden.
+//  • Torwart: NUR die Torwartleistung – die Goldener-Handschuh-Rechnung, auf
+//    diesen einen Spieltag beschränkt (Schnitt pro Spiel im Tor; Paraden,
+//    Gegentore gegenüber dem Erwarteten, zu null, Elfmeter). Tore, Vorlagen und
+//    Pässe zählen hier nicht. Wer weniger als KEEPER_MIN_GAMES Spiele im Tor
+//    stand (Aushilfe), kommt nach den Stamm-Torhütern. Gleichstand → zu null,
+//    weniger Gegentore, mehr Paraden, Note. Die Note selbst bleibt unverändert
+//    (zählt z. B. beim Spieler des Spieltages).
+//    Vor der Umstellung (keeperByGlove = false): beste Note, Gleichstand →
+//    Handschuh-Punkte des Abends, zu null, weniger Gegentore, mehr Paraden.
 export function rankDay(
   rows: MatchPlayerStat[],
   seasonId: string,
@@ -82,14 +97,27 @@ export function rankDay(
   if (role === 'keeper') {
     // Schnitt der Gegentore pro Schuss aufs Tor an DIESEM Spieltag.
     const rate = leagueGaPerShot(list.map((c) => c.counts));
-    for (const c of list) c.glove = gloveScore(c.counts, c.cleanSheets ?? 0, rate);
+    for (const c of list) c.glove = glovePerGame(c.counts, c.cleanSheets ?? 0, rate, c.games);
+    if (!keeperByGlove(seasonId, matchday)) {
+      const total = new Map(list.map((c) => [c, gloveScore(c.counts, c.cleanSheets ?? 0, rate)]));
+      return list.sort(
+        (a, b) =>
+          b.note - a.note ||
+          (total.get(b) ?? 0) - (total.get(a) ?? 0) ||
+          (b.cleanSheets ?? 0) - (a.cleanSheets ?? 0) ||
+          a.counts.gk_goal_against - b.counts.gk_goal_against ||
+          b.counts.save - a.counts.save
+      );
+    }
+    const regular = (c: DayCandidate) => (c.games >= KEEPER_MIN_GAMES ? 1 : 0);
     return list.sort(
       (a, b) =>
-        b.note - a.note ||
+        regular(b) - regular(a) ||
         (b.glove ?? 0) - (a.glove ?? 0) ||
         (b.cleanSheets ?? 0) - (a.cleanSheets ?? 0) ||
         a.counts.gk_goal_against - b.counts.gk_goal_against ||
-        b.counts.save - a.counts.save
+        b.counts.save - a.counts.save ||
+        b.note - a.note
     );
   }
   return list.sort((a, b) => b.note - a.note || b.counts.goal - a.counts.goal);
@@ -168,3 +196,5 @@ export function awardView(
 
 // Note deutsch formatiert (8,7).
 export const fmtNote = (n: number) => n.toFixed(1).replace('.', ',');
+// Handschuh-Punkte pro Spiel deutsch formatiert (1,48).
+export const fmtGlove = (n: number) => n.toFixed(2).replace('.', ',');

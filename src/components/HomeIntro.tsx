@@ -102,11 +102,11 @@ export default function HomeIntro({ image, onNavigate, onOpenSchedule, children 
       <div className="absolute inset-0 overflow-hidden hl-intro-imgfade" aria-hidden="true">
         <div ref={mediaRef} className="hl-intro-media absolute -inset-[4%]">
           <img
-            src={image || '/assets/season2-hero.webp'}
+            src={image || '/assets/home-hero.webp'}
             alt=""
             fetchPriority="high"
             className="w-full h-full object-cover"
-            style={{ objectPosition: '50% 38%' }}
+            style={{ objectPosition: '50% 30%' }}
             onError={(e) => {
               (e.currentTarget as HTMLImageElement).src = '/assets/hero-stadium.webp';
             }}

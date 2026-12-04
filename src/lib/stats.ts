@@ -39,6 +39,9 @@ export function fetchLiveState(): Promise<{ days: string[]; previewDays: string[
   return apiFetch('/api/stats?resource=live-state');
 }
 
+// Website-Teile, die wie ein Spieltag freigeschaltet werden (Schlüssel in derselben Liste).
+export const FEATURE_STARTING_FIVE = 'feature:starting-five';
+
 // Ein einzelnes Spiel live schalten (unabhängig vom ganzen Tag/Event).
 export function publishMatch(matchId: string, live: boolean): Promise<{ days: string[] }> {
   return apiFetch('/api/stats?resource=publish', {
@@ -78,7 +81,7 @@ export function fetchMatchStats(matchId: string): Promise<{ rows: MatchPlayerSta
 export function fetchPublicStats(
   seasonId?: string,
   includeAll?: boolean
-): Promise<{ rows: MatchPlayerStat[]; days: string[]; preview?: string[] }> {
+): Promise<{ rows: MatchPlayerStat[]; days: string[]; preview?: string[]; features?: string[] }> {
   const params: string[] = [];
   if (seasonId) params.push(`season=${encodeURIComponent(seasonId)}`);
   if (includeAll) params.push('all=1');

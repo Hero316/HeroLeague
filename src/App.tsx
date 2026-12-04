@@ -3,7 +3,7 @@ import { usePolling } from './lib/usePolling';
 import { fetchTicketConfig } from './lib/register';
 import { Absence, BestPlayer, Goalkeeper, Match, PlayerStat, Scorer, Season, SessionUser, Team, ActiveTab, EventArchive, HighlightsConfig, HeroImages, CountdownConfig, NewsItem, RosterMap, EveningRoster, PlayerOfMonth, MatchPlayerStat, ScoringConfig, StreamsConfig } from './types';
 import { apiFetch, setUnauthorizedHandler } from './lib/api';
-import { fetchPublicStats, fetchEventStats, fetchScoring, saveEventMatch, saveEventAttendance } from './lib/stats';
+import { fetchPublicStats, fetchEventStats, fetchScoring, saveEventMatch, saveEventAttendance, FEATURE_STARTING_FIVE } from './lib/stats';
 import { eventTeamsAsTeams, eventMatchesAsMatches, eventPlayers } from './lib/eventView';
 import { DEFAULT_SCORING } from './lib/scoring';
 import { startPresence } from './lib/presence';
@@ -106,6 +106,7 @@ export default function App() {
   const [trackingRows, setTrackingRows] = useState<MatchPlayerStat[]>([]);
   // Spieltage, die nur als Super-Admin-Vorschau sichtbar sind (Hinweis-Pille).
   const [statsPreview, setStatsPreview] = useState<string[]>([]);
+  const [statsFeatures, setStatsFeatures] = useState<string[]>([]); // freigeschaltete Website-Teile (z. B. Starting Five)
   const [eventTrackingRows, setEventTrackingRows] = useState<MatchPlayerStat[]>([]);
   const [scoring, setScoring] = useState<ScoringConfig>(DEFAULT_SCORING);
   // Erst wenn Tracking-Werte UND Score-Einstellungen da sind, zeigen Seiten die
@@ -675,6 +676,7 @@ export default function App() {
         if (!alive) return;
         setTrackingRows(Array.isArray(r.rows) ? r.rows : []);
         setStatsPreview(Array.isArray(r.preview) ? r.preview : []);
+        setStatsFeatures(Array.isArray(r.features) ? r.features : []);
       })
       .catch(() => {
         /* keine Daten – Karten bleiben verborgen */
@@ -2447,7 +2449,7 @@ export default function App() {
             title="Statistiken"
           />
           {seasonSwitcher}
-          <Statistiken players={players} matches={seasonMatches} teams={leagueTeams} trackingRows={trackingRows} scoringConfig={scoring} seasonNumber={selectedSeasonNumber} seasonLabel={selectedSeasonName} onSelectTeam={openTeamDetail} />
+          <Statistiken players={players} matches={seasonMatches} teams={leagueTeams} trackingRows={trackingRows} scoringConfig={scoring} seasonNumber={selectedSeasonNumber} seasonLabel={selectedSeasonName} onSelectTeam={openTeamDetail} seasonId={selectedSeason?.id} pom={pom} showFive={isSuperadmin || statsFeatures.includes(FEATURE_STARTING_FIVE)} fivePublic={statsFeatures.includes(FEATURE_STARTING_FIVE)} />
         </>
       )}
       </div>

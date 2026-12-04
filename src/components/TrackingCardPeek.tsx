@@ -5,6 +5,7 @@ import type { TrackStatusMap } from '../lib/stats';
 import { fetchPublicStats } from '../lib/stats';
 import { cardForPlayer } from '../lib/playerCards';
 import { matchNote } from '../lib/rating';
+import { fmtNote, round1 } from '../lib/awards';
 import FifaCard from './FifaCard';
 import { goBackLayer, useBackClose } from '../lib/backStack';
 
@@ -28,7 +29,7 @@ interface Row {
 
 const any = (c: ActionCounts) => Object.values(c).some((v) => v > 0);
 const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
-const note = (n: number) => n.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const note = (n: number) => fmtNote(n);
 
 export default function TrackingCardPeek({
   rows,
@@ -97,7 +98,7 @@ export default function TrackingCardPeek({
     }
     const before = cardForPlayer(pick.name, pick.teamId, published, cfg);
     const now = cardForPlayer(pick.name, pick.teamId, [...published, ...today], cfg);
-    const dayNote = today.length ? today.reduce((s, r) => s + matchNote(r.counts, cfg, r.role), 0) / today.length : null;
+    const dayNote = today.length ? round1(today.reduce((s, r) => s + matchNote(r.counts, cfg, r.role), 0) / today.length) : null;
     return { before, now, played: today.length, doneTeam, teamGames: teamMatches.length, dayNote };
   }, [pick, published, rows, dayMatches, statusOf, cfg, dayKey]);
 

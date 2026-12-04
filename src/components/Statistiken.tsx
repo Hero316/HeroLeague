@@ -1,7 +1,7 @@
 import React from 'react';
 import { motion } from 'motion/react';
 import { useHistoryState } from '../lib/historyState';
-import { PlayerStat, Match, Team, MatchPlayerStat, ScoringConfig } from '../types';
+import { PlayerStat, Match, Team, MatchPlayerStat, ScoringConfig, PlayerOfMonth } from '../types';
 import {
   scorerRanking as trackScorers,
   assistRanking as trackAssists,
@@ -33,6 +33,9 @@ import PlayerSteckbrief from './PlayerSteckbrief';
 import TeamSteckbrief, { type TeamRecord, type TeamResult } from './TeamSteckbrief';
 import { calculateStandings } from '../lib/standings';
 
+// Starting Five (First + Second Team) – nur geladen, wenn der Reiter angezeigt wird.
+const StartingFiveSection = React.lazy(() => import('./StartingFiveSection'));
+
 interface StatistikenProps {
   players: PlayerStat[];
   matches: Match[];
@@ -42,6 +45,10 @@ interface StatistikenProps {
   seasonNumber?: number; // laufende Nummer der ausgewählten Saison (für den Rückblick)
   seasonLabel?: string; // Anzeigename der Saison, z. B. „Season 1"
   onSelectTeam?: (teamId: string, playerName?: string) => void;
+  seasonId?: string; // ausgewählte Saison (für Starting Five)
+  pom?: PlayerOfMonth | null; // gespeicherte Auszeichnungen (Spieler/Torwart des Spieltages)
+  showFive?: boolean; // Reiter „Starting Five" in den Bestenlisten (Super-Admins, oder für alle freigeschaltet)
+  fivePublic?: boolean; // für alle freigeschaltet (Statistik-Center) → ohne Vorschau-Hinweis
 }
 
 // Torhüter-Zeile: PlayerStat (fürs Wappen) + der getrackte Torwart-Score.
@@ -198,6 +205,10 @@ export default function Statistiken({
   seasonNumber = 1,
   seasonLabel = '',
   onSelectTeam,
+  seasonId,
+  pom = null,
+  showFive = false,
+  fivePublic = false,
 }: StatistikenProps) {
   const [compareOpen, setCompareOpen] = React.useState(false);
   const [gloveInfo, setGloveInfo] = React.useState(false);
@@ -247,6 +258,8 @@ export default function Statistiken({
     return [...set].sort((a, b) => a - b);
   }, [allMatches, allRows]);
   const activeMd = matchday !== null && matchdays.includes(matchday) ? matchday : null;
+  // Kleiner Zusatz an den Überschriften: worauf sich die Werte beziehen.
+  const scope = activeMd === null ? 'Gesamt' : `${activeMd}. Spieltag`;
   const matches = React.useMemo(
     () => (activeMd === null ? allMatches : allMatches.filter((m) => m.matchday === activeMd)),
     [allMatches, activeMd]
@@ -881,6 +894,7 @@ export default function Statistiken({
                     <div className={`font-display font-black text-xl sm:text-2xl uppercase tracking-tight leading-none ${VALUE_COLOR[c.accent]}`}>
                       {c.category}
                     </div>
+                    <div className="mt-1.5 font-sans font-bold uppercase tracking-[1.5px] text-[10.5px] sm:text-[11px] text-hl-dim">{scope}</div>
                     {many <= 1 && (
                       <div className="mt-3 min-w-0">
                         {c.onClick ? (
@@ -951,12 +965,12 @@ export default function Statistiken({
           {/* Torschützenkönig – Top 5 nach erzielten Toren */}
           {scorerRanking.length > 0 && (
             <div className="flex flex-col">
-              <div className="flex items-center gap-2.5 mb-4 min-h-[36px]">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 mb-4 min-h-[36px]">
                 <span className="text-2xl">⚽</span>
                 <h3 className="font-display font-black text-xl sm:text-2xl lg:text-3xl uppercase tracking-tight text-white">
                   Torschützenkönig
                 </h3>
-                <span className="font-sans font-bold text-[11px] sm:text-xs tracking-[1.5px] text-hl-dim mt-1">TOP 5 · SPIELER</span>
+                <span className="font-sans font-bold text-[11px] sm:text-xs tracking-[1.5px] text-hl-dim mt-1 uppercase">TOP 5 · {scope}</span>
               </div>
               <div className="relative flex-1 flex flex-col rounded-[20px] overflow-hidden bg-[linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.012))] border border-white/10 backdrop-blur-lg shadow-[0_20px_50px_rgba(0,0,0,.35)]">
                 <div className="absolute top-0 right-0 w-[220px] h-[220px] pointer-events-none" style={{ background: GLOW.gold }} />
@@ -995,7 +1009,10 @@ export default function Statistiken({
                         </div>
                         <div className="flex items-baseline gap-1 shrink-0 pl-2">
                           <span className="font-display font-black text-2xl sm:text-[34px] lg:text-[44px] leading-none text-hl-gold tabular-nums">
-                            <CountUp value={p.goals} />
+                            {/* Feste Zahl statt Hochzähler: der zählte erst, wenn die Zeile im
+                                Bild war, und blieb sonst (z. B. nach Filterwechsel, unterhalb
+                                des Bildschirms) auf 0 stehen. */}
+                            {p.goals}
                           </span>
                           <span className="font-sans font-bold text-[10px] sm:text-[11px] lg:text-xs tracking-wider text-hl-dim">TORE</span>
                         </div>
@@ -1010,12 +1027,12 @@ export default function Statistiken({
           {/* Goldener Handschuh – Torhüterwertung (Top 5 nach „zu null") */}
           {gloveRanking.length > 0 && (
             <div className="flex flex-col">
-              <div className="flex items-center gap-2.5 mb-4 min-h-[36px]">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 mb-4 min-h-[36px]">
                 <span className="text-2xl">🧤</span>
                 <h3 className="font-display font-black text-xl sm:text-2xl lg:text-3xl uppercase tracking-tight text-white">
                   Goldener Handschuh
                 </h3>
-                <span className="font-sans font-bold text-[11px] sm:text-xs tracking-[1.5px] text-hl-dim mt-1">TOP 5 · TORHÜTER</span>
+                <span className="font-sans font-bold text-[11px] sm:text-xs tracking-[1.5px] text-hl-dim mt-1 uppercase">TOP 5 · {scope}</span>
                 <button
                   type="button"
                   onClick={() => setGloveInfo((v) => !v)}
@@ -1073,7 +1090,7 @@ export default function Statistiken({
                         </div>
                         <div className="flex items-baseline gap-1 shrink-0 pl-2">
                           <span className="font-display font-black text-2xl sm:text-[34px] lg:text-[44px] leading-none text-brand-accent-light tabular-nums">
-                            <CountUp value={p.score} decimals={2} />
+                            {p.score.toFixed(2)}
                           </span>
                           <span className="font-sans font-bold text-[10px] sm:text-[11px] lg:text-xs tracking-wider text-hl-dim">PRO SPIEL</span>
                         </div>
@@ -1097,6 +1114,24 @@ export default function Statistiken({
             teams={teams}
             players={players}
             onSelectTeam={onSelectTeam}
+            scope={scope}
+            five={
+              showFive ? (
+                <React.Suspense fallback={null}>
+                  <StartingFiveSection
+                    embedded
+                    previewBadge={!fivePublic}
+                    trackingRows={allRows}
+                    scoring={cfg}
+                    seasonId={seasonId}
+                    teams={teams}
+                    pom={pom}
+                    matchday={activeMd}
+                    onSelectTeam={onSelectTeam}
+                  />
+                </React.Suspense>
+              ) : undefined
+            }
           />
         </Reveal>
       )}
