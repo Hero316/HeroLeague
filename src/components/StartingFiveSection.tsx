@@ -39,7 +39,7 @@ function PlayerSlot({ p, ctx, bench = false }: { p: FivePlayer; ctx: Ctx; bench?
   const image = team?.spielerliste?.find((x) => x.name === p.name)?.imageUrl;
   const season = cardForPlayer(p.name, p.teamId, ctx.trackingRows, ctx.scoring);
   const open = team && ctx.onSelectTeam ? () => ctx.onSelectTeam!(team.id, p.name) : undefined;
-  const gold = p.potd && !bench;
+  const gold = (p.potd || p.kotd) && !bench; // Spieler und Torwart des Spieltages
   const width = bench ? 'w-[96px] sm:w-[120px] lg:w-[132px]' : 'w-[132px] sm:w-[170px] lg:w-[190px]';
 
   const card = season ? (
@@ -62,7 +62,7 @@ function PlayerSlot({ p, ctx, bench = false }: { p: FivePlayer; ctx: Ctx; bench?
             <span
               className="absolute -top-3 -left-3 z-40 w-9 h-9 sm:w-10 sm:h-10 rounded-full grid place-items-center shadow-[0_6px_16px_rgba(0,0,0,.55)]"
               style={{ background: `linear-gradient(145deg, #FFF3C4, ${GOLD})` }}
-              title="Spieler des Spieltages"
+              title={p.potd ? 'Spieler des Spieltages' : 'Torwart des Spieltages'}
             >
               <Star className="w-5 h-5 sm:w-6 sm:h-6 text-[#5A4210] fill-[#5A4210]" />
             </span>
