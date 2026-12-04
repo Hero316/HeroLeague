@@ -106,7 +106,7 @@ export default function HomeIntro({ image, onNavigate, onOpenSchedule, children 
             alt=""
             fetchPriority="high"
             className="w-full h-full object-cover"
-            style={{ objectPosition: '50% 30%' }}
+            style={{ objectPosition: '50% 20%' }}
             onError={(e) => {
               (e.currentTarget as HTMLImageElement).src = '/assets/hero-stadium.webp';
             }}
