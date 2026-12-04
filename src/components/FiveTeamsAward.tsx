@@ -37,7 +37,7 @@ function Slot({ p, ctx, first }: { p: FivePlayer; ctx: Ctx; first: boolean }) {
   const image = team?.spielerliste?.find((x) => x.name === p.name)?.imageUrl;
   const season = cardForPlayer(p.name, p.teamId, ctx.trackingRows, ctx.scoring);
   const open = team && ctx.onSelectTeam ? () => ctx.onSelectTeam!(team.id, p.name) : undefined;
-  const gold = first && p.potd;
+  const gold = first && (p.potd || p.kotd); // Spieler und Torwart des Spieltages
   const card = season ? (
     <FifaCard card={season.card} name={p.name} imageUrl={image} team={team} delta={season.delta} />
   ) : (
@@ -57,7 +57,7 @@ function Slot({ p, ctx, first }: { p: FivePlayer; ctx: Ctx; first: boolean }) {
             <span
               className="absolute -top-2.5 -left-2.5 z-40 w-8 h-8 rounded-full grid place-items-center shadow-[0_6px_16px_rgba(0,0,0,.55)]"
               style={{ background: `linear-gradient(145deg, #FFF3C4, ${GOLD})` }}
-              title="Spieler des Spieltages"
+              title={p.potd ? 'Spieler des Spieltages' : 'Torwart des Spieltages'}
             >
               <Star className="w-[18px] h-[18px] text-[#5A4210] fill-[#5A4210]" />
             </span>

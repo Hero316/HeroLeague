@@ -31,7 +31,7 @@ function StoryPlayer({ p, data, first }: { p: FivePlayer; data: Data; first: boo
   const team = data.teams.find((t) => t.id === p.teamId);
   const image = team?.spielerliste?.find((x) => x.name === p.name)?.imageUrl;
   const season = cardForPlayer(p.name, p.teamId, data.trackingRows, data.scoring);
-  const gold = first && p.potd;
+  const gold = first && (p.potd || p.kotd);
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: 88 }}>
       <div style={{ position: 'relative', width: 88 }}>
