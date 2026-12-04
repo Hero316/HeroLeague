@@ -33,11 +33,12 @@ interface HeroProps {
   only?: HeroSlideKind[];
   fadeTop?: boolean; // weicher Übergang oben in den Abschnitt darüber (keine Kante)
   fit?: boolean; // Höhe nach Inhalt statt Bildschirmhöhe (eigenständiger Abschnitt)
+  fiveTeams?: boolean; // Auszeichnungen als First + Second Team (Schalter „Starting Five")
 }
 
 // Vollflächiges Hero-Carousel (Magenta-TV-Stil) mit drei Slides:
 // 1. Nächster Spieltag / Live-Spiel  2. Spieler des Monats  3. Tabellenführer
-export default function Hero({ teams, matches, players, seasonLabel, seasonNumber, heroImages, imagesReady = true, pom: pomProp, onNavigate, onSelectTeam, onOpenMatch, reportMatchIds, trackingRows, scoring, seasonId, only, fadeTop = false, fit = false }: HeroProps) {
+export default function Hero({ teams, matches, players, seasonLabel, seasonNumber, heroImages, imagesReady = true, pom: pomProp, onNavigate, onSelectTeam, onOpenMatch, reportMatchIds, trackingRows, scoring, seasonId, only, fadeTop = false, fit = false, fiveTeams = false }: HeroProps) {
   // pom kommt bevorzugt von oben (vorgeladen); nur ohne Prop selbst nachladen.
   const [pomState, setPomState] = useState<PlayerOfMonth | null>(null);
   // Läuft gerade ein Tracking? → kleiner Hinweis über den Auszeichnungen.
@@ -352,6 +353,7 @@ export default function Hero({ teams, matches, players, seasonLabel, seasonNumbe
             sponsor={sponsor}
             onSelectTeam={onSelectTeam}
             progress={trackingProgress[0] ?? null}
+            teamsMode={fiveTeams}
             buttons={
               <>
                 <button onClick={() => onNavigate('heroone')} className={primaryBtn}>

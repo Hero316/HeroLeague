@@ -2298,7 +2298,7 @@ export default function App() {
               Opacity – dort sitzt Glas/Unschärfe, die ein Transform auf Safari stört). */}
           {pom && (
             <FadeIn duration={0.9}>
-            <Hero only={['pom']} fadeTop fit teams={leagueTeams} matches={currentSeasonMatches} players={players} seasonLabel={currentSeasonName} seasonNumber={currentSeasonNumber} heroImages={heroImages} imagesReady={heroReady} pom={pom} onNavigate={goToTab} onSelectTeam={openTeamDetail} onOpenMatch={(id) => navigateTo(`/spiel/${encodeURIComponent(id)}`)} reportMatchIds={reportMatchIds} trackingRows={trackingRows} scoring={scoring} seasonId={currentSeason?.id} />
+            <Hero only={['pom']} fadeTop fit fiveTeams={isSuperadmin || statsFeatures.includes(FEATURE_STARTING_FIVE)} teams={leagueTeams} matches={currentSeasonMatches} players={players} seasonLabel={currentSeasonName} seasonNumber={currentSeasonNumber} heroImages={heroImages} imagesReady={heroReady} pom={pom} onNavigate={goToTab} onSelectTeam={openTeamDetail} onOpenMatch={(id) => navigateTo(`/spiel/${encodeURIComponent(id)}`)} reportMatchIds={reportMatchIds} trackingRows={trackingRows} scoring={scoring} seasonId={currentSeason?.id} />
             </FadeIn>
           )}
           {/* Nur Admin-Vorschau /starting-five: Starting Five des Spieltages */}

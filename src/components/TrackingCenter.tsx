@@ -978,7 +978,7 @@ export default function TrackingCenter({
   const setPublish = useCallback(
     async (key: string, mode: PublishMode) => {
       if (!key) return;
-      const ask = key === FEATURE_STARTING_FIVE ? 'Starting Five jetzt für ALLE auf der Website freischalten?' : 'Stats dieses Tages jetzt für ALLE auf der Website live schalten?';
+      const ask = key === FEATURE_STARTING_FIVE ? 'First + Second Team (Startseite und Bestenlisten) jetzt für ALLE freischalten?' : 'Stats dieses Tages jetzt für ALLE auf der Website live schalten?';
       if (mode === 'live' && !window.confirm(ask)) return;
       const prevState = liveState;
       const prevMode = dayMode;
@@ -1539,7 +1539,7 @@ function DayList({
         {/* Website-Teil „Starting Five" (Bestenlisten der Statistik-Seite): Super-Admins
             sehen ihn immer, mit einem Klick für alle freischalten. */}
         <div className="hl-card p-4 mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0 font-display font-black uppercase tracking-tight text-[15px]">Starting Five · Bestenlisten</div>
+          <div className="min-w-0 font-display font-black uppercase tracking-tight text-[15px]">Starting Five · Startseite &amp; Bestenlisten</div>
           <PublishSwitch
             only={['preview', 'live']}
             mode={modeOf(FEATURE_STARTING_FIVE) === 'live' ? 'live' : 'preview'}

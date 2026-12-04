@@ -3,6 +3,8 @@ import { Hourglass, Loader } from 'lucide-react';
 import type { MatchPlayerStat, Partner, PlayerCard, PlayerOfMonth, ScoringConfig, StatRole, Team } from '../types';
 import { awardView, fmtNote, latestTrackedMatchday } from '../lib/awards';
 import { cardForPlayer } from '../lib/playerCards';
+import { startingFive } from '../lib/startingFive';
+import FiveTeamsAward from './FiveTeamsAward';
 import FifaCard from './FifaCard';
 import { SponsorLink } from './ui';
 
@@ -29,6 +31,10 @@ interface Props {
   buttons?: ReactNode;
   // Auswertung des Spieltages läuft (Tracking-Fortschritt), für den Wartestand.
   progress?: { matchday: number; pct: number; done: number; total: number } | null;
+  // First + Second Team statt der zwei Karten (Schalter „Starting Five" im
+  // Statistik-Center; Super-Admins sehen es immer). Ohne Tracking-Daten des
+  // Spieltages bleibt die bisherige Ansicht (Wartestand).
+  teamsMode?: boolean;
 }
 
 const TEAL = '#22DFC9';
@@ -292,6 +298,25 @@ export default function AwardsSlide(props: Props) {
   // Wartestand (neuer Spieltag, noch keine Sieger): Ladebalken unter den Karten.
   const waiting = !hasName(player.name);
   const progress = props.progress && props.progress.matchday === day ? props.progress : undefined;
+
+  const five =
+    props.teamsMode && props.scoring && props.seasonId && day ? startingFive(props.trackingRows ?? [], props.seasonId, props.scoring, day, pom) : null;
+  if (five && props.scoring) {
+    return (
+      <div className="relative w-full max-w-[1320px] mx-auto px-4 sm:px-10 pt-8 pb-24 sm:pt-8 sm:pb-24">
+        {sponsor && (sponsor.logoUrl || sponsor.name) ? (
+          <SponsorHead sponsor={sponsor} />
+        ) : (
+          <h2 className="text-center font-display font-black uppercase text-white text-[22px] sm:text-3xl leading-none tracking-tight">Auszeichnungen des Spieltages</h2>
+        )}
+        <div className="mt-3 text-center font-sans font-bold uppercase tracking-[2px] text-[10.5px] sm:text-xs text-hl-dim">{day}. Spieltag</div>
+        <div className="mt-6 sm:mt-8">
+          <FiveTeamsAward five={five} teams={teams} trackingRows={props.trackingRows ?? []} scoring={props.scoring} onSelectTeam={props.onSelectTeam} />
+        </div>
+        {buttons && <div className="mt-8 sm:mt-9 flex gap-3 justify-center flex-wrap">{buttons}</div>}
+      </div>
+    );
+  }
 
   return (
     <div className="relative w-full max-w-[1320px] mx-auto px-4 sm:px-10 pt-8 pb-24 sm:pt-8 sm:pb-24">
