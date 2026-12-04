@@ -2872,12 +2872,17 @@ function TrackStatusButton({
   onChange: (status: TrackStatus | null) => void;
 }) {
   const st = entry?.status ?? null;
-  const [menu, setMenu] = useState<{ top: number; right: number } | null>(null);
+  const [menu, setMenu] = useState<{ top?: number; bottom?: number; right: number } | null>(null);
   useBackClose(menu !== null, () => setMenu(null));
   const canFinish = actions >= MIN_DONE_ACTIONS;
   const open = (e: React.MouseEvent<HTMLButtonElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
-    setMenu({ top: r.bottom + 6, right: Math.max(8, window.innerWidth - r.right) });
+    const right = Math.max(8, window.innerWidth - r.right);
+    // Unten zu wenig Platz (z. B. beim letzten Spiel der Liste) → nach OBEN aufklappen.
+    const MENU_H = 230;
+    const below = window.innerHeight - r.bottom;
+    if (below < MENU_H + 12 && r.top > below) setMenu({ bottom: window.innerHeight - r.top + 6, right });
+    else setMenu({ top: r.bottom + 6, right });
   };
   const pick = (next: TrackStatus | null) => {
     setMenu(null);
@@ -2938,7 +2943,7 @@ function TrackStatusButton({
             <div className="fixed inset-0 z-[90]" onClick={() => setMenu(null)} />
             <div
               className="hl-modal-card z-[91] w-60 max-w-[calc(100vw-16px)] rounded-xl border border-white/15 p-1.5 pt-2.5 shadow-2xl overflow-hidden"
-              style={{ position: 'fixed', top: menu.top, right: menu.right }}
+              style={{ position: 'fixed', top: menu.top, bottom: menu.bottom, right: menu.right, maxHeight: 'calc(100dvh - 16px)', overflowY: 'auto' }}
             >
               {option(null, <CircleDashed className="w-4 h-4" />, 'Offen', 'Niemand trackt dieses Spiel', 'text-hl-mute')}
               {option('tracking', dot, 'Wird getrackt', 'Ich bin gerade an diesem Spiel dran', 'text-yellow-300')}
