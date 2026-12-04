@@ -106,6 +106,26 @@ export function isKeeperActive(c: ActionCounts): boolean {
 // (z. B. 5× Feld, 5× Tor), hätte sonst halbierte Werte pro Spiel.
 // strict = true: ohne Spiel in dieser Rolle leer zurück (z. B. für „▲/▼ seit dem
 // letzten Spieltag": vorher nie im Tor → keine vergleichbare Torwart-Karte).
+// Pässe für die Torwart-Karte: Pass ist die einzige Überschneidung zwischen
+// Torwart- und Feldspielerkarte. Stand ein Torwart auch auf dem Feld, zählen
+// seine Pässe von dort beim PAS der Torwart-Karte mit (alle Spiele). Die übrigen
+// Torwart-Werte kommen weiter nur aus den Spielen im Tor. undefined = nur Torwart-Spiele.
+export interface PassSource {
+  passOk: number;
+  passFail: number;
+  games: number;
+}
+export function keeperPassSource(rows: { role: string; counts: ActionCounts }[]): PassSource | undefined {
+  if (!rows.some((r) => r.role !== 'keeper')) return undefined;
+  let passOk = 0;
+  let passFail = 0;
+  for (const r of rows) {
+    passOk += r.counts.pass_ok;
+    passFail += r.counts.pass_fail;
+  }
+  return { passOk, passFail, games: rows.length };
+}
+
 export function rowsForCard<T extends { role: string }>(rows: T[], role: StatRole, strict = false): T[] {
   const own = rows.filter((r) => (r.role === 'keeper') === (role === 'keeper'));
   return own.length > 0 || strict ? own : rows;
@@ -400,7 +420,8 @@ export function keeperCardExplain(
   games: number,
   cfg: ScoringConfig,
   ignoreGamesCap = false,
-  cleanSheets = 0
+  cleanSheets = 0,
+  passSrc?: PassSource
 ): CardExplain {
   const g = Math.max(1, games);
   const cap = ignoreGamesCap ? cfg.card.caps.g8plus : capForGames(games, cfg);
@@ -453,16 +474,24 @@ export function keeperCardExplain(
     proactive, voll.stl, 'Aktionen', cap, cfg
   );
 
+  // PAS: Die Passquote kommt mit passSrc aus ALLEN Spielen (auch denen auf dem
+  // Feld) – wie gut er passt. Die Menge pro Spiel bleibt aus den Spielen im Tor,
+  // denn als Torwart spielt man deutlich mehr Pässe als auf dem Feld.
   const passes = passversuche(total);
+  const allPasses = passSrc ? passSrc.passOk + passSrc.passFail : passes;
+  const passQ = passSrc ? safeDiv(passSrc.passOk, allPasses) : passRate(total);
+  const pg = g;
   const PAS = attrExplain(
     'PAS',
     'Passspiel',
-    'Wie sicher und wie viel du passt – dieselbe Rechnung wie beim Feldspieler.',
+    passSrc
+      ? 'Wie sicher und wie viel du passt – dieselbe Rechnung wie beim Feldspieler. Bei der Passquote zählen auch die Spiele auf dem Feld mit.'
+      : 'Wie sicher und wie viel du passt – dieselbe Rechnung wie beim Feldspieler.',
     [
-      { label: 'Passquote', value: passRate(total), ziel: p.zielPassquote, kind: 'percent', weight: p.indexGewQuote, ratio: safeDiv(passRate(total), p.zielPassquote) },
-      { label: 'Pässe pro Spiel', value: passes / g, ziel: p.zielPaesseSpiel, kind: 'perGame', weight: p.indexGewMenge, ratio: mengeRatio(passes / g, p.zielPaesseSpiel, mm) },
+      { label: passSrc ? 'Passquote (alle Spiele)' : 'Passquote', value: passQ, ziel: p.zielPassquote, kind: 'percent', weight: p.indexGewQuote, ratio: safeDiv(passQ, p.zielPassquote) },
+      { label: 'Pässe pro Spiel', value: passes / pg, ziel: p.zielPaesseSpiel, kind: 'perGame', weight: p.indexGewMenge, ratio: mengeRatio(passes / pg, p.zielPaesseSpiel, mm) },
     ],
-    passes, voll.pas, 'Pässe', cap, cfg
+    allPasses, voll.pas, 'Pässe', cap, cfg
   );
 
   const attrs = [STL, PAR, PAS, SIC];
@@ -477,9 +506,10 @@ export function keeperCard(
   games: number,
   cfg: ScoringConfig,
   ignoreGamesCap = false,
-  cleanSheets = 0
+  cleanSheets = 0,
+  passSrc?: PassSource
 ): PlayerCard {
-  return cardFromExplain(keeperCardExplain(total, games, cfg, ignoreGamesCap, cleanSheets), { STL: 'Stellungsspiel', PAR: 'Paraden', PAS: 'Passspiel', SIC: 'Sicherheit' });
+  return cardFromExplain(keeperCardExplain(total, games, cfg, ignoreGamesCap, cleanSheets, passSrc), { STL: 'Stellungsspiel', PAR: 'Paraden', PAS: 'Passspiel', SIC: 'Sicherheit' });
 }
 
 export function cardExplain(
@@ -488,9 +518,10 @@ export function cardExplain(
   role: StatRole,
   cfg: ScoringConfig,
   ignoreGamesCap = false,
-  cleanSheets = 0
+  cleanSheets = 0,
+  passSrc?: PassSource
 ): CardExplain {
-  return role === 'keeper' ? keeperCardExplain(total, games, cfg, ignoreGamesCap, cleanSheets) : fieldCardExplain(total, games, cfg, ignoreGamesCap);
+  return role === 'keeper' ? keeperCardExplain(total, games, cfg, ignoreGamesCap, cleanSheets, passSrc) : fieldCardExplain(total, games, cfg, ignoreGamesCap);
 }
 
 export function playerCard(
@@ -499,9 +530,10 @@ export function playerCard(
   role: StatRole,
   cfg: ScoringConfig,
   ignoreGamesCap = false,
-  cleanSheets = 0
+  cleanSheets = 0,
+  passSrc?: PassSource
 ): PlayerCard {
-  return role === 'keeper' ? keeperCard(total, games, cfg, ignoreGamesCap, cleanSheets) : fieldCard(total, games, cfg, ignoreGamesCap);
+  return role === 'keeper' ? keeperCard(total, games, cfg, ignoreGamesCap, cleanSheets, passSrc) : fieldCard(total, games, cfg, ignoreGamesCap);
 }
 
 // Kartenstufe aus dem Gesamtwert.

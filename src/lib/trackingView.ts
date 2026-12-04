@@ -1,5 +1,5 @@
 import type { ActionCounts, MatchPlayerStat, PlayerCard, Quotas, ScoringConfig, StatRole } from '../types';
-import { emptyCounts, matchNote, normalizeCounts, playerCard, quotas, sumCounts, countCleanSheets, rowsForCard } from './rating';
+import { emptyCounts, matchNote, normalizeCounts, playerCard, quotas, sumCounts, countCleanSheets, rowsForCard, keeperPassSource } from './rating';
 
 // ===========================================================================
 // Ansicht-Helfer für die öffentliche Anzeige: aus den veröffentlichten Roh-
@@ -66,7 +66,7 @@ export function aggregatePlayers(rows: MatchPlayerStat[], cfg: ScoringConfig): M
       card: (() => {
         // Karte nur aus den Spielen in der Rolle der Karte (Torwart-Karte = Spiele im Tor).
         const own = rowsForCard(a.perMatch, role);
-        return playerCard(sumCounts(own.map((m) => m.counts)), own.length, role, cfg, false, countCleanSheets(own));
+        return playerCard(sumCounts(own.map((m) => m.counts)), own.length, role, cfg, false, countCleanSheets(own), role === 'keeper' ? keeperPassSource(a.perMatch) : undefined);
       })(),
       quotas: quotas(total, cfg),
       perMatch: a.perMatch,

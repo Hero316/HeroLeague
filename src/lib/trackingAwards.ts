@@ -1,5 +1,5 @@
 import type { ActionCounts, Match, MatchPlayerStat, PlayerCard, ScoringConfig, StatRole } from '../types';
-import { isKeeperActive, matchNote, normalizeCounts, playerCard, rohscore, rowsForCard, sumCounts } from './rating';
+import { isKeeperActive, matchNote, normalizeCounts, playerCard, rohscore, rowsForCard, sumCounts, keeperPassSource } from './rating';
 
 // ===========================================================================
 // Auszeichnungen aus den getrackten Daten: Man of the Matchday, Top 5, HERO ONE
@@ -75,7 +75,7 @@ function aggregate(rows: MatchPlayerStat[], cfg: ScoringConfig, matchFilter?: Se
       // First/Second Team und Karte (vorher 2 Stellen → doppelt gerundet, 8,549 → 8,6).
       avgNote: Math.round((a.noteSum / Math.max(1, a.games)) * 10) / 10,
       total,
-      card: playerCard(sumCounts(own.map((x) => x.counts)), own.length, role, cfg, false, a.cleanSheets),
+      card: playerCard(sumCounts(own.map((x) => x.counts)), own.length, role, cfg, false, a.cleanSheets, role === 'keeper' ? keeperPassSource(a.roleRows) : undefined),
       cleanSheets: a.cleanSheets,
     });
   }
