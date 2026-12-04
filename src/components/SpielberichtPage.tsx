@@ -164,7 +164,7 @@ export default function SpielberichtPage({ match, teams, rows, cfg, onBack, onSe
                 {g.goals.map((x) => (
                   <div key={`${x.name}-${x.og}`} className={`flex items-center gap-1.5 min-w-0 ${side === 0 ? 'justify-end' : ''}`}>
                     {side === 1 && <span className="shrink-0 text-[11px]">⚽</span>}
-                    <span className="truncate font-semibold text-white">
+                    <span className="min-w-0 break-words font-semibold text-white">
                       {x.name}
                       {x.og && x.name !== 'Eigentor' && <span className="font-normal text-hl-dim"> (ET)</span>}
                     </span>
@@ -172,9 +172,16 @@ export default function SpielberichtPage({ match, teams, rows, cfg, onBack, onSe
                     {side === 0 && <span className="shrink-0 text-[11px]">⚽</span>}
                   </div>
                 ))}
+                {/* Vorlagen: jeder Vorlagengeber in eigener Zeile (nicht abgeschnitten). */}
                 {g.assists.length > 0 && (
-                  <div className="pt-1 text-[11.5px] text-hl-dim truncate">
-                    Vorlagen: {g.assists.map((a) => (a.n > 1 ? `${a.name} (${a.n})` : a.name)).join(', ')}
+                  <div className="pt-1.5 space-y-0.5 text-[12px] sm:text-[13px] text-hl-dim">
+                    <div className="text-[10px] uppercase tracking-[1.5px] text-hl-faint">Vorlagen</div>
+                    {g.assists.map((a) => (
+                      <div key={a.name} className={`flex items-center gap-1.5 min-w-0 ${side === 0 ? 'justify-end' : ''}`}>
+                        <span className="min-w-0 break-words">{a.name}</span>
+                        {a.n > 1 && <span className="shrink-0 font-display font-black text-hl-mute">{a.n}×</span>}
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>
