@@ -1,5 +1,5 @@
 import type { ActionCounts, MatchPlayerStat, PlayerCard, Quotas, ScoringConfig, StatRole } from '../types';
-import { emptyCounts, matchNote, normalizeCounts, playerCard, quotas, sumCounts, countCleanSheets, rowsForCard, keeperPassSource } from './rating';
+import { emptyCounts, matchNote, normalizeCounts, playerCard, quotas, sumCounts, countCleanSheets, rowsForCard, keeperPassSource, mainRole } from './rating';
 
 // ===========================================================================
 // Ansicht-Helfer für die öffentliche Anzeige: aus den veröffentlichten Roh-
@@ -33,6 +33,7 @@ export function aggregatePlayers(rows: MatchPlayerStat[], cfg: ScoringConfig): M
     teamId: string;
     playerName: string;
     keeperGames: number;
+    roles: { role: string; dayKey: string }[];
     perMatch: PlayerMatchNote[];
     counts: ActionCounts[];
   }
@@ -44,10 +45,11 @@ export function aggregatePlayers(rows: MatchPlayerStat[], cfg: ScoringConfig): M
     const k = key(r.teamId, r.playerName);
     let a = accs.get(k);
     if (!a) {
-      a = { teamId: r.teamId, playerName: r.playerName, keeperGames: 0, perMatch: [], counts: [] };
+      a = { teamId: r.teamId, playerName: r.playerName, keeperGames: 0, roles: [], perMatch: [], counts: [] };
       accs.set(k, a);
     }
     if (role === 'keeper') a.keeperGames += 1;
+    a.roles.push({ role, dayKey: r.dayKey });
     a.counts.push(counts);
     a.perMatch.push({ matchId: r.matchId, role, note: matchNote(counts, cfg, role), counts });
   }
@@ -56,7 +58,7 @@ export function aggregatePlayers(rows: MatchPlayerStat[], cfg: ScoringConfig): M
   for (const [k, a] of accs) {
     const games = a.counts.length;
     const total = sumCounts(a.counts);
-    const role: StatRole = a.keeperGames * 2 >= games ? 'keeper' : 'field';
+    const role: StatRole = mainRole(a.roles);
     out.set(k, {
       teamId: a.teamId,
       playerName: a.playerName,

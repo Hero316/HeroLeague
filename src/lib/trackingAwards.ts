@@ -1,5 +1,5 @@
 import type { ActionCounts, Match, MatchPlayerStat, PlayerCard, ScoringConfig, StatRole } from '../types';
-import { isKeeperActive, matchNote, normalizeCounts, playerCard, rohscore, rowsForCard, sumCounts, keeperPassSource } from './rating';
+import { isKeeperActive, matchNote, normalizeCounts, playerCard, rohscore, rowsForCard, sumCounts, keeperPassSource, mainRole } from './rating';
 
 // ===========================================================================
 // Auszeichnungen aus den getrackten Daten: Man of the Matchday, Top 5, HERO ONE
@@ -29,7 +29,7 @@ interface Acc {
   scoreSum: number;
   noteSum: number;
   counts: ActionCounts[];
-  roleRows: { role: StatRole; counts: ActionCounts }[]; // je Spiel mit Rolle (für die Karte)
+  roleRows: { role: StatRole; counts: ActionCounts; dayKey: string }[]; // je Spiel mit Rolle (für die Karte)
   keeperDays: Set<string>;
   cleanSheets: number;
 }
@@ -54,12 +54,12 @@ function aggregate(rows: MatchPlayerStat[], cfg: ScoringConfig, matchFilter?: Se
     a.scoreSum += rohscore(counts, cfg, role);
     a.noteSum += matchNote(counts, cfg, role);
     a.counts.push(counts);
-    a.roleRows.push({ role, counts });
+    a.roleRows.push({ role, counts, dayKey: r.dayKey });
     if (role === 'keeper' && counts.gk_goal_against === 0 && isKeeperActive(counts)) a.cleanSheets += 1;
   }
   const out: RankedPlayer[] = [];
   for (const a of map.values()) {
-    const role: StatRole = a.keeperGames * 2 >= a.games ? 'keeper' : 'field';
+    const role: StatRole = mainRole(a.roleRows);
     const total = sumCounts(a.counts);
     // Karte nur aus den Spielen in der Rolle der Karte (Torwart-Karte = Spiele im Tor).
     const own = rowsForCard(a.roleRows, role);

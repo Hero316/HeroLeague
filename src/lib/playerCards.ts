@@ -1,5 +1,5 @@
 import type { ActionCounts, MatchPlayerStat, PlayerCard, ScoringConfig, StatRole } from '../types';
-import { countCleanSheets, keeperPassSource, normalizeCounts, playerCard, rowsForCard, sumCounts } from './rating';
+import { countCleanSheets, keeperPassSource, mainRole, normalizeCounts, playerCard, rowsForCard, sumCounts } from './rating';
 
 // ---------------------------------------------------------------------------
 // Baut die FC-/FIFA-Karte eines Spielers – EXAKT wie die Team-Detailseite:
@@ -26,8 +26,7 @@ export function cardForPlayer(
 ): PlayerCardResult | null {
   const rows = trackingRows.filter((r) => r.teamId === teamId && r.playerName === playerName);
   if (rows.length === 0) return null;
-  const keeperRows = rows.filter((r) => r.role === 'keeper').length;
-  const role: StatRole = keeperRows * 2 >= rows.length ? 'keeper' : 'field';
+  const role: StatRole = mainRole(rows);
   const build = (rs: MatchPlayerStat[], strict: boolean, c: ScoringConfig = cfg) => {
     const norm = rs.map((r) => ({ role: r.role, counts: normalizeCounts(r.counts) }));
     const total = sumCounts(norm.map((r) => r.counts));

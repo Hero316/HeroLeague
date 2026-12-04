@@ -3,7 +3,7 @@ import { ArrowLeft, ChevronDown, Share2, Info } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Match, MatchPlayerStat, Player, PlayerStat, ScoringConfig, StatRole, Team, TeamSponsorsMap } from '../types';
 import { calculateStandings } from '../lib/standings';
-import { matchNote, normalizeCounts, playerCard, cardExplain, quotas, sumCounts, countCleanSheets, rowsForCard, keeperPassSource } from '../lib/rating';
+import { matchNote, normalizeCounts, playerCard, cardExplain, quotas, sumCounts, countCleanSheets, rowsForCard, keeperPassSource, mainRole } from '../lib/rating';
 import { apiFetch } from '../lib/api';
 import PlayerAvatar from './PlayerAvatar';
 import PlayerPlaceholder from './PlayerPlaceholder';
@@ -257,19 +257,18 @@ export default function TeamDetail({
   // Statistiken/Vergleich/Rückblick), 2) sonst der Torwart-Haken im Kader,
   // 3) sonst die in den Ergebnissen eingetragenen Torwart-Einsätze.
   const keeperShare = useMemo(() => {
-    const m = new Map<string, { games: number; keeper: number }>();
+    const m = new Map<string, { role: string; dayKey: string }[]>();
     for (const r of trackingRows) {
       if (r.teamId !== team.id) continue;
-      const e = m.get(r.playerName) ?? { games: 0, keeper: 0 };
-      e.games += 1;
-      if (r.role === 'keeper') e.keeper += 1;
+      const e = m.get(r.playerName) ?? [];
+      e.push({ role: r.role, dayKey: r.dayKey });
       m.set(r.playerName, e);
     }
     return m;
   }, [trackingRows, team.id]);
   const isKeeper = (p: RosterEntry) => {
     const t = keeperShare.get(p.name);
-    if (t && t.games > 0) return t.keeper * 2 >= t.games;
+    if (t && t.length > 0) return mainRole(t) === 'keeper';
     if (p.goalkeeper) return true;
     return p.gamesInGoal > 0 && p.gamesInGoal * 2 >= p.matchesPlayed;
   };

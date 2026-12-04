@@ -106,6 +106,26 @@ export function isKeeperActive(c: ActionCounts): boolean {
 // (z. B. 5× Feld, 5× Tor), hätte sonst halbierte Werte pro Spiel.
 // strict = true: ohne Spiel in dieser Rolle leer zurück (z. B. für „▲/▼ seit dem
 // letzten Spieltag": vorher nie im Tor → keine vergleichbare Torwart-Karte).
+// Hauptrolle eines Spielers (Torwart- oder Feldspielerkarte): die Rolle, in der
+// er öfter gespielt hat. Bei Gleichstand entscheidet der letzte Spieltag (wo er
+// zuletzt stand); steht es auch dort gleich → Torwart. EINE Regel für Karte,
+// Team-Seite, Statistiken und Ranglisten.
+export function mainRole(rows: { role: string; dayKey: string }[]): StatRole {
+  let keeper = 0;
+  for (const r of rows) if (r.role === 'keeper') keeper++;
+  if (keeper * 2 > rows.length) return 'keeper';
+  if (keeper * 2 < rows.length) return 'field';
+  const order = (k: string) => {
+    const m = /:(\d+)$/.exec(k);
+    return m ? Number(m[1]) : -1;
+  };
+  let latest = -Infinity;
+  for (const r of rows) latest = Math.max(latest, order(r.dayKey));
+  const last = rows.filter((r) => order(r.dayKey) === latest);
+  const lastKeeper = last.filter((r) => r.role === 'keeper').length;
+  return lastKeeper * 2 >= last.length ? 'keeper' : 'field';
+}
+
 // Pässe für die Torwart-Karte: Pass ist die einzige Überschneidung zwischen
 // Torwart- und Feldspielerkarte. Stand ein Torwart auch auf dem Feld, zählen
 // seine Pässe von dort beim PAS der Torwart-Karte mit (alle Spiele). Die übrigen
