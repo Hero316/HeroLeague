@@ -149,7 +149,7 @@ export function ShareSheet({
           <button
             onClick={onClose}
             aria-label="Schließen"
-            className="absolute top-4 right-4 w-10 h-10 rounded-full hl-surf-soft border border-white/10 text-hl-soft hover:text-white flex items-center justify-center cursor-pointer active:scale-90 transition-transform"
+            className="absolute top-[calc(env(safe-area-inset-top)+1rem)] right-4 w-10 h-10 rounded-full hl-surf-soft border border-white/10 text-hl-soft hover:text-white flex items-center justify-center cursor-pointer active:scale-90 transition-transform"
           >
             <X className="w-5 h-5" />
           </button>

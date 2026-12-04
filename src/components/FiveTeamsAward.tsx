@@ -1,10 +1,11 @@
 import { Star } from 'lucide-react';
-import type { MatchPlayerStat, PlayerCard, ScoringConfig, Team } from '../types';
+import type { MatchPlayerStat, Partner, PlayerCard, ScoringConfig, Team } from '../types';
 import { fmtGlove, fmtNote } from '../lib/awards';
 import { cardForPlayer } from '../lib/playerCards';
 import type { FivePlayer, StartingFive } from '../lib/startingFive';
 import FifaCard from './FifaCard';
 import FiveExplain from './FiveExplain';
+import FiveShareButton from './FiveShare';
 
 // ===========================================================================
 // Startseite „Auszeichnungen des Spieltages": First Team und Second Team des
@@ -101,15 +102,19 @@ function Line({ players, ctx, first }: { players: FivePlayer[]; ctx: Ctx; first:
   );
 }
 
-function Pitch({ title, color, team, ctx, first }: { title: string; color: string; team: StartingFive['starters']; ctx: Ctx; first: boolean }) {
+function Pitch({ title, color, five, ctx, first, sponsor }: { title: string; color: string; five: StartingFive; ctx: Ctx; first: boolean; sponsor?: Partner }) {
+  const team = first ? five.starters : five.bench;
   return (
     <div className="min-w-0 flex flex-col">
-      <h3
-        className="text-center font-display font-black uppercase leading-none tracking-tight text-[24px] sm:text-[30px] xl:text-[34px]"
-        style={{ color, textShadow: `0 0 30px ${color}44` }}
-      >
-        {title}
-      </h3>
+      <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2">
+        <h3
+          className="text-center font-display font-black uppercase leading-none tracking-tight text-[24px] sm:text-[30px] xl:text-[34px]"
+          style={{ color, textShadow: `0 0 30px ${color}44` }}
+        >
+          {title}
+        </h3>
+        <FiveShareButton first={first} title={title} color={color} five={five} sponsor={sponsor} teams={ctx.teams} trackingRows={ctx.trackingRows} scoring={ctx.scoring} />
+      </div>
       <div
         className="relative mt-4 flex-1 rounded-[28px] border border-white/10 overflow-hidden px-2 sm:px-5 pt-6 pb-6"
         style={{ background: 'linear-gradient(180deg, rgba(34,223,201,.10), rgba(8,26,22,.55) 55%, rgba(6,14,15,.9))' }}
@@ -132,8 +137,10 @@ export default function FiveTeamsAward({
   trackingRows,
   scoring,
   onSelectTeam,
+  sponsor,
 }: {
   five: StartingFive;
+  sponsor?: Partner;
   teams: Team[];
   trackingRows: MatchPlayerStat[];
   scoring: ScoringConfig;
@@ -143,8 +150,8 @@ export default function FiveTeamsAward({
   return (
     <div className="flex flex-col gap-6">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-6 xl:gap-10 items-stretch">
-        <Pitch title="First Team" color={GOLD} team={five.starters} ctx={ctx} first />
-        <Pitch title="Second Team" color={SILVER} team={five.bench} ctx={ctx} first={false} />
+        <Pitch title="First Team" color={GOLD} five={five} ctx={ctx} first sponsor={sponsor} />
+        <Pitch title="Second Team" color={SILVER} five={five} ctx={ctx} first={false} sponsor={sponsor} />
       </div>
       <FiveExplain byGlove={five.keeperByGlove} />
     </div>
