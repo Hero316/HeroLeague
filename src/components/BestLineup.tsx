@@ -6,7 +6,7 @@ import PlayerPlaceholder from './PlayerPlaceholder';
 
 // Beste Aufstellung als team-farbiges Mini-Fußballfeld: Torwart unten, 2 vorne,
 // 2 hinten, 2 auf der Bank. Mit Tracking-Daten aus src/lib/bestLineup.ts
-// (Sturm = Offensiv-Wert, Abwehr = Defensiv-Wert, Bank = Ø-Note); ohne Tracking
+// (wie First/Second Team: Ø-Note, Position aus der Karte); ohne Tracking
 // die individuell besten Spieler nach Siegquote.
 
 export interface XIEntry {
@@ -146,7 +146,7 @@ export default function BestLineup({ goalkeeper, field, bench, team, onSelectPla
       </div>
       <p className="font-sans text-[11px] lg:text-[12px] text-hl-dim mb-4">
         {tracked
-          ? 'Erst vorne die 2 Besten nach ⅔ Schuss + ⅓ Dribbling, dann hinten aus dem Rest nach ⅔ Zweikampf + ⅓ Pass (jeweils Menge × Quote pro Spiel, im Teamvergleich) · Bank nach Ø-Note · Zahl = Ø-Note.'
+          ? 'Vorne die 2 besten Offensiven, hinten die 2 besten Defensiven nach Ø-Note. Offensiv oder defensiv entscheidet die Karte: Schuss + Dribbling + ½ Pass gegen Defensive + Pass + ½ Dribbling · Bank nach Ø-Note · Zahl = Ø-Note.'
           : 'Beste Spieler nach Siegquote · fester Torwart – automatisch aus den Ergebnissen.'}
       </p>
 
