@@ -309,7 +309,7 @@ export default function AwardsSlide(props: Props) {
         ) : (
           <h2 className="text-center font-display font-black uppercase text-white text-[22px] sm:text-3xl leading-none tracking-tight">Auszeichnungen des Spieltages</h2>
         )}
-        <div className="mt-3 text-center font-sans font-bold uppercase tracking-[2px] text-[10.5px] sm:text-xs text-hl-dim">{day}. Spieltag</div>
+        <div className="mt-5 text-center font-display font-black uppercase tracking-[1px] leading-none text-[22px] sm:text-[30px] text-white">{day}. Spieltag</div>
         <div className="mt-6 sm:mt-8">
           <FiveTeamsAward five={five} teams={teams} trackingRows={props.trackingRows ?? []} scoring={props.scoring} onSelectTeam={props.onSelectTeam} />
         </div>
