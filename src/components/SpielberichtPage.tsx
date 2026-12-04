@@ -436,7 +436,9 @@ function TeamCompare({ homeAgg, awayAgg }: { homeAgg: TeamAgg; awayAgg: TeamAgg 
     { label: 'Dribblings', icon: '✨', h: homeAgg.dribbles, a: awayAgg.dribbles },
     { label: 'Balleroberungen', icon: '🧲', h: homeAgg.interceptions, a: awayAgg.interceptions },
     { label: 'Ballverluste', icon: '⚠️', h: homeAgg.turnovers, a: awayAgg.turnovers },
-    { label: 'Paraden', icon: '🧤', h: homeAgg.saves, a: awayAgg.saves },
+    // Gekreuzt: unter jedem Team die Paraden des gegnerischen Torwarts – so passt
+    // die Zahl direkt zu „Schüsse aufs Tor" darüber (Schüsse aufs Tor = Paraden + Tore).
+    { label: 'Paraden des Gegners', icon: '🧤', h: awayAgg.saves, a: homeAgg.saves },
     { label: 'Ø Note', icon: '⭐', h: homeAgg.avgNote, a: awayAgg.avgNote, decimal: true },
   ].filter((m) => (m.h ?? 0) + (m.a ?? 0) > 0);
 
