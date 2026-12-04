@@ -311,7 +311,7 @@ export default function AwardsSlide(props: Props) {
         )}
         <div className="mt-5 text-center font-display font-black uppercase tracking-[1px] leading-none text-[22px] sm:text-[30px] text-white">{day}. Spieltag</div>
         <div className="mt-6 sm:mt-8">
-          <FiveTeamsAward five={five} teams={teams} trackingRows={props.trackingRows ?? []} scoring={props.scoring} onSelectTeam={props.onSelectTeam} />
+          <FiveTeamsAward five={five} teams={teams} trackingRows={props.trackingRows ?? []} scoring={props.scoring} onSelectTeam={props.onSelectTeam} sponsor={sponsor} />
         </div>
         {buttons && <div className="mt-8 sm:mt-9 flex gap-3 justify-center flex-wrap">{buttons}</div>}
       </div>

@@ -6,6 +6,7 @@ import { cardForPlayer } from '../lib/playerCards';
 import { startingFive, type FivePlayer } from '../lib/startingFive';
 import FifaCard from './FifaCard';
 import FiveExplain from './FiveExplain';
+import FiveShareButton from './FiveShare';
 
 // ===========================================================================
 // Abschnitt „First Team" (nur Admin-Vorschau unter /starting-five).
@@ -208,7 +209,11 @@ export default function StartingFiveSection({
             </div>
           </div>
 
-          <div className="mt-8">
+          <div className="mt-8 flex flex-wrap justify-center gap-2">
+            <FiveShareButton withTitle first title="First Team" color="#E9C46A" five={five} teams={teams} trackingRows={trackingRows} scoring={scoring} />
+            <FiveShareButton withTitle first={false} title="Second Team" color="#C9D3D6" five={five} teams={teams} trackingRows={trackingRows} scoring={scoring} />
+          </div>
+          <div className="mt-4">
             <FiveExplain byGlove={five.keeperByGlove} />
           </div>
         </>
