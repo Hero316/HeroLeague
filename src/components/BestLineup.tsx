@@ -63,7 +63,12 @@ const Chip = React.memo(function Chip({
   badge?: string; // z. B. "TW" oder Rang
   onSelect?: (name: string) => void;
 }) {
-  const av = size === 'bench' ? 'w-9 h-9 lg:w-11 lg:h-11' : 'w-11 h-11 lg:w-14 lg:h-14';
+  // Größen richten sich nach der Kartenbreite (Container-Query), nicht nach dem Bildschirm:
+  // schmale Seitenleiste = kompakt, breite Karte = große Spieler.
+  const av =
+    size === 'bench'
+      ? 'w-11 h-11 @md:w-[52px] @md:h-[52px] @xl:w-[60px] @xl:h-[60px] @3xl:w-[72px] @3xl:h-[72px]'
+      : 'w-[60px] h-[60px] @md:w-[76px] @md:h-[76px] @xl:w-[92px] @xl:h-[92px] @3xl:w-[116px] @3xl:h-[116px]';
   return (
     <motion.button
       type="button"
@@ -73,7 +78,7 @@ const Chip = React.memo(function Chip({
       transition={{ delay: 0.05 * index, type: 'spring', stiffness: 260, damping: 20 }}
       whileHover={onSelect ? { scale: 1.09, y: -2 } : undefined}
       whileTap={onSelect ? { scale: 0.96 } : undefined}
-      className={`relative flex flex-col items-center gap-0.5 ${size === 'bench' ? 'w-[54px] lg:w-[68px]' : 'w-[64px] lg:w-[84px]'} focus:outline-none ${onSelect ? 'cursor-pointer' : 'cursor-default'}`}
+      className={`relative flex flex-col items-center gap-0.5 ${size === 'bench' ? 'w-[62px] @md:w-[74px] @xl:w-[86px] @3xl:w-[104px]' : 'w-[80px] @md:w-[100px] @xl:w-[120px] @3xl:w-[150px]'} focus:outline-none ${onSelect ? 'cursor-pointer' : 'cursor-default'}`}
       title={onSelect ? `${name} – Details anzeigen` : name}
     >
       <div className="relative">
@@ -97,19 +102,19 @@ const Chip = React.memo(function Chip({
         )}
         {badge && (
           <span
-            className="absolute -top-1 -left-1 grid place-items-center min-w-[15px] h-[15px] lg:min-w-[18px] lg:h-[18px] px-[3px] rounded-full font-display font-black text-[8px] lg:text-[10px] text-[#0b0f10]"
+            className="absolute -top-1 -left-1 grid place-items-center min-w-[17px] h-[17px] @md:min-w-[20px] @md:h-[20px] @xl:min-w-[23px] @xl:h-[23px] px-[3px] rounded-full font-display font-black text-[9px] @md:text-[10px] @xl:text-[12px] text-[#0b0f10]"
             style={{ background: accent }}
           >
             {badge}
           </span>
         )}
       </div>
-      <span className="font-sans font-semibold text-[10px] lg:text-[12px] leading-tight text-white text-center truncate max-w-full drop-shadow-[0_1px_2px_rgba(0,0,0,.9)]">
+      <span className={`font-sans font-semibold ${size === 'bench' ? 'text-[11px] @md:text-[12px] @xl:text-[14px] @3xl:text-[16px]' : 'text-[12px] @md:text-[14px] @xl:text-[16px] @3xl:text-[19px]'} leading-tight text-white text-center truncate max-w-full drop-shadow-[0_1px_2px_rgba(0,0,0,.9)]`}>
         {firstName}
       </span>
       <span
         className={`font-display font-black leading-none drop-shadow-[0_1px_2px_rgba(0,0,0,.95)] ${
-          size === 'bench' ? 'text-[12px] lg:text-[15px]' : 'text-[14px] lg:text-[18px]'
+          size === 'bench' ? 'text-[14px] @md:text-[16px] @xl:text-[19px] @3xl:text-[22px]' : 'text-[18px] @md:text-[22px] @xl:text-[26px] @3xl:text-[32px]'
         }`}
         style={{ color: accent }}
       >
@@ -122,8 +127,8 @@ const Chip = React.memo(function Chip({
 // Kleine Beschriftung über einer Feld-Reihe.
 function RowLabel({ text }: { text: string }) {
   return (
-    <div className="text-center mb-1.5">
-      <span className="inline-block px-2 py-0.5 rounded-full bg-black/30 text-[9px] lg:text-[10px] font-sans font-bold uppercase tracking-[1px] text-white/85">
+    <div className="text-center mb-2 @md:mb-3">
+      <span className="inline-block px-2 py-0.5 rounded-full bg-black/30 text-[9px] @md:text-[10px] @xl:text-[11px] font-sans font-bold uppercase tracking-[1px] text-white/85">
         {text}
       </span>
     </div>
@@ -140,7 +145,7 @@ export default function BestLineup({ goalkeeper, field, bench, team, onSelectPla
   let idx = 0;
 
   return (
-    <div className="hl-card rounded-[20px] p-[22px]">
+    <div className="@container hl-card rounded-[20px] p-[22px]">
       <div className="font-sans font-extrabold text-[11px] lg:text-[13px] tracking-[2px] mb-1.5" style={{ color: accent }}>
         STARTING FIVE
       </div>
@@ -153,18 +158,18 @@ export default function BestLineup({ goalkeeper, field, bench, team, onSelectPla
       <div className="flex flex-col gap-2">
         {/* Fußballfeld */}
         <div
-          className="relative flex-1 min-w-0 rounded-2xl overflow-hidden border border-white/10 px-2 py-4 lg:px-3 lg:py-6"
+          className="relative flex-1 min-w-0 rounded-2xl overflow-hidden border border-white/10 px-2 pt-5 pb-11 @md:px-3 @md:pt-6 @md:pb-14 @xl:pb-16 @3xl:pb-20"
           style={{ background: `linear-gradient(180deg, ${shade(color, 0.5)}, ${shade(color, 0.22)})` }}
         >
           {/* Feldmarkierungen */}
           <div className="pointer-events-none absolute inset-0 opacity-40">
-            <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-16 h-16 rounded-full border-2 border-white/50" />
+            <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-16 h-16 @md:w-24 @md:h-24 @xl:w-28 @xl:h-28 @3xl:w-36 @3xl:h-36 rounded-full border-2 border-white/50" />
             <div className="absolute left-0 right-0 top-1/2 -translate-y-1/2 h-px bg-white/50" />
-            <div className="absolute left-1/2 -translate-x-1/2 bottom-0 w-24 h-9 border-2 border-b-0 border-white/50 rounded-t-md" />
-            <div className="absolute left-1/2 -translate-x-1/2 top-0 w-24 h-9 border-2 border-t-0 border-white/50 rounded-b-md" />
+            <div className="absolute left-1/2 -translate-x-1/2 bottom-0 w-24 h-9 @md:w-36 @md:h-12 @xl:w-44 @xl:h-14 @3xl:w-56 @3xl:h-16 border-2 border-b-0 border-white/50 rounded-t-md" />
+            <div className="absolute left-1/2 -translate-x-1/2 top-0 w-24 h-9 @md:w-36 @md:h-12 @xl:w-44 @xl:h-14 @3xl:w-56 @3xl:h-16 border-2 border-t-0 border-white/50 rounded-b-md" />
           </div>
 
-          <div className="relative flex flex-col gap-5 lg:gap-7">
+          <div className="relative flex flex-col gap-5 @md:gap-7 @xl:gap-9 @3xl:gap-11">
             {topRow.length > 0 && (
               <div>
               {tracked && <RowLabel text="Beste Offensivspieler des Teams" />}
@@ -206,8 +211,8 @@ export default function BestLineup({ goalkeeper, field, bench, team, onSelectPla
 
         {/* Auswechselbank (bis zu 4) – unter dem Feld */}
         {bench.length > 0 && (
-          <div className="rounded-2xl border border-white/10 bg-white/[.03] px-2 py-2.5 lg:py-3">
-            <div className="font-sans font-bold text-[8px] lg:text-[10px] tracking-[1.5px] text-hl-dim uppercase text-center mb-1.5">Bank</div>
+          <div className="rounded-2xl border border-white/10 bg-white/[.03] px-2 py-3 @md:py-4">
+            <div className="font-sans font-bold text-[9px] @md:text-[10px] tracking-[1.5px] text-hl-dim uppercase text-center mb-2">Bank</div>
             <div className="flex justify-around gap-1">
             {bench.map((p, i) => (
               <Chip
