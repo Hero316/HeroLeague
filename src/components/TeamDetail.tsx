@@ -3,7 +3,7 @@ import { ArrowLeft, ChevronDown, Share2, Info } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Match, MatchPlayerStat, Player, PlayerStat, ScoringConfig, StatRole, Team, TeamSponsorsMap } from '../types';
 import { calculateStandings } from '../lib/standings';
-import { matchNote, normalizeCounts, playerCard, cardExplain, quotas, sumCounts, countCleanSheets, rowsForCard } from '../lib/rating';
+import { matchNote, normalizeCounts, playerCard, cardExplain, quotas, sumCounts, countCleanSheets, rowsForCard, keeperPassSource } from '../lib/rating';
 import { apiFetch } from '../lib/api';
 import PlayerAvatar from './PlayerAvatar';
 import PlayerPlaceholder from './PlayerPlaceholder';
@@ -285,15 +285,18 @@ export default function TeamDetail({
   // Karte nur aus den Spielen in der Rolle der Karte (Torwart-Karte = Spiele im Tor).
   const cardInput = useCallback(
     (rows: MatchPlayerStat[], strict = false) => {
-      const own = rowsForCard(rows.map((r) => ({ role: r.role, counts: normalizeCounts(r.counts) })), trackedRole, strict);
-      return { total: sumCounts(own.map((r) => r.counts)), games: own.length, clean: countCleanSheets(own) };
+      const all = rows.map((r) => ({ role: r.role, counts: normalizeCounts(r.counts) }));
+      const own = rowsForCard(all, trackedRole, strict);
+      // Torwart-Karte: Pässe aus Spielen auf dem Feld zählen beim PAS mit.
+      const passSrc = trackedRole === 'keeper' ? keeperPassSource(all) : undefined;
+      return { total: sumCounts(own.map((r) => r.counts)), games: own.length, clean: countCleanSheets(own), passSrc };
     },
     [trackedRole]
   );
   const playerCardData = useMemo(() => {
     if (!selected || playerRows.length === 0 || !scoringConfig) return null;
     const ci = cardInput(playerRows);
-    return playerCard(ci.total, ci.games, trackedRole, scoringConfig, ignoreGamesCap, ci.clean);
+    return playerCard(ci.total, ci.games, trackedRole, scoringConfig, ignoreGamesCap, ci.clean, ci.passSrc);
   }, [selected, playerRows, cardInput, trackedRole, scoringConfig, ignoreGamesCap]);
   // Veränderung der Gesamtwertung seit dem letzten getrackten Spieltag –
   // gleiche Regeln wie die Karte selbst, nur ohne den neuesten Spieltag.
@@ -303,7 +306,7 @@ export default function TeamDetail({
     const build = (rows: MatchPlayerStat[], c: ScoringConfig) => {
       const ci = cardInput(rows, true);
       if (ci.games === 0) return null; // vorher nie in dieser Rolle → nichts zu vergleichen
-      return playerCard(ci.total, ci.games, trackedRole, c, ignoreGamesCap, ci.clean);
+      return playerCard(ci.total, ci.games, trackedRole, c, ignoreGamesCap, ci.clean, ci.passSrc);
     };
     // Vorher-Wert: einmalig mit der alten Rechnung (siehe deltaBaselineCfg).
     const prevCfg = deltaBaselineCfg(latestDay, scoringConfig) ?? scoringConfig;
@@ -313,7 +316,7 @@ export default function TeamDetail({
   const cardExplainData = useMemo(() => {
     if (!selected || playerRows.length === 0 || !scoringConfig) return null;
     const ci = cardInput(playerRows);
-    return cardExplain(ci.total, ci.games, trackedRole, scoringConfig, ignoreGamesCap, ci.clean);
+    return cardExplain(ci.total, ci.games, trackedRole, scoringConfig, ignoreGamesCap, ci.clean, ci.passSrc);
   }, [selected, playerRows, cardInput, trackedRole, scoringConfig, ignoreGamesCap]);
   const [cardInfoOpen, setCardInfoOpen] = useState(false);
   const trackedQuotas = useMemo(
