@@ -78,6 +78,7 @@ import {
   publishDay,
   publishMatch,
   fetchLiveState,
+  FEATURE_STARTING_FIVE,
   type PublishMode,
   leagueDayKey,
   eventDayKey,
@@ -977,7 +978,8 @@ export default function TrackingCenter({
   const setPublish = useCallback(
     async (key: string, mode: PublishMode) => {
       if (!key) return;
-      if (mode === 'live' && !window.confirm('Stats dieses Tages jetzt für ALLE auf der Website live schalten?')) return;
+      const ask = key === FEATURE_STARTING_FIVE ? 'Starting Five jetzt für ALLE auf der Website freischalten?' : 'Stats dieses Tages jetzt für ALLE auf der Website live schalten?';
+      if (mode === 'live' && !window.confirm(ask)) return;
       const prevState = liveState;
       const prevMode = dayMode;
       setLiveState((cur) => ({
@@ -1423,14 +1425,15 @@ function ReadyToPublish({
 }
 
 // Umschalter oben im Tag: versteckt · nur Super-Admins (Vorschau) · für alle live.
-function PublishSwitch({ mode, onChange }: { mode: PublishMode; onChange: (m: PublishMode) => void }) {
-  const opts: { m: PublishMode; label: string; short: string; icon: React.ReactNode; on: string }[] = [
+function PublishSwitch({ mode, onChange, only }: { mode: PublishMode; onChange: (m: PublishMode) => void; only?: PublishMode[] }) {
+  const all: { m: PublishMode; label: string; short: string; icon: React.ReactNode; on: string }[] = [
     { m: 'off', label: 'Versteckt', short: 'Aus', icon: <EyeOff className="w-3.5 h-3.5 shrink-0" />, on: 'bg-white/10 text-hl-text border-white/25' },
     { m: 'preview', label: 'Nur Super-Admins', short: 'Vorschau', icon: <Crown className="w-3.5 h-3.5 shrink-0" />, on: 'bg-[#E9C46A]/15 text-[#E9C46A] border-[#E9C46A]/45' },
     { m: 'live', label: 'Für alle live', short: 'Für alle', icon: <Radio className="w-3.5 h-3.5 shrink-0" />, on: 'bg-hl-green/15 text-hl-green border-hl-green/40' },
   ];
+  const opts = all.filter((o) => !only || only.includes(o.m));
   return (
-    <div className="grid grid-cols-3 w-full sm:w-auto sm:inline-grid rounded-xl border border-white/10 bg-white/[.03] p-0.5 gap-0.5" role="radiogroup" aria-label="Sichtbarkeit der Stats">
+    <div className={`grid ${opts.length === 2 ? 'grid-cols-2' : 'grid-cols-3'} w-full sm:w-auto sm:inline-grid rounded-xl border border-white/10 bg-white/[.03] p-0.5 gap-0.5`} role="radiogroup" aria-label="Sichtbarkeit der Stats">
       {opts.map((o) => (
         <button
           key={o.m}
@@ -1532,6 +1535,16 @@ function DayList({
               ))}
             </select>
           )}
+        </div>
+        {/* Website-Teil „Starting Five" (Bestenlisten der Statistik-Seite): Super-Admins
+            sehen ihn immer, mit einem Klick für alle freischalten. */}
+        <div className="hl-card p-4 mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0 font-display font-black uppercase tracking-tight text-[15px]">Starting Five · Bestenlisten</div>
+          <PublishSwitch
+            only={['preview', 'live']}
+            mode={modeOf(FEATURE_STARTING_FIVE) === 'live' ? 'live' : 'preview'}
+            onChange={(m) => onPublish(FEATURE_STARTING_FIVE, m)}
+          />
         </div>
         {matchdays.length === 0 ? (
           <div className="hl-card p-8 text-center text-hl-mute">Keine Spiele in dieser Saison.</div>

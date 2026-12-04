@@ -47,7 +47,8 @@ interface StatistikenProps {
   onSelectTeam?: (teamId: string, playerName?: string) => void;
   seasonId?: string; // ausgewählte Saison (für Starting Five)
   pom?: PlayerOfMonth | null; // gespeicherte Auszeichnungen (Spieler/Torwart des Spieltages)
-  showFive?: boolean; // Reiter „Starting Five" in den Bestenlisten (vorerst nur Super-Admins)
+  showFive?: boolean; // Reiter „Starting Five" in den Bestenlisten (Super-Admins, oder für alle freigeschaltet)
+  fivePublic?: boolean; // für alle freigeschaltet (Statistik-Center) → ohne Vorschau-Hinweis
 }
 
 // Torhüter-Zeile: PlayerStat (fürs Wappen) + der getrackte Torwart-Score.
@@ -207,6 +208,7 @@ export default function Statistiken({
   seasonId,
   pom = null,
   showFive = false,
+  fivePublic = false,
 }: StatistikenProps) {
   const [compareOpen, setCompareOpen] = React.useState(false);
   const [gloveInfo, setGloveInfo] = React.useState(false);
@@ -1118,6 +1120,7 @@ export default function Statistiken({
                 <React.Suspense fallback={null}>
                   <StartingFiveSection
                     embedded
+                    previewBadge={!fivePublic}
                     trackingRows={allRows}
                     scoring={cfg}
                     seasonId={seasonId}

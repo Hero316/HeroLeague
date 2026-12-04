@@ -678,7 +678,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const liveMatchIds = live.filter((k) => k.startsWith('match:')).map((k) => k.slice('match:'.length));
         // Nur-Vorschau-Teile (für den Hinweis „nur du siehst das" auf der Website).
         const preview = season ? vis.preview.filter((d) => d.startsWith(`s:${season}:`) || d.startsWith('match:')) : vis.preview;
-        if (days.length === 0 && liveMatchIds.length === 0) return res.json({ rows: [], days: [], preview });
+        // Freigeschaltete Website-Teile (gleicher Schalter wie die Spieltage), z. B.
+        // `feature:starting-five` = Reiter „Starting Five" in den Bestenlisten.
+        const features = live.filter((k) => k.startsWith('feature:'));
+        if (days.length === 0 && liveMatchIds.length === 0) return res.json({ rows: [], days: [], preview, features });
         // Live geschaltete Tage ODER einzeln live geschaltete Spiele (auf die Saison begrenzt).
         const rows = (season
           ? await sql`
@@ -693,7 +696,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               FROM match_player_stats
               WHERE day_key = ANY(${days}::text[]) OR match_id = ANY(${liveMatchIds}::text[])`) as StatRow[];
         // Nur echte Einsätze: „Spielt nicht" und Feldspieler ohne jede Aktion fallen raus.
-        return res.json({ rows: rows.filter((r) => rowPlayed(r.role, r.counts)), days, preview });
+        return res.json({ rows: rows.filter((r) => rowPlayed(r.role, r.counts)), days, preview, features });
       }
 
       // ÖFFENTLICH: Fortschritt eines gerade laufenden Trackings („Das Team ist am

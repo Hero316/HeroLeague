@@ -113,6 +113,7 @@ export default function StartingFiveSection({
   onSelectTeam,
   matchday,
   embedded = false,
+  previewBadge = true,
 }: {
   trackingRows: MatchPlayerStat[];
   scoring: ScoringConfig;
@@ -122,6 +123,7 @@ export default function StartingFiveSection({
   onSelectTeam?: (teamId: string, playerName?: string) => void;
   matchday?: number | null; // fester Spieltag (z. B. Filter der Statistik-Seite) → keine eigene Auswahl
   embedded?: boolean; // eingebettet (Bestenlisten): ohne eigenen Seitenabstand, kleinere Überschrift
+  previewBadge?: boolean; // Hinweis „Vorschau · nur Admins" (aus, sobald für alle freigeschaltet)
 }) {
   const days = useMemo(() => (seasonId ? trackedMatchdays(trackingRows, seasonId) : []), [trackingRows, seasonId]);
   const [picked, setMd] = useState(0);
@@ -141,9 +143,11 @@ export default function StartingFiveSection({
   return (
     <section className={embedded ? 'relative' : 'relative max-w-[1320px] xl:max-w-[1600px] mx-auto px-4 sm:px-10 py-14 sm:py-20'}>
       <div className="flex flex-col items-center text-center gap-3">
-        <span className="inline-flex items-center rounded-full border border-white/15 bg-white/[.04] px-3 py-1 font-sans font-bold uppercase tracking-[2px] text-[9.5px] text-white/55">
+        {previewBadge && (
+          <span className="inline-flex items-center rounded-full border border-white/15 bg-white/[.04] px-3 py-1 font-sans font-bold uppercase tracking-[2px] text-[9.5px] text-white/55">
           Vorschau · nur Admins
         </span>
+        )}
         <h2 className={`font-display font-black uppercase text-white leading-none tracking-tight ${embedded ? 'text-[28px] sm:text-4xl' : 'text-[34px] sm:text-5xl'}`}>First Team</h2>
         {fixed && <div className="font-sans font-bold uppercase tracking-[1.5px] text-[11px] sm:text-xs text-hl-dim">{fixed}. Spieltag</div>}
         {!fixed && days.length > 0 && (
