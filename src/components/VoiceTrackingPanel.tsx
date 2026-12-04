@@ -345,6 +345,50 @@ export default function VoiceTrackingPanel({ matchId, homeName, awayName, homeTe
 
   const includedCount = review.filter((r) => r.include && r.sel).length;
 
+  // Tore & Vorlagen getrennt oben: jedes Tor mit seiner Vorlage (die Vorlage
+  // steht in der Reihenfolge direkt vor dem Tor). Elfmeter kommt als
+  // penalty_goal + goal – wird hier nur einmal gezeigt. Dazu: Vorlagen ohne Tor.
+  const goalSummary = useMemo(() => {
+    const GOALS = new Set(['goal', 'goal_header', 'penalty_goal', 'own_goal']);
+    const items: { goal: ReviewRow; assist: ReviewRow | null; penalty: boolean }[] = [];
+    const used = new Set<number>();
+    let pending: ReviewRow | null = null;
+    review.forEach((r, i) => {
+      const a = r.ev.action;
+      if (a === 'assist') {
+        pending = r;
+        return;
+      }
+      if (!GOALS.has(a)) return;
+      // Elfmeter: penalty_goal und goal gehören zusammen – nur das goal zeigen.
+      const nb = [review[i - 1], review[i + 1]].find(
+        (x) => x && (x.ev.action === 'penalty_goal' || x.ev.action === 'goal') && x.ev.action !== a && x.ev.player === r.ev.player && (a === 'goal' || a === 'penalty_goal')
+      );
+      if (a === 'penalty_goal' && nb) return;
+      const penalty = a === 'penalty_goal' || !!nb;
+      let assist: ReviewRow | null = a === 'own_goal' || penalty ? null : pending;
+      // Falls die Vorlage erst NACH dem Tor gelistet wurde.
+      const next = review[i + 1];
+      if (!assist && !penalty && a !== 'own_goal' && next?.ev.action === 'assist' && !GOALS.has(review[i + 2]?.ev.action ?? '')) assist = next;
+      if (assist) used.add(assist.id);
+      pending = null;
+      items.push({ goal: r, assist, penalty });
+    });
+    const orphanAssists = review.filter((r) => r.ev.action === 'assist' && !used.has(r.id));
+    // Spielstand aus den übernommenen Toren (Eigentor zählt für den Gegner).
+    let home = 0;
+    let away = 0;
+    for (const it of items) {
+      const r = it.goal;
+      if (!r.include || !r.sel) continue;
+      const isHome = r.sel.split('::')[0] === homeTeamId;
+      const forHome = r.ev.action === 'own_goal' ? !isHome : isHome;
+      if (forHome) home += 1;
+      else away += 1;
+    }
+    return { items, orphanAssists, home, away };
+  }, [review, homeTeamId]);
+
   const applyAll = useCallback(() => {
     const items: ApplyItem[] = [];
     for (const r of review) {
@@ -360,6 +404,52 @@ export default function VoiceTrackingPanel({ matchId, homeName, awayName, homeTe
 
   const patchRow = (id: number, patch: Partial<ReviewRow>) =>
     setReview((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+
+  // Spieler-Auswahl einer Zeile (in der Liste und im Block „Tore & Vorlagen“).
+  const playerSelect = (r: ReviewRow) => (
+    <select
+      value={r.sel}
+      onChange={(e) => {
+        const v = e.target.value;
+        // Spieler fehlt im Kader → neu anlegen (kommt auch in den Kader).
+        if (v === '__new_home__' || v === '__new_away__') {
+          const teamId = v === '__new_home__' ? homeTeamId : awayTeamId;
+          const suggested = (r.ev.player || '').trim();
+          const name = (window.prompt('Name des neuen Spielers:', suggested) || '').trim();
+          if (!name || !teamId) return;
+          onCreatePlayer?.(teamId, name);
+          patchRow(r.id, { sel: `${teamId}::${name}`, include: true });
+          return;
+        }
+        patchRow(r.id, { sel: v, include: v !== '' });
+      }}
+      className={`hl-input rounded-lg px-2 py-1.5 text-[12px] font-semibold flex-1 min-w-[140px] ${
+        !r.sel ? 'border-hl-gold/50' : ''
+      }`}
+    >
+      <option value="">— Spieler wählen —</option>
+      <optgroup label={homeName}>
+        {selectOptions.home.map((p) => (
+          <option key={`${p.teamId}::${p.name}`} value={`${p.teamId}::${p.name}`}>
+            {typeof p.number === 'number' ? `#${p.number} ` : ''}
+            {p.name}
+            {p.role === 'keeper' ? ' (TW)' : ''}
+          </option>
+        ))}
+        {onCreatePlayer && <option value="__new_home__">＋ Neuer Spieler …</option>}
+      </optgroup>
+      <optgroup label={awayName}>
+        {selectOptions.away.map((p) => (
+          <option key={`${p.teamId}::${p.name}`} value={`${p.teamId}::${p.name}`}>
+            {typeof p.number === 'number' ? `#${p.number} ` : ''}
+            {p.name}
+            {p.role === 'keeper' ? ' (TW)' : ''}
+          </option>
+        ))}
+        {onCreatePlayer && <option value="__new_away__">＋ Neuer Spieler …</option>}
+      </optgroup>
+    </select>
+  );
 
   // BEWUSST kein Overlay mehr: Das Panel sitzt IN der Seite und schiebt die
   // Mannschaften nach unten, statt sie zu verdecken. So bleiben Fotos, Nummern
@@ -539,9 +629,59 @@ export default function VoiceTrackingPanel({ matchId, homeName, awayName, homeTe
 
           {phase === 'review' && (
             <div>
+              {goalSummary.items.length + goalSummary.orphanAssists.length > 0 && (
+                <div className="mb-4 rounded-xl border border-hl-gold/35 bg-hl-gold/[.05] p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                    <div className="font-display font-black uppercase tracking-tight text-[15px]">Tore &amp; Vorlagen</div>
+                    <div className="font-display font-black tabular-nums text-[15px] min-w-0 truncate">
+                      {homeName} {goalSummary.home} : {goalSummary.away} {awayName}
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    {goalSummary.items.map((it, n) => {
+                      const g = it.goal;
+                      const label = g.ev.action === 'own_goal' ? 'Eigentor' : it.penalty ? 'Elfmetertor' : g.ev.action === 'goal_header' ? 'Kopfballtor' : 'Tor';
+                      return (
+                        <div key={g.id} className={`rounded-lg border border-white/10 bg-black/20 px-2.5 py-2 ${g.include ? '' : 'opacity-50'}`}>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-bold text-[12px] shrink-0">
+                              ⚽ {n + 1}. {label}
+                            </span>
+                            <span className="text-[11px] text-hl-mute shrink-0">gehört: „{g.ev.heard || g.ev.player || '—'}“</span>
+                            {playerSelect(g)}
+                          </div>
+                          <div className="mt-1.5 flex flex-wrap items-center gap-2 pl-3">
+                            {it.assist ? (
+                              <>
+                                <span className="text-[11px] font-bold shrink-0">🅰️ Vorlage</span>
+                                <span className="text-[11px] text-hl-mute shrink-0">gehört: „{it.assist.ev.heard || it.assist.ev.player || '—'}“</span>
+                                {playerSelect(it.assist)}
+                              </>
+                            ) : (
+                              <span className="text-[11px] text-hl-faint">keine Vorlage</span>
+                            )}
+                          </div>
+                          {g.ev.quote && <div className="mt-1 pl-3 text-[11px] text-hl-faint italic truncate">„{g.ev.quote}“</div>}
+                        </div>
+                      );
+                    })}
+                    {goalSummary.orphanAssists.map((r) => (
+                      <div key={r.id} className="rounded-lg border border-hl-gold/40 bg-black/20 px-2.5 py-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-bold text-[12px] text-hl-gold shrink-0">🅰️ Vorlage ohne Tor</span>
+                          <span className="text-[11px] text-hl-mute shrink-0">gehört: „{r.ev.heard || r.ev.player || '—'}“</span>
+                          {playerSelect(r)}
+                        </div>
+                        {r.ev.quote && <div className="mt-1 pl-3 text-[11px] text-hl-faint italic truncate">„{r.ev.quote}“</div>}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                 <h3 className="font-display font-black uppercase tracking-tight text-lg">
-                  {review.length} Ereignis{review.length === 1 ? '' : 'se'} erkannt
+                  Alle Aktionen · {review.length}
                 </h3>
                 {transcript && (
                   <button
@@ -620,48 +760,7 @@ export default function VoiceTrackingPanel({ matchId, homeName, awayName, homeTe
                               </option>
                             ))}
                           </select>
-                          <select
-                            value={r.sel}
-                            onChange={(e) => {
-                              const v = e.target.value;
-                              // Spieler fehlt im Kader → neu anlegen (kommt auch in den Kader).
-                              if (v === '__new_home__' || v === '__new_away__') {
-                                const teamId = v === '__new_home__' ? homeTeamId : awayTeamId;
-                                const suggested = (r.ev.player || '').trim();
-                                const name = (window.prompt('Name des neuen Spielers:', suggested) || '').trim();
-                                if (!name || !teamId) return;
-                                onCreatePlayer?.(teamId, name);
-                                patchRow(r.id, { sel: `${teamId}::${name}`, include: true });
-                                return;
-                              }
-                              patchRow(r.id, { sel: v, include: v !== '' });
-                            }}
-                            className={`hl-input rounded-lg px-2 py-1.5 text-[12px] font-semibold flex-1 min-w-[140px] ${
-                              unmatched ? 'border-hl-gold/50' : ''
-                            }`}
-                          >
-                            <option value="">— Spieler wählen —</option>
-                            <optgroup label={homeName}>
-                              {selectOptions.home.map((p) => (
-                                <option key={`${p.teamId}::${p.name}`} value={`${p.teamId}::${p.name}`}>
-                                  {typeof p.number === 'number' ? `#${p.number} ` : ''}
-                                  {p.name}
-                                  {p.role === 'keeper' ? ' (TW)' : ''}
-                                </option>
-                              ))}
-                              {onCreatePlayer && <option value="__new_home__">＋ Neuer Spieler …</option>}
-                            </optgroup>
-                            <optgroup label={awayName}>
-                              {selectOptions.away.map((p) => (
-                                <option key={`${p.teamId}::${p.name}`} value={`${p.teamId}::${p.name}`}>
-                                  {typeof p.number === 'number' ? `#${p.number} ` : ''}
-                                  {p.name}
-                                  {p.role === 'keeper' ? ' (TW)' : ''}
-                                </option>
-                              ))}
-                              {onCreatePlayer && <option value="__new_away__">＋ Neuer Spieler …</option>}
-                            </optgroup>
-                          </select>
+                          {playerSelect(r)}
                           {unmatched && <span className="text-[10px] text-hl-gold shrink-0">nicht erkannt</span>}
                           <button
                             onClick={() => setReview((prev) => prev.filter((x) => x.id !== r.id))}

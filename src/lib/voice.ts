@@ -14,6 +14,7 @@ export interface VoiceEvent {
   action: ActionKey; // Tracking-Taste
   delta: number; // Anzahl (meist 1)
   quote?: string;
+  heard?: string; // Name so, wie er verstanden wurde (z. B. „Karin“)
   confidence?: number;
   note?: string;
 }

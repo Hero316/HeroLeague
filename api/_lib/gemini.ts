@@ -68,6 +68,7 @@ export interface VoiceEvent {
   action: string; // ActionKey
   delta: number; // Anzahl (meist 1)
   quote?: string; // die Stelle im Transkript
+  heard?: string; // der Name genau so, wie er verstanden wurde (z. B. „Karin“, „die 7“)
   confidence?: number; // 0..1
   note?: string; // optionaler Hinweis der KI
 }
@@ -227,6 +228,7 @@ Jede Taste ist ein EIGENER Zähler, der nur nach OBEN geht. Jedes Vorkommen eine
 5. Korrekturen: Wenn der Sprecher etwas zurücknimmt ("nein", "doch nicht", "verspreche", "streich das", "Entschuldigung, das war falsch", "Quatsch"), dann gib das zurückgenommene Ereignis GAR NICHT aus (nicht etwa mit negativem delta ausgleichen). Liefere immer das bereinigte Endergebnis.
 6. Erfinde nichts. Nur Aktionen ausgeben, die klar genannt werden oder sich zwingend aus der Fußball-Logik (Punkt 3) ergeben und zu einem Kaderspieler passen. Unklares mit niedriger "confidence" und kurzer "note" markieren.
 7. "quote" = kurzer wörtlicher Ausschnitt aus dem Transkript, der zu diesem Ereignis führt (bei automatisch abgeleiteten Ereignissen die auslösende Stelle, z.B. das Tor).
+8. "heard" = wie du den Spieler dieses Ereignisses WÖRTLICH verstanden hast, genau so wie im Transkript – auch wenn es falsch klingt oder vom Kadernamen abweicht (z.B. „Karin“, „Akapina“, „die 7“, „der Torwart“). Nicht korrigieren, nicht auf den Kadernamen umschreiben. Wurde der Spieler nur über den Kontext bestimmt (kein Name gefallen), den zuletzt genannten Namen bzw. die Nummer, auf die du dich beziehst. Besonders bei Toren und Vorlagen IMMER ausfüllen.
 ${ctx.rules ? `\n## Zusätzliche, dauerhafte Liga-Regeln (immer beachten)\n${ctx.rules}\n` : ''}
 ## Ausgabe
 Gib zuerst das vollständige "transcript" (wörtliche Transkription der Aufnahme; bei reinem Text-Input den Text unverändert) und dann "events" in zeitlicher Reihenfolge – ein Eintrag pro Einzelaktion.`;
@@ -246,6 +248,7 @@ const RESPONSE_SCHEMA = {
           action: { type: 'STRING', enum: ACTION_KEYS },
           delta: { type: 'INTEGER' },
           quote: { type: 'STRING' },
+          heard: { type: 'STRING' },
           confidence: { type: 'NUMBER' },
           note: { type: 'STRING' },
         },
@@ -331,6 +334,7 @@ export async function parseTracking(opts: {
           action: String(e.action),
           delta: Number.isFinite(e.delta) ? Math.max(1, Math.min(20, Math.round(e.delta))) : 1,
           quote: e.quote ? String(e.quote).slice(0, 240) : undefined,
+          heard: e.heard ? String(e.heard).slice(0, 80) : undefined,
           confidence: typeof e.confidence === 'number' ? Math.max(0, Math.min(1, e.confidence)) : undefined,
           note: e.note ? String(e.note).slice(0, 240) : undefined,
         }))
