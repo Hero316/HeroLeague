@@ -1,0 +1,143 @@
+import { Star } from 'lucide-react';
+import type { MatchPlayerStat, PlayerCard, ScoringConfig, Team } from '../types';
+import { fmtNote } from '../lib/awards';
+import { cardForPlayer } from '../lib/playerCards';
+import type { FivePlayer, StartingFive } from '../lib/startingFive';
+import FifaCard from './FifaCard';
+
+// ===========================================================================
+// Startseite „Auszeichnungen des Spieltages": First Team und Second Team des
+// Spieltages nebeneinander (Handy: untereinander), je 2 Offensive, 2 Defensive,
+// 1 Torwart auf einem kleinen Spielfeld. Karte = normale Saisonkarte, darunter
+// die Spieltagsnote. Im First Team sind Spieler und Torwart des Spieltages
+// markiert (goldener Rahmen mit Stern bzw. Hinweis).
+// Rechnung: lib/startingFive.ts. Liest nur.
+// ===========================================================================
+
+const GOLD = '#E9C46A';
+const SILVER = '#C9D3D6';
+const TEAL = '#22DFC9';
+
+function pendingCard(keeper: boolean): PlayerCard {
+  const keys = keeper ? ['STL', 'PAR', 'PAS', 'SIC'] : ['PAS', 'SCH', 'DRI', 'DEF'];
+  return { role: keeper ? 'keeper' : 'field', ges: 0, tier: keeper ? 'gold' : 'hero', attrs: keys.map((k) => ({ key: k, label: k, value: 0 })) };
+}
+
+interface Ctx {
+  teams: Team[];
+  trackingRows: MatchPlayerStat[];
+  scoring: ScoringConfig;
+  onSelectTeam?: (teamId: string, playerName?: string) => void;
+}
+
+function Slot({ p, ctx, first }: { p: FivePlayer; ctx: Ctx; first: boolean }) {
+  const team = ctx.teams.find((t) => t.id === p.teamId);
+  const image = team?.spielerliste?.find((x) => x.name === p.name)?.imageUrl;
+  const season = cardForPlayer(p.name, p.teamId, ctx.trackingRows, ctx.scoring);
+  const open = team && ctx.onSelectTeam ? () => ctx.onSelectTeam!(team.id, p.name) : undefined;
+  const gold = first && p.potd;
+  const card = season ? (
+    <FifaCard card={season.card} name={p.name} imageUrl={image} team={team} delta={season.delta} />
+  ) : (
+    <FifaCard card={pendingCard(p.pos === 'gk')} name={p.name} imageUrl={image} team={team} pending />
+  );
+  const width = 'w-[118px] sm:w-[140px] xl:w-[156px]';
+  return (
+    <div className="flex flex-col items-center min-w-0">
+      <div className="relative">
+        {gold && (
+          <>
+            <div
+              className="absolute -inset-[4px] rounded-[28px] pointer-events-none"
+              style={{ background: `linear-gradient(150deg, #FFF3C4, ${GOLD} 35%, #9C7A2B 70%, ${GOLD})`, boxShadow: `0 0 28px -2px ${GOLD}aa` }}
+              aria-hidden="true"
+            />
+            <span
+              className="absolute -top-2.5 -left-2.5 z-40 w-8 h-8 rounded-full grid place-items-center shadow-[0_6px_16px_rgba(0,0,0,.55)]"
+              style={{ background: `linear-gradient(145deg, #FFF3C4, ${GOLD})` }}
+              title="Spieler des Spieltages"
+            >
+              <Star className="w-[18px] h-[18px] text-[#5A4210] fill-[#5A4210]" />
+            </span>
+          </>
+        )}
+        {open ? (
+          <button type="button" onClick={open} aria-label={`${p.name} – Spielerseite öffnen`} className={`relative block ${width} cursor-pointer transition-transform duration-200 hover:-translate-y-1`}>
+            {card}
+          </button>
+        ) : (
+          <div className={`relative ${width}`}>{card}</div>
+        )}
+      </div>
+      <div className="mt-2 flex items-baseline gap-1.5">
+        <span className="font-display font-black tabular-nums leading-none text-[22px] sm:text-[26px]" style={{ color: gold ? GOLD : TEAL }}>
+          {fmtNote(p.note)}
+        </span>
+        <span className="font-sans font-bold uppercase tracking-[1.2px] text-[9px] sm:text-[10px] text-white/55">Note</span>
+      </div>
+      {first && (p.potd || p.kotd) && (
+        <div className="mt-0.5 font-sans font-bold uppercase tracking-[1.1px] text-[8.5px] sm:text-[9.5px] text-center" style={{ color: GOLD }}>
+          {p.potd ? 'Spieler des Spieltages' : 'Torwart des Spieltages'}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Line({ players, ctx, first }: { players: FivePlayer[]; ctx: Ctx; first: boolean }) {
+  if (players.length === 0) return null;
+  return (
+    <div className="flex justify-center gap-3 sm:gap-6">
+      {players.map((p) => (
+        <Slot key={`${p.teamId}|${p.name}`} p={p} ctx={ctx} first={first} />
+      ))}
+    </div>
+  );
+}
+
+function Pitch({ title, color, team, ctx, first }: { title: string; color: string; team: StartingFive['starters']; ctx: Ctx; first: boolean }) {
+  return (
+    <div className="min-w-0 flex flex-col">
+      <h3
+        className="text-center font-display font-black uppercase leading-none tracking-tight text-[24px] sm:text-[30px] xl:text-[34px]"
+        style={{ color, textShadow: `0 0 30px ${color}44` }}
+      >
+        {title}
+      </h3>
+      <div
+        className="relative mt-4 flex-1 rounded-[28px] border border-white/10 overflow-hidden px-2 sm:px-5 pt-6 pb-6"
+        style={{ background: 'linear-gradient(180deg, rgba(34,223,201,.10), rgba(8,26,22,.55) 55%, rgba(6,14,15,.9))' }}
+      >
+        <div className="absolute inset-3 sm:inset-4 rounded-[20px] border border-white/[.08] pointer-events-none" aria-hidden="true" />
+        <div className="absolute left-3 right-3 sm:left-4 sm:right-4 top-1/2 h-px bg-white/[.08] pointer-events-none" aria-hidden="true" />
+        <div className="relative flex flex-col gap-5 sm:gap-6">
+          <Line players={team.off} ctx={ctx} first={first} />
+          <Line players={team.def} ctx={ctx} first={first} />
+          <Line players={team.gk ? [team.gk] : []} ctx={ctx} first={first} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function FiveTeamsAward({
+  five,
+  teams,
+  trackingRows,
+  scoring,
+  onSelectTeam,
+}: {
+  five: StartingFive;
+  teams: Team[];
+  trackingRows: MatchPlayerStat[];
+  scoring: ScoringConfig;
+  onSelectTeam?: (teamId: string, playerName?: string) => void;
+}) {
+  const ctx: Ctx = { teams, trackingRows, scoring, onSelectTeam };
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-6 xl:gap-10 items-stretch">
+      <Pitch title="First Team" color={GOLD} team={five.starters} ctx={ctx} first />
+      <Pitch title="Second Team" color={SILVER} team={five.bench} ctx={ctx} first={false} />
+    </div>
+  );
+}
