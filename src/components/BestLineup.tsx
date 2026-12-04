@@ -4,7 +4,7 @@ import { Team } from '../types';
 import { shade, readable } from './ui';
 import PlayerPlaceholder from './PlayerPlaceholder';
 
-// Beste Aufstellung als team-farbiges Mini-Fußballfeld: Torwart unten, 2 vorne,
+// „Starting Five" des Teams (früher „Beste Aufstellung") als team-farbiges Mini-Fußballfeld: Torwart unten, 2 vorne,
 // 2 hinten, 2 auf der Bank. Mit Tracking-Daten aus src/lib/bestLineup.ts
 // (wie First/Second Team: Ø-Note, Position aus der Karte); ohne Tracking
 // die individuell besten Spieler nach Siegquote.
@@ -142,7 +142,7 @@ export default function BestLineup({ goalkeeper, field, bench, team, onSelectPla
   return (
     <div className="hl-card rounded-[20px] p-[22px]">
       <div className="font-sans font-extrabold text-[11px] lg:text-[13px] tracking-[2px] mb-1.5" style={{ color: accent }}>
-        BESTE AUFSTELLUNG
+        STARTING FIVE
       </div>
       <p className="font-sans text-[11px] lg:text-[12px] text-hl-dim mb-4">
         {tracked
