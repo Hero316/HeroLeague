@@ -319,7 +319,7 @@ export function keeperMinMatchdays(totalMatchdays: number): number {
 const GG_W_GSAA = 0.4; // je Gegentor weniger als erwartet (nach Schüssen aufs Tor)
 const GG_W_SAVE = 0.1; // je Parade
 const GG_W_TOP = 0.1; // Bonus je Glanzparade (zählt zusätzlich schon als Parade → insgesamt 0,2)
-const GG_W_CLEAN = 0.5; // je Spiel zu null
+const GG_W_CLEAN = 0.7; // je Spiel zu null
 const GG_W_PEN = 1.0; // je gehaltenem Elfmeter
 const GG_W_POS = 0.05; // je Standparade (sicher gefangen, ohne Gefahr – weniger als eine Parade)
 
