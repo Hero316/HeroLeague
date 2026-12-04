@@ -1,7 +1,7 @@
 import type { ActionCounts, MatchPlayerStat, ScoringConfig, StatRole } from '../types';
 import { countCleanSheets, matchNote, normalizeCounts, passversuche, sumCounts } from './rating';
 import { leagueDayKey } from './stats';
-import { glovePerGame, KEEPER_MIN_GAMES, leagueGaPerShot } from './trackingAwards';
+import { gloveScore, glovePerGame, KEEPER_MIN_GAMES, leagueGaPerShot } from './trackingAwards';
 
 // ===========================================================================
 // Auszeichnungen des Spieltages (Spieler + Torwart) aus den GETRACKTEN Daten.
@@ -54,6 +54,14 @@ export function trackedMatchdays(rows: MatchPlayerStat[], seasonId: string): num
   return [...set].sort((a, b) => a - b);
 }
 
+// Torwart nach Torwartleistung gilt ab Spieltag 3 der Saison 2026/27 (so
+// entschieden: Spieltag 1 und 2 bleiben, wie sie vergeben wurden – nach Note).
+// Alle anderen Saisons von Anfang an.
+const KEEPER_RULE_FROM: Record<string, number> = { 'saison-2026-27': 3 };
+export function keeperByGlove(seasonId: string, matchday: number): boolean {
+  return matchday >= (KEEPER_RULE_FROM[seasonId] ?? 1);
+}
+
 // Rangliste einer Rolle an einem Spieltag.
 //  • Feldspieler: beste Note (Schnitt seiner Spiele) zuerst, Gleichstand → Tore.
 //  • Torwart: NUR die Torwartleistung – die Goldener-Handschuh-Rechnung, auf
@@ -63,6 +71,8 @@ export function trackedMatchdays(rows: MatchPlayerStat[], seasonId: string): num
 //    stand (Aushilfe), kommt nach den Stamm-Torhütern. Gleichstand → zu null,
 //    weniger Gegentore, mehr Paraden, Note. Die Note selbst bleibt unverändert
 //    (zählt z. B. beim Spieler des Spieltages).
+//    Vor der Umstellung (keeperByGlove = false): beste Note, Gleichstand →
+//    Handschuh-Punkte des Abends, zu null, weniger Gegentore, mehr Paraden.
 export function rankDay(
   rows: MatchPlayerStat[],
   seasonId: string,
@@ -88,6 +98,17 @@ export function rankDay(
     // Schnitt der Gegentore pro Schuss aufs Tor an DIESEM Spieltag.
     const rate = leagueGaPerShot(list.map((c) => c.counts));
     for (const c of list) c.glove = glovePerGame(c.counts, c.cleanSheets ?? 0, rate, c.games);
+    if (!keeperByGlove(seasonId, matchday)) {
+      const total = new Map(list.map((c) => [c, gloveScore(c.counts, c.cleanSheets ?? 0, rate)]));
+      return list.sort(
+        (a, b) =>
+          b.note - a.note ||
+          (total.get(b) ?? 0) - (total.get(a) ?? 0) ||
+          (b.cleanSheets ?? 0) - (a.cleanSheets ?? 0) ||
+          a.counts.gk_goal_against - b.counts.gk_goal_against ||
+          b.counts.save - a.counts.save
+      );
+    }
     const regular = (c: DayCandidate) => (c.games >= KEEPER_MIN_GAMES ? 1 : 0);
     return list.sort(
       (a, b) =>

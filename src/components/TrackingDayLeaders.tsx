@@ -5,7 +5,7 @@ import type { ActionCounts, Match, MatchPlayerStat, ScoringConfig, StatRole } fr
 import { assistRanking, matchdayRanking, scorerRanking } from '../lib/trackingAwards';
 import type { TrackStatusMap } from '../lib/stats';
 import { startingFive, type FivePlayer, type StartingFive } from '../lib/startingFive';
-import { fmtGlove, fmtNote, rankDay, type DayCandidate } from '../lib/awards';
+import { fmtGlove, fmtNote, keeperByGlove, rankDay, type DayCandidate } from '../lib/awards';
 
 // ===========================================================================
 // Statistik-Center → Spieltag: kleine Live-Übersicht über den Spielen.
@@ -48,13 +48,18 @@ export default function TrackingDayLeaders({
   dayMatches,
   statusOf,
   cfg,
+  dayKey,
 }: {
   rows: Record<string, Row>; // Schlüssel: `${matchId}::${teamId}::${name}`
   dayMatches: Match[];
   statusOf?: (matchId: string) => TrackStatusMap[string] | undefined;
   cfg: ScoringConfig;
+  dayKey?: string; // Liga-Spieltag "s:<saison>:<nr>" → richtige Torwart-Regel (siehe keeperByGlove)
 }) {
   const data = useMemo(() => {
+    const lg = /^s:(.+):(\d+)$/.exec(dayKey ?? '');
+    const calcSeason = lg ? lg[1] : LIVE_SEASON;
+    const calcDay = lg ? Number(lg[2]) : LIVE_DAY;
     const done = dayMatches
       .map((m) => ({ id: m.id, at: statusOf?.(m.id)?.status === 'done' ? statusOf(m.id)!.at : null }))
       .filter((d): d is { id: string; at: string } => !!d.at)
@@ -106,10 +111,10 @@ export default function TrackingDayLeaders({
     // dieser Abend (dieselbe Rangliste wie Torwart des Spieltages / First Team).
     const keepers = (ids: Set<string>) =>
       rankDay(
-        pick(ids).map((x) => ({ ...x, dayKey: `s:${LIVE_SEASON}:${LIVE_DAY}` })),
-        LIVE_SEASON,
+        pick(ids).map((x) => ({ ...x, dayKey: `s:${calcSeason}:${calcDay}` })),
+        calcSeason,
         cfg,
-        LIVE_DAY,
+        calcDay,
         'keeper'
       );
     type K = DayCandidate;
@@ -117,10 +122,10 @@ export default function TrackingDayLeaders({
 
     const fiveOf = (ids: Set<string>): StartingFive | null =>
       startingFive(
-        pick(ids).map((x) => ({ ...x, dayKey: `s:${LIVE_SEASON}:${LIVE_DAY}` })),
-        LIVE_SEASON,
+        pick(ids).map((x) => ({ ...x, dayKey: `s:${calcSeason}:${calcDay}` })),
+        calcSeason,
         cfg,
-        LIVE_DAY
+        calcDay
       );
     const five = fiveOf(all);
     const fiveBefore = done.length >= 2 ? fiveOf(before) : null;
@@ -145,12 +150,12 @@ export default function TrackingDayLeaders({
       teamName: (id: string) => teamNames.get(id) ?? id,
       cols: [
         { title: 'Spieler des Tages', tone: 'text-brand-accent-light', list: build<P>(players(all), players(before), kOf, (p) => note(p.avgNote), (p) => p.teamId, (p) => p.playerName, (p) => p.games) },
-        { title: 'Torhüter des Tages', tone: 'text-[#E9C46A]', list: build<K>(keepers(all), keepers(before), kOfK, (k) => `${fmtGlove(k.glove ?? 0)} Pkt.`, (k) => k.teamId, (k) => k.name, (k) => k.games) },
+        { title: 'Torhüter des Tages', tone: 'text-[#E9C46A]', list: build<K>(keepers(all), keepers(before), kOfK, (k) => (keeperByGlove(calcSeason, calcDay) ? `${fmtGlove(k.glove ?? 0)} Pkt.` : note(k.note)), (k) => k.teamId, (k) => k.name, (k) => k.games) },
         { title: 'Torjäger des Tages', tone: 'text-white', list: build<S>(scorerRanking(pick(all), cfg), scorerRanking(pick(before), cfg), kOf, (s) => `${s.goals}`, (s) => s.teamId, (s) => s.playerName, (s) => s.games) },
         { title: 'Vorlagen des Tages', tone: 'text-white', list: build<S>(assistRanking(pick(all), cfg), assistRanking(pick(before), cfg), kOf, (s) => `${s.assists}`, (s) => s.teamId, (s) => s.playerName, (s) => s.games) },
       ],
     };
-  }, [rows, dayMatches, statusOf, cfg]);
+  }, [rows, dayMatches, statusOf, cfg, dayKey]);
 
   if (!data) return null;
 

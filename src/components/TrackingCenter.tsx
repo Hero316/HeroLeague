@@ -1739,7 +1739,7 @@ function DayView({
         </div>
       </div>
 
-      {!loading && <TrackingDayLeaders rows={rows} dayMatches={dayMatches} statusOf={statusOf} cfg={cfg} />}
+      {!loading && <TrackingDayLeaders rows={rows} dayMatches={dayMatches} statusOf={statusOf} cfg={cfg} dayKey={dayKey} />}
 
       {!loading && !isEvent && (
         <TrackingCardPeek
