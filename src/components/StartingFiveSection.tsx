@@ -111,6 +111,8 @@ export default function StartingFiveSection({
   teams,
   pom,
   onSelectTeam,
+  matchday,
+  embedded = false,
 }: {
   trackingRows: MatchPlayerStat[];
   scoring: ScoringConfig;
@@ -118,13 +120,17 @@ export default function StartingFiveSection({
   teams: Team[];
   pom: PlayerOfMonth | null;
   onSelectTeam?: (teamId: string, playerName?: string) => void;
+  matchday?: number | null; // fester Spieltag (z. B. Filter der Statistik-Seite) → keine eigene Auswahl
+  embedded?: boolean; // eingebettet (Bestenlisten): ohne eigenen Seitenabstand, kleinere Überschrift
 }) {
   const days = useMemo(() => (seasonId ? trackedMatchdays(trackingRows, seasonId) : []), [trackingRows, seasonId]);
-  const [md, setMd] = useState(0);
+  const [picked, setMd] = useState(0);
+  const fixed = matchday && matchday > 0 ? matchday : null;
+  const md = fixed ?? picked;
   // Standard: der letzte getrackte Spieltag.
   useEffect(() => {
-    if (days.length && !days.includes(md)) setMd(days[days.length - 1]);
-  }, [days, md]);
+    if (!fixed && days.length && !days.includes(picked)) setMd(days[days.length - 1]);
+  }, [days, picked, fixed]);
 
   const five = useMemo(
     () => (seasonId && md ? startingFive(trackingRows, seasonId, scoring, md, pom) : null),
@@ -133,13 +139,14 @@ export default function StartingFiveSection({
   const ctx: Ctx = { teams, trackingRows, scoring, onSelectTeam };
 
   return (
-    <section className="relative max-w-[1320px] xl:max-w-[1600px] mx-auto px-4 sm:px-10 py-14 sm:py-20">
+    <section className={embedded ? 'relative' : 'relative max-w-[1320px] xl:max-w-[1600px] mx-auto px-4 sm:px-10 py-14 sm:py-20'}>
       <div className="flex flex-col items-center text-center gap-3">
         <span className="inline-flex items-center rounded-full border border-white/15 bg-white/[.04] px-3 py-1 font-sans font-bold uppercase tracking-[2px] text-[9.5px] text-white/55">
           Vorschau · nur Admins
         </span>
-        <h2 className="font-display font-black uppercase text-white text-[34px] sm:text-5xl leading-none tracking-tight">First Team</h2>
-        {days.length > 0 && (
+        <h2 className={`font-display font-black uppercase text-white leading-none tracking-tight ${embedded ? 'text-[28px] sm:text-4xl' : 'text-[34px] sm:text-5xl'}`}>First Team</h2>
+        {fixed && <div className="font-sans font-bold uppercase tracking-[1.5px] text-[11px] sm:text-xs text-hl-dim">{fixed}. Spieltag</div>}
+        {!fixed && days.length > 0 && (
           <div className="mt-1 flex flex-wrap justify-center gap-1.5" role="group" aria-label="Spieltag wählen">
             {days.map((d) => (
               <button
@@ -162,7 +169,7 @@ export default function StartingFiveSection({
       </div>
 
       {!five ? (
-        <div className="mt-10 text-center text-sm text-white/50">Noch keine getrackten Spieltage.</div>
+        <div className="mt-10 text-center text-sm text-white/50">{fixed ? 'Für diesen Spieltag gibt es noch keine getrackten Werte.' : 'Noch keine getrackten Spieltage.'}</div>
       ) : (
         <>
           {/* Aufstellung auf dem Kleinfeld */}
