@@ -995,7 +995,10 @@ export default function Statistiken({
                         </div>
                         <div className="flex items-baseline gap-1 shrink-0 pl-2">
                           <span className="font-display font-black text-2xl sm:text-[34px] lg:text-[44px] leading-none text-hl-gold tabular-nums">
-                            <CountUp value={p.goals} />
+                            {/* Feste Zahl statt Hochzähler: der zählte erst, wenn die Zeile im
+                                Bild war, und blieb sonst (z. B. nach Filterwechsel, unterhalb
+                                des Bildschirms) auf 0 stehen. */}
+                            {p.goals}
                           </span>
                           <span className="font-sans font-bold text-[10px] sm:text-[11px] lg:text-xs tracking-wider text-hl-dim">TORE</span>
                         </div>
@@ -1073,7 +1076,7 @@ export default function Statistiken({
                         </div>
                         <div className="flex items-baseline gap-1 shrink-0 pl-2">
                           <span className="font-display font-black text-2xl sm:text-[34px] lg:text-[44px] leading-none text-brand-accent-light tabular-nums">
-                            <CountUp value={p.score} decimals={2} />
+                            {p.score.toFixed(2)}
                           </span>
                           <span className="font-sans font-bold text-[10px] sm:text-[11px] lg:text-xs tracking-wider text-hl-dim">PRO SPIEL</span>
                         </div>

@@ -71,7 +71,9 @@ function aggregate(rows: MatchPlayerStat[], cfg: ScoringConfig, matchFilter?: Se
       keeperDays: a.keeperDays.size,
       role,
       score: Math.round(a.scoreSum * 10) / 10,
-      avgNote: Math.round((a.noteSum / Math.max(1, a.games)) * 100) / 100,
+      // Eine Nachkommastelle, EINMAL gerundet – gleiche Note wie Spieltags-Ranglisten,
+      // First/Second Team und Karte (vorher 2 Stellen → doppelt gerundet, 8,549 → 8,6).
+      avgNote: Math.round((a.noteSum / Math.max(1, a.games)) * 10) / 10,
       total,
       card: playerCard(sumCounts(own.map((x) => x.counts)), own.length, role, cfg, false, a.cleanSheets),
       cleanSheets: a.cleanSheets,
@@ -348,6 +350,10 @@ function gloveRaw(total: ActionCounts, cleanSheets: number, gaPerShot: number): 
 }
 export function gloveScore(total: ActionCounts, cleanSheets: number, gaPerShot: number): number {
   return Math.round(gloveRaw(total, cleanSheets, gaPerShot) * 10) / 10;
+}
+// Dieselbe Rechnung als Schnitt pro Spiel im Tor (wie der Goldene Handschuh).
+export function glovePerGame(total: ActionCounts, cleanSheets: number, gaPerShot: number, games: number): number {
+  return Math.round((gloveRaw(total, cleanSheets, gaPerShot) / Math.max(1, games)) * 100) / 100;
 }
 
 // Liga-Schnitt: Anteil der Schüsse aufs Tor, die drin waren (über alle Keeper).

@@ -15,7 +15,7 @@ import { AccordionSection, TeamCrest } from './ui';
 import { GAME_MINUTES, BREAK_MINUTES, slotTimes, isHHMM } from '../lib/matchTiming';
 import { fetchPublicStats, fetchScoring } from '../lib/stats';
 import { fetchManagers, saveManagers, fetchManagerConfig, saveManagerConfig, type ManagerConfigView } from '../lib/manager';
-import { rankDay, trackedMatchdays, fmtNote, type DayCandidate } from '../lib/awards';
+import { rankDay, trackedMatchdays, fmtNote, fmtGlove, type DayCandidate } from '../lib/awards';
 
 // Teamnamen tolerant vergleichen (für den Abgleich Event-Team <-> echter Verein).
 const normTeamName = (s: string) => s.toLowerCase().replace(/\./g, '').replace(/\s+/g, ' ').trim();
@@ -840,7 +840,7 @@ export default function AdminPanel({
     }
     if (awardKeeper[0]) {
       pickKeeper(awardKeeper[0]);
-      parts.push(`Torwart: ${awardKeeper[0].name} (${fmtNote(awardKeeper[0].glove ?? 0)} Handschuh-Pkt.)`);
+      parts.push(`Torwart: ${awardKeeper[0].name} (${fmtGlove(awardKeeper[0].glove ?? 0)} Handschuh-Pkt. pro Spiel)`);
     }
     setPomMatchday(awardDay);
     setPomAutoNote(`${awardDay}. Spieltag übernommen – ${parts.join(' · ')}. Jetzt noch „Speichern" drücken.`);
@@ -2574,7 +2574,7 @@ export default function AdminPanel({
                                 <span className="text-gray-500 font-normal"> · {teams.find((t) => t.id === c.teamId)?.name ?? '–'}</span>
                               </span>
                               <span className="shrink-0 font-display font-black text-base tabular-nums" style={{ color: col.color }}>
-                                {c.glove !== undefined ? `${fmtNote(c.glove)} Pkt.` : fmtNote(c.note)}
+                                {c.glove !== undefined ? `${fmtGlove(c.glove)} Pkt.` : fmtNote(c.note)}
                               </span>
                               {on && <Check className="shrink-0 w-4 h-4" style={{ color: col.color }} />}
                             </button>

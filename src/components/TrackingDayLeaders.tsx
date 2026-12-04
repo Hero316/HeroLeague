@@ -5,6 +5,7 @@ import type { ActionCounts, Match, MatchPlayerStat, ScoringConfig, StatRole } fr
 import { assistRanking, matchdayRanking, scorerRanking } from '../lib/trackingAwards';
 import type { TrackStatusMap } from '../lib/stats';
 import { startingFive, type FivePlayer, type StartingFive } from '../lib/startingFive';
+import { fmtGlove, fmtNote, rankDay, type DayCandidate } from '../lib/awards';
 
 // ===========================================================================
 // Statistik-Center → Spieltag: kleine Live-Übersicht über den Spielen.
@@ -39,7 +40,7 @@ const TOP = 10;
 // Spieltag-Schlüssel nur für die Rechnung (startingFive erwartet einen Liga-Schlüssel).
 const LIVE_SEASON = 'live';
 const LIVE_DAY = 1;
-const note = (n: number) => n.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const note = (n: number) => fmtNote(n);
 const any = (c: ActionCounts) => Object.values(c).some((v) => v > 0);
 
 export default function TrackingDayLeaders({
@@ -100,11 +101,19 @@ export default function TrackingDayLeaders({
     const players = (ids: Set<string>) =>
       matchdayRanking(pick(ids), cfg, ids)
         .filter((p) => p.role === 'field')
-        .sort((a, b) => Math.round(b.avgNote * 10) - Math.round(a.avgNote * 10) || b.total.goal - a.total.goal);
+        .sort((a, b) => b.avgNote - a.avgNote || b.total.goal - a.total.goal);
+    // Torhüter: nur Torwartleistung – Goldener-Handschuh-Punkte pro Spiel, nur
+    // dieser Abend (dieselbe Rangliste wie Torwart des Spieltages / First Team).
     const keepers = (ids: Set<string>) =>
-      matchdayRanking(pick(ids), cfg, ids)
-        .filter((p) => p.role === 'keeper')
-        .sort((a, b) => b.avgNote - a.avgNote || b.score - a.score);
+      rankDay(
+        pick(ids).map((x) => ({ ...x, dayKey: `s:${LIVE_SEASON}:${LIVE_DAY}` })),
+        LIVE_SEASON,
+        cfg,
+        LIVE_DAY,
+        'keeper'
+      );
+    type K = DayCandidate;
+    const kOfK = (x: K) => `${x.teamId}::${x.name}`;
 
     const fiveOf = (ids: Set<string>): StartingFive | null =>
       startingFive(
@@ -136,7 +145,7 @@ export default function TrackingDayLeaders({
       teamName: (id: string) => teamNames.get(id) ?? id,
       cols: [
         { title: 'Spieler des Tages', tone: 'text-brand-accent-light', list: build<P>(players(all), players(before), kOf, (p) => note(p.avgNote), (p) => p.teamId, (p) => p.playerName, (p) => p.games) },
-        { title: 'Torhüter des Tages', tone: 'text-[#E9C46A]', list: build<P>(keepers(all), keepers(before), kOf, (p) => note(p.avgNote), (p) => p.teamId, (p) => p.playerName, (p) => p.games) },
+        { title: 'Torhüter des Tages', tone: 'text-[#E9C46A]', list: build<K>(keepers(all), keepers(before), kOfK, (k) => `${fmtGlove(k.glove ?? 0)} Pkt.`, (k) => k.teamId, (k) => k.name, (k) => k.games) },
         { title: 'Torjäger des Tages', tone: 'text-white', list: build<S>(scorerRanking(pick(all), cfg), scorerRanking(pick(before), cfg), kOf, (s) => `${s.goals}`, (s) => s.teamId, (s) => s.playerName, (s) => s.games) },
         { title: 'Vorlagen des Tages', tone: 'text-white', list: build<S>(assistRanking(pick(all), cfg), assistRanking(pick(before), cfg), kOf, (s) => `${s.assists}`, (s) => s.teamId, (s) => s.playerName, (s) => s.games) },
       ],
