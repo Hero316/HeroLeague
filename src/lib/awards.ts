@@ -1,7 +1,7 @@
 import type { ActionCounts, MatchPlayerStat, ScoringConfig, StatRole } from '../types';
 import { countCleanSheets, matchNote, normalizeCounts, passversuche, sumCounts } from './rating';
 import { leagueDayKey } from './stats';
-import { gloveScore, glovePerGame, KEEPER_MIN_GAMES, leagueGaPerShot } from './trackingAwards';
+import { gloveScore, glovePerGame, goldenGloveRanking, KEEPER_MIN_GAMES, leagueGaPerShot } from './trackingAwards';
 
 // ===========================================================================
 // Auszeichnungen des Spieltages (Spieler + Torwart) aus den GETRACKTEN Daten.
@@ -109,7 +109,17 @@ export function rankDay(
           b.counts.save - a.counts.save
       );
     }
-    const regular = (c: DayCandidate) => (c.games >= KEEPER_MIN_GAMES ? 1 : 0);
+    // Genau die Werte des „Goldenen Handschuhs" für diesen Spieltag (Statistik-Seite,
+    // Filter „N. Spieltag") – damit Torwart des Spieltages = dessen Platz 1 ist.
+    // Wer dort nicht gewertet wird (Aushilfe unter KEEPER_MIN_GAMES), kommt danach.
+    const gg = new Map(
+      goldenGloveRanking(rows.filter((r) => r.dayKey === key), cfg).map((e) => [`${e.teamId}|${e.playerName}`, e.goldenGloveScore])
+    );
+    for (const c of list) {
+      const v = gg.get(`${c.teamId}|${c.name}`);
+      if (v !== undefined) c.glove = v;
+    }
+    const regular = (c: DayCandidate) => (gg.has(`${c.teamId}|${c.name}`) ? 1 : 0);
     return list.sort(
       (a, b) =>
         regular(b) - regular(a) ||
