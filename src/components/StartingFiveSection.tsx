@@ -3,7 +3,7 @@ import { Star } from 'lucide-react';
 import type { MatchPlayerStat, PlayerCard, PlayerOfMonth, ScoringConfig, Team } from '../types';
 import { fmtGlove, fmtNote, trackedMatchdays } from '../lib/awards';
 import { cardForPlayer } from '../lib/playerCards';
-import { startingFive, type FivePlayer } from '../lib/startingFive';
+import { startingFive, type FivePlayer, type StartingFive } from '../lib/startingFive';
 import FifaCard from './FifaCard';
 import FiveExplain from './FiveExplain';
 import FiveShareButton from './FiveShare';
@@ -40,7 +40,7 @@ function PlayerSlot({ p, ctx, bench = false }: { p: FivePlayer; ctx: Ctx; bench?
   const season = cardForPlayer(p.name, p.teamId, ctx.trackingRows, ctx.scoring);
   const open = team && ctx.onSelectTeam ? () => ctx.onSelectTeam!(team.id, p.name) : undefined;
   const gold = (p.potd || p.kotd) && !bench; // Spieler und Torwart des Spieltages
-  const width = bench ? 'w-[96px] sm:w-[120px] lg:w-[132px]' : 'w-[132px] sm:w-[170px] lg:w-[190px]';
+  const width = 'w-[132px] sm:w-[170px] lg:w-[190px]';
 
   const card = season ? (
     <FifaCard card={season.card} name={p.name} imageUrl={image} team={team} delta={season.delta} />
@@ -49,7 +49,7 @@ function PlayerSlot({ p, ctx, bench = false }: { p: FivePlayer; ctx: Ctx; bench?
   );
 
   return (
-    <div className={`flex flex-col items-center min-w-0 ${bench ? 'opacity-75' : ''}`}>
+    <div className="flex flex-col items-center min-w-0">
       <div className="relative">
         {gold && (
           <>
@@ -77,8 +77,8 @@ function PlayerSlot({ p, ctx, bench = false }: { p: FivePlayer; ctx: Ctx; bench?
         )}
       </div>
       {/* Spieltagsnote – deshalb ist er drin */}
-      <div className={`mt-2.5 flex items-baseline gap-1.5 ${bench ? 'mt-2' : ''}`}>
-        <span className={`font-display font-black tabular-nums leading-none ${bench ? 'text-[20px]' : 'text-[26px] sm:text-[30px]'}`} style={{ color: gold ? GOLD : TEAL }}>
+      <div className="mt-2.5 flex items-baseline gap-1.5">
+        <span className="font-display font-black tabular-nums leading-none text-[26px] sm:text-[30px]" style={{ color: gold ? GOLD : TEAL }}>
           {fmtNote(p.note)}
         </span>
         <span className="font-sans font-bold uppercase tracking-[1.2px] text-[9.5px] sm:text-[10.5px] text-white/55">Note</span>
@@ -102,10 +102,30 @@ function Row({ label, players, ctx, bench = false }: { label: string; players: F
   return (
     <div className="flex flex-col items-center">
       <div className="mb-3 font-sans font-bold uppercase tracking-[2.5px] text-[10px] sm:text-[11px] text-white/45">{label}</div>
-      <div className={`flex justify-center ${bench ? 'gap-3 sm:gap-4' : 'gap-4 sm:gap-10 lg:gap-14'}`}>
+      <div className="flex justify-center gap-4 sm:gap-10 lg:gap-14">
         {players.map((p) => (
           <PlayerSlot key={`${p.teamId}|${p.name}`} p={p} ctx={ctx} bench={bench} />
         ))}
+      </div>
+    </div>
+  );
+}
+
+// Kleinfeld mit 2 Offensiven, 2 Defensiven und Torwart (First wie Second Team).
+function Pitch({ team, ctx, bench = false }: { team: StartingFive['starters']; ctx: Ctx; bench?: boolean }) {
+  return (
+    <div
+      className="relative mt-8 sm:mt-10 mx-auto max-w-[900px] rounded-[32px] border border-white/10 overflow-hidden px-3 sm:px-8 pt-8 sm:pt-10 pb-8 sm:pb-10"
+      style={{ background: 'linear-gradient(180deg, rgba(34,223,201,.10), rgba(8,26,22,.55) 55%, rgba(6,14,15,.9))' }}
+    >
+      {/* Spielfeld-Linien */}
+      <div className="absolute inset-4 sm:inset-6 rounded-[22px] border border-white/[.08] pointer-events-none" aria-hidden="true" />
+      <div className="absolute left-4 right-4 sm:left-6 sm:right-6 top-1/2 h-px bg-white/[.08] pointer-events-none" aria-hidden="true" />
+      <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-32 h-32 sm:w-44 sm:h-44 rounded-full border border-white/[.08] pointer-events-none" aria-hidden="true" />
+      <div className="relative flex flex-col gap-8 sm:gap-10">
+        <Row label={POS_LABEL.off} players={team.off} ctx={ctx} bench={bench} />
+        <Row label={POS_LABEL.def} players={team.def} ctx={ctx} bench={bench} />
+        <Row label={POS_LABEL.gk} players={team.gk ? [team.gk] : []} ctx={ctx} bench={bench} />
       </div>
     </div>
   );
@@ -183,31 +203,10 @@ export default function StartingFiveSection({
         <div className="mt-10 text-center text-sm text-white/50">{fixed ? 'Für diesen Spieltag gibt es noch keine getrackten Werte.' : 'Noch keine getrackten Spieltage.'}</div>
       ) : (
         <>
-          {/* Aufstellung auf dem Kleinfeld */}
-          <div
-            className="relative mt-8 sm:mt-10 mx-auto max-w-[900px] rounded-[32px] border border-white/10 overflow-hidden px-3 sm:px-8 pt-8 sm:pt-10 pb-8 sm:pb-10"
-            style={{ background: 'linear-gradient(180deg, rgba(34,223,201,.10), rgba(8,26,22,.55) 55%, rgba(6,14,15,.9))' }}
-          >
-            {/* Spielfeld-Linien */}
-            <div className="absolute inset-4 sm:inset-6 rounded-[22px] border border-white/[.08] pointer-events-none" aria-hidden="true" />
-            <div className="absolute left-4 right-4 sm:left-6 sm:right-6 top-1/2 h-px bg-white/[.08] pointer-events-none" aria-hidden="true" />
-            <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-32 h-32 sm:w-44 sm:h-44 rounded-full border border-white/[.08] pointer-events-none" aria-hidden="true" />
-            <div className="relative flex flex-col gap-8 sm:gap-10">
-              <Row label={POS_LABEL.off} players={five.starters.off} ctx={ctx} />
-              <Row label={POS_LABEL.def} players={five.starters.def} ctx={ctx} />
-              <Row label={POS_LABEL.gk} players={five.starters.gk ? [five.starters.gk] : []} ctx={ctx} />
-            </div>
-          </div>
-
-          {/* Second Team */}
-          <div className="mt-10 sm:mt-12 mx-auto max-w-[1100px]">
-            <div className="mb-5 text-center font-display font-black uppercase text-white/80 text-[22px] sm:text-[26px] leading-none tracking-tight">Second Team</div>
-            <div className="flex flex-wrap justify-center items-start gap-x-8 lg:gap-x-12 gap-y-6">
-              <Row label={POS_LABEL.off} players={five.bench.off} ctx={ctx} bench />
-              <Row label={POS_LABEL.def} players={five.bench.def} ctx={ctx} bench />
-              <Row label={POS_LABEL.gk} players={five.bench.gk ? [five.bench.gk] : []} ctx={ctx} bench />
-            </div>
-          </div>
+          {/* First Team und Second Team – beide gleich: 2 Offensive, 2 Defensive, Torwart auf dem Kleinfeld */}
+          <Pitch team={five.starters} ctx={ctx} />
+          <h2 className={`mt-12 sm:mt-14 text-center font-display font-black uppercase text-white leading-none tracking-tight ${embedded ? 'text-[28px] sm:text-4xl' : 'text-[34px] sm:text-5xl'}`}>Second Team</h2>
+          <Pitch team={five.bench} ctx={ctx} bench />
 
           <div className="mt-8 flex flex-wrap justify-center gap-2">
             <FiveShareButton withTitle first title="First Team" color="#E9C46A" five={five} teams={teams} trackingRows={trackingRows} scoring={scoring} />
