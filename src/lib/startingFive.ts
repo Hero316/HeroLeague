@@ -1,6 +1,7 @@
 import type { MatchPlayerStat, PlayerOfMonth, ScoringConfig, StatRole } from '../types';
 import { keeperByGlove, rankDay, type DayCandidate } from './awards';
-import { countCleanSheets, normalizeCounts, playerCard, sumCounts } from './rating';
+import { countCleanSheets, matchNote, normalizeCounts, playerCard, sumCounts } from './rating';
+import { goldenGloveRanking } from './trackingAwards';
 import { leagueDayKey } from './stats';
 
 // ===========================================================================
@@ -43,7 +44,8 @@ export interface FivePlayer {
 }
 
 export interface StartingFive {
-  matchday: number;
+  matchday: number; // bei der Saison-Elf: Anzahl der gewerteten Spieltage
+  season?: boolean; // Team of the Season (über alle Spieltage) statt eines Spieltages
   keeperByGlove: boolean; // Torhüter nach Handschuh-Punkten gereiht (ab Spieltag 3) statt nach Note
   starters: { off: FivePlayer[]; def: FivePlayer[]; gk: FivePlayer | null };
   bench: { off: FivePlayer[]; def: FivePlayer[]; gk: FivePlayer | null };
@@ -116,12 +118,18 @@ export function startingFive(
     });
 
   const potdEntry = stored?.name ? field.find((p) => p.name === stored.name && (!stored.teamId || p.teamId === stored.teamId)) : undefined;
+  const lineup = buildLineup(field, potdEntry);
+  return { matchday, keeperByGlove: byGlove, starters: { ...lineup.starters, gk }, bench: { ...lineup.bench, gk: benchGk } };
+}
+
+// Aus den nach Note sortierten Feldspielern: 2 + 2 First Team, nächste 2 + 2 Second Team.
+// Der beste (bzw. gespeicherte) Spieler bekommt potd und steht immer im First Team.
+function buildLineup(field: FivePlayer[], potdEntry?: FivePlayer) {
   const potd = potdEntry ?? field[0];
   if (potd) potd.potd = true;
 
   const pick = (pos: 'off' | 'def') => {
     const list = field.filter((p) => p.pos === pos);
-    // Der Spieler des Spieltages steht immer in der Starting Five.
     if (potd && potd.pos === pos && list.indexOf(potd) > 1) {
       list.splice(list.indexOf(potd), 1);
       list.unshift(potd);
@@ -138,17 +146,85 @@ export function startingFive(
   fill(defs, offs);
   offs = offs.slice(0, 4);
   defs = defs.slice(0, 4);
-
   return {
-    matchday,
-    keeperByGlove: byGlove,
-    starters: { off: offs.slice(0, 2), def: defs.slice(0, 2), gk },
-    bench: { off: offs.slice(2, 4), def: defs.slice(2, 4), gk: benchGk },
+    starters: { off: offs.slice(0, 2), def: defs.slice(0, 2) },
+    bench: { off: offs.slice(2, 4), def: defs.slice(2, 4) },
   };
 }
 
+// ===========================================================================
+// Team of the Season: dieselbe Rechnung wie First/Second Team, aber über ALLE
+// getrackten Spieltage der Saison.
+//  • Feldspieler: Ø-Note aller Spiele als Feldspieler (Gleichstand → Tore).
+//    Gewertet wird, wer mindestens die Hälfte der getrackten Spiele seines Teams
+//    als Feldspieler bestritten hat (sonst reicht ein einziges Glanzspiel).
+//    Offensive/Defensive aus seinen Saisonwerten als Feldspieler.
+//  • Torwart: der Goldene Handschuh der Saison (gleiche Wertung und Mindestspiele
+//    wie die Bestenliste) – Platz 1 First Team, Platz 2 Second Team.
+// ===========================================================================
+export const SEASON_FIELD_MIN_SHARE = 0.5;
+
+export function seasonFive(rows: MatchPlayerStat[], cfg: ScoringConfig): StartingFive | null {
+  if (rows.length === 0) return null;
+  const days = new Set(rows.map((r) => r.dayKey)).size;
+
+  // Getrackte Spiele je Team (Grundlage für die Mindestspiele).
+  const teamGames = new Map<string, Set<string>>();
+  for (const r of rows) {
+    if (!teamGames.has(r.teamId)) teamGames.set(r.teamId, new Set());
+    teamGames.get(r.teamId)!.add(r.matchId);
+  }
+
+  // --- Torhüter: Goldener Handschuh ------------------------------------
+  const gg = goldenGloveRanking(rows, cfg);
+  const toKeeper = (e: (typeof gg)[number]): FivePlayer => {
+    const own = rows.filter((r) => r.teamId === e.teamId && r.playerName === e.playerName && r.role === 'keeper');
+    const note = own.length ? r1(own.reduce((s, r) => s + matchNote(normalizeCounts(r.counts), cfg, 'keeper'), 0) / own.length) : 0;
+    const a = dayAttrs(own, 'keeper', cfg);
+    return { teamId: e.teamId, name: e.playerName, pos: 'gk', note, games: own.length, score: r1(gkScore(a)), off: 0, def: 0, glove: e.goldenGloveScore };
+  };
+  const gk = gg[0] ? { ...toKeeper(gg[0]), kotd: true } : null;
+  const benchGk = gg[1] ? toKeeper(gg[1]) : null;
+  const taken = new Set([gk, benchGk].filter(Boolean).map((p) => key(p!.teamId, p!.name)));
+
+  // --- Feldspieler ------------------------------------------------------
+  const groups = new Map<string, MatchPlayerStat[]>();
+  for (const r of rows) {
+    if (r.role === 'keeper') continue;
+    const k = key(r.teamId, r.playerName);
+    if (taken.has(k)) continue;
+    groups.set(k, [...(groups.get(k) ?? []), r]);
+  }
+  const field: (FivePlayer & { goals: number })[] = [];
+  for (const g of groups.values()) {
+    const teamTotal = teamGames.get(g[0].teamId)?.size ?? 0;
+    if (g.length < Math.max(1, Math.ceil(teamTotal * SEASON_FIELD_MIN_SHARE))) continue;
+    const norm = g.map((r) => normalizeCounts(r.counts));
+    const note = r1(norm.reduce((s, c) => s + matchNote(c, cfg, 'field'), 0) / g.length);
+    const a = dayAttrs(g, 'field', cfg);
+    const off = r1(offScore(a));
+    const def = r1(defScore(a));
+    const pos: FivePos = off >= def ? 'off' : 'def';
+    const goals = norm.reduce((s, c) => s + (c.goal || 0), 0);
+    field.push({ teamId: g[0].teamId, name: g[0].playerName, pos, note, games: g.length, score: pos === 'off' ? off : def, off, def, goals });
+  }
+  field.sort((a, b) => b.note - a.note || b.goals - a.goals || a.name.localeCompare(b.name));
+
+  const lineup = buildLineup(field);
+  return { matchday: days, season: true, keeperByGlove: true, starters: { ...lineup.starters, gk }, bench: { ...lineup.bench, gk: benchGk } };
+}
+
 // Erklärung für das „i" bei First/Second Team (Startseite, Bestenlisten).
-export function fiveExplain(byGlove: boolean): string[] {
+export function fiveExplain(byGlove: boolean, season = false): string[] {
+  if (season)
+    return [
+      `Gerechnet wird über die ganze Saison – alle getrackten Spieltage.`,
+      `Feldspieler: Reihenfolge nach Ø-Note aller Spiele als Feldspieler, bei Gleichstand mehr Tore. Dabei ist, wer mindestens die Hälfte der Spiele seines Teams als Feldspieler bestritten hat.`,
+      'Offensive oder Defensive ergibt sich aus seinen Saisonwerten: Offensive = Schuss + Dribbling + halber Pass, Defensive = Defensive + Pass + halbes Dribbling. Der höhere Wert entscheidet.',
+      'First Team: die 2 besten Offensiven und die 2 besten Defensiven. Second Team: die nächsten 2 + 2.',
+      'Spieler der Saison: die beste Ø-Note. Er steht immer im First Team.',
+      'Torwart: der Goldene Handschuh der Saison – Handschuh-Punkte pro Spiel im Tor (Gegentore im Vergleich zu den erwarteten, Paraden, Spiele zu null, gehaltene Elfmeter), mit denselben Mindestspielen wie in der Bestenliste. Platz 1 ist Torwart der Saison (First Team), Platz 2 steht im Second Team.',
+    ];
   return [
     'Feldspieler: Reihenfolge nach Spieltagsnote (Schnitt seiner Spiele an diesem Abend), bei Gleichstand mehr Tore.',
     'Offensive oder Defensive ergibt sich aus seinen Werten an diesem Abend: Offensive = Schuss + Dribbling + halber Pass, Defensive = Defensive + Pass + halbes Dribbling. Der höhere Wert entscheidet.',

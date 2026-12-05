@@ -5,7 +5,7 @@ import { fiveExplain } from '../lib/startingFive';
 
 // „i" bei First/Second Team: klappt darunter die Erklärung auf, wie die Teams
 // zustande kommen (Text: lib/startingFive.ts → fiveExplain). Handy-Zurück schließt.
-export default function FiveExplain({ byGlove }: { byGlove: boolean }) {
+export default function FiveExplain({ byGlove, season = false }: { byGlove: boolean; season?: boolean }) {
   const [open, setOpen] = useState(false);
   useBackClose(open, () => setOpen(false));
   return (
@@ -30,7 +30,7 @@ export default function FiveExplain({ byGlove }: { byGlove: boolean }) {
             <X className="w-4 h-4" />
           </button>
           <ul className="flex flex-col gap-2.5 pr-6 font-sans text-[13px] sm:text-sm leading-relaxed text-white/80 list-disc pl-4">
-            {fiveExplain(byGlove).map((t) => (
+            {fiveExplain(byGlove, season).map((t) => (
               <li key={t}>{t}</li>
             ))}
           </ul>
