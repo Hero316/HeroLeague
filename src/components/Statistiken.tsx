@@ -35,6 +35,8 @@ import { calculateStandings } from '../lib/standings';
 
 // Starting Five (First + Second Team) – nur geladen, wenn der Reiter angezeigt wird.
 const StartingFiveSection = React.lazy(() => import('./StartingFiveSection'));
+// Team of the Season (vorerst nur Admins) – nur geladen, wenn angezeigt.
+const SeasonFiveSection = React.lazy(() => import('./SeasonFiveSection'));
 
 interface StatistikenProps {
   players: PlayerStat[];
@@ -49,6 +51,7 @@ interface StatistikenProps {
   pom?: PlayerOfMonth | null; // gespeicherte Auszeichnungen (Spieler/Torwart des Spieltages)
   showFive?: boolean; // Reiter „Starting Five" in den Bestenlisten (Super-Admins, oder für alle freigeschaltet)
   fivePublic?: boolean; // für alle freigeschaltet (Statistik-Center) → ohne Vorschau-Hinweis
+  showSeasonFive?: boolean; // „Team of the Season" oben (vorerst nur Super-Admins)
 }
 
 // Torhüter-Zeile: PlayerStat (fürs Wappen) + der getrackte Torwart-Score.
@@ -209,6 +212,7 @@ export default function Statistiken({
   pom = null,
   showFive = false,
   fivePublic = false,
+  showSeasonFive = false,
 }: StatistikenProps) {
   const [compareOpen, setCompareOpen] = React.useState(false);
   const [gloveInfo, setGloveInfo] = React.useState(false);
@@ -870,6 +874,13 @@ export default function Statistiken({
         subtitle={seasonLabel || undefined}
         showSquad
       />
+
+      {/* Team of the Season – über die ganze Saison, daher nur bei „Gesamt" */}
+      {showSeasonFive && activeMd === null && allRows.length > 0 && (
+        <React.Suspense fallback={null}>
+          <SeasonFiveSection trackingRows={allRows} scoring={cfg} teams={teams} onSelectTeam={onSelectTeam} />
+        </React.Suspense>
+      )}
 
       {/* Leader-Cards */}
       {cards.length === 0 ? (
