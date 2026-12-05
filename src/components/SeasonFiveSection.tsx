@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import type { MatchPlayerStat, ScoringConfig, Team } from '../types';
 import { seasonMoves, seasonTeams, type FivePlayer, type SeasonMove, type SeasonTeam } from '../lib/startingFive';
 import { FiveSlot, type FiveCtx } from './FiveTeamsAward';
@@ -8,8 +8,8 @@ import FiveExplain from './FiveExplain';
 // „Teams of the Season" ganz oben auf der Statistik-Seite: First, Second und
 // Third Team (15 Spieler) wie bei den Auszeichnungen des Spieltages, aber über
 // alle getrackten Spieltage gerechnet – mit jedem neuen Spieltag automatisch neu.
-// Unter jedem Team: wer durch den letzten Spieltag neu dabei, auf-/abgestiegen
-// oder rausgefallen ist. Rechnung: lib/startingFive.ts → seasonTeams/seasonMoves.
+// Per Schalter wird je ein Team gezeigt (Start: First Team). Unter dem Team:
+// wer durch den letzten Spieltag neu dabei, auf-/abgestiegen oder rausgefallen ist. Rechnung: lib/startingFive.ts → seasonTeams/seasonMoves.
 // Liest nur.
 // ===========================================================================
 
@@ -62,7 +62,7 @@ function Pitch({
   last: boolean;
   moveOf: (p: FivePlayer) => SeasonMove | undefined;
 }) {
-  const { title, color } = TIERS[tier];
+  const { title } = TIERS[tier];
   const here = moves.filter((m) => m.to === tier);
   const fresh = here.filter((m) => m.from === null);
   const up = here.filter((m) => m.from !== null && m.from > tier);
@@ -76,11 +76,8 @@ function Pitch({
   ];
   return (
     <div className="min-w-0 flex flex-col">
-      <h3 className="text-center font-display font-black uppercase leading-none tracking-tight text-[24px] sm:text-[30px] xl:text-[34px]" style={{ color, textShadow: `0 0 30px ${color}44` }}>
-        {title}
-      </h3>
       <div
-        className="relative mt-4 flex-1 rounded-[28px] border border-white/10 overflow-hidden px-2 sm:px-5 pt-6 pb-6"
+        className="relative flex-1 rounded-[28px] border border-white/10 overflow-hidden px-2 sm:px-5 pt-6 pb-6"
         style={{ background: 'linear-gradient(180deg, rgba(34,223,201,.10), rgba(8,26,22,.55) 55%, rgba(6,14,15,.9))' }}
       >
         <div className="absolute inset-3 sm:inset-4 rounded-[20px] border border-white/[.08] pointer-events-none" aria-hidden="true" />
@@ -117,6 +114,7 @@ export default function SeasonFiveSection({
   onSelectTeam?: (teamId: string, playerName?: string) => void;
   previewBadge?: boolean;
 }) {
+  const [tier, setTier] = useState(0);
   const data = useMemo(() => {
     const now = seasonTeams(trackingRows, scoring);
     return { now, moves: seasonMoves(trackingRows, scoring, now) };
@@ -127,6 +125,7 @@ export default function SeasonFiveSection({
   const moveOf = (p: FivePlayer) => byKey.get(k(p.teamId, p.name));
   const ctx: FiveCtx = { teams, trackingRows, scoring, onSelectTeam };
   const count = data.now.teams.length;
+  const sel = Math.min(tier, count - 1);
   return (
     <section className="pt-2 pb-10">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 mb-6">
@@ -140,12 +139,27 @@ export default function SeasonFiveSection({
           </span>
         )}
       </div>
-      <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-8 lg:gap-6 xl:gap-8 items-start">
-        {data.now.teams.map((team, i) => (
-          <div key={i} className={i === 2 ? 'lg:col-span-2 lg:w-1/2 lg:mx-auto xl:col-span-1 xl:w-full' : ''}>
-            <Pitch tier={i} team={team} ctx={ctx} moves={moves} last={i === count - 1} moveOf={moveOf} />
-          </div>
-        ))}
+      <div className="max-w-[760px] mx-auto">
+        <div className="grid grid-cols-3 gap-1 rounded-full border border-white/10 bg-white/[.03] p-1 mb-4" role="tablist" aria-label="Team wählen">
+          {data.now.teams.map((_, i) => {
+            const on = i === sel;
+            const { title, color } = TIERS[i];
+            return (
+              <button
+                key={i}
+                type="button"
+                role="tab"
+                aria-selected={on}
+                onClick={() => setTier(i)}
+                className={`min-w-0 truncate rounded-full px-2 py-2 sm:py-2.5 font-display font-black uppercase tracking-tight leading-none text-[15px] sm:text-[19px] transition-colors cursor-pointer ${on ? '' : 'text-white/45 hover:text-white/80'}`}
+                style={on ? { color: '#0b1414', background: color, boxShadow: `0 0 24px ${color}44` } : undefined}
+              >
+                {title}
+              </button>
+            );
+          })}
+        </div>
+        <Pitch tier={sel} team={data.now.teams[sel]} ctx={ctx} moves={moves} last={sel === count - 1} moveOf={moveOf} />
       </div>
       <div className="mt-6">
         <FiveExplain byGlove season />
