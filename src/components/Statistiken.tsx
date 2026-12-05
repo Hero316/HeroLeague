@@ -35,7 +35,7 @@ import { calculateStandings } from '../lib/standings';
 
 // Starting Five (First + Second Team) – nur geladen, wenn der Reiter angezeigt wird.
 const StartingFiveSection = React.lazy(() => import('./StartingFiveSection'));
-// Team of the Season (vorerst nur Admins) – nur geladen, wenn angezeigt.
+// Teams of the Season (vorerst nur Admins) – nur geladen, wenn angezeigt.
 const SeasonFiveSection = React.lazy(() => import('./SeasonFiveSection'));
 
 interface StatistikenProps {
@@ -51,7 +51,7 @@ interface StatistikenProps {
   pom?: PlayerOfMonth | null; // gespeicherte Auszeichnungen (Spieler/Torwart des Spieltages)
   showFive?: boolean; // Reiter „Starting Five" in den Bestenlisten (Super-Admins, oder für alle freigeschaltet)
   fivePublic?: boolean; // für alle freigeschaltet (Statistik-Center) → ohne Vorschau-Hinweis
-  showSeasonFive?: boolean; // „Team of the Season" oben (vorerst nur Super-Admins)
+  showSeasonFive?: boolean; // „Teams of the Season" ganz oben (vorerst nur Super-Admins)
 }
 
 // Torhüter-Zeile: PlayerStat (fürs Wappen) + der getrackte Torwart-Score.
@@ -729,6 +729,13 @@ export default function Statistiken({
 
   return (
     <div className="max-w-[1320px] xl:max-w-[1600px] 2xl:max-w-[1780px] mx-auto px-4 sm:px-10 pb-10">
+      {/* Teams of the Season – ganz oben, immer die ganze Saison (unabhängig vom Spieltag-Filter) */}
+      {showSeasonFive && allRows.length > 0 && (
+        <React.Suspense fallback={null}>
+          <SeasonFiveSection trackingRows={allRows} scoring={cfg} teams={teams} onSelectTeam={onSelectTeam} />
+        </React.Suspense>
+      )}
+
       {/* Spieltag-Filter */}
       {matchdays.length > 0 && (
         <div className="flex flex-wrap gap-2 pt-1 pb-4" role="tablist" aria-label="Spieltag wählen">
@@ -874,13 +881,6 @@ export default function Statistiken({
         subtitle={seasonLabel || undefined}
         showSquad
       />
-
-      {/* Team of the Season – über die ganze Saison, daher nur bei „Gesamt" */}
-      {showSeasonFive && activeMd === null && allRows.length > 0 && (
-        <React.Suspense fallback={null}>
-          <SeasonFiveSection trackingRows={allRows} scoring={cfg} teams={teams} onSelectTeam={onSelectTeam} />
-        </React.Suspense>
-      )}
 
       {/* Leader-Cards */}
       {cards.length === 0 ? (
