@@ -32,7 +32,8 @@ interface Ctx {
   onSelectTeam?: (teamId: string, playerName?: string) => void;
 }
 
-function Slot({ p, ctx, first }: { p: FivePlayer; ctx: Ctx; first: boolean }) {
+function Slot({ p, ctx, first, seasonMode }: { p: FivePlayer; ctx: Ctx; first: boolean; seasonMode: boolean }) {
+  const label = p.potd ? (seasonMode ? 'Spieler der Saison' : 'Spieler des Spieltages') : seasonMode ? 'Torwart der Saison' : 'Torwart des Spieltages';
   const team = ctx.teams.find((t) => t.id === p.teamId);
   const image = team?.spielerliste?.find((x) => x.name === p.name)?.imageUrl;
   const season = cardForPlayer(p.name, p.teamId, ctx.trackingRows, ctx.scoring);
@@ -57,7 +58,7 @@ function Slot({ p, ctx, first }: { p: FivePlayer; ctx: Ctx; first: boolean }) {
             <span
               className="absolute -top-2.5 -left-2.5 z-40 w-8 h-8 rounded-full grid place-items-center shadow-[0_6px_16px_rgba(0,0,0,.55)]"
               style={{ background: `linear-gradient(145deg, #FFF3C4, ${GOLD})` }}
-              title={p.potd ? 'Spieler des Spieltages' : 'Torwart des Spieltages'}
+              title={label}
             >
               <Star className="w-[18px] h-[18px] text-[#5A4210] fill-[#5A4210]" />
             </span>
@@ -84,19 +85,19 @@ function Slot({ p, ctx, first }: { p: FivePlayer; ctx: Ctx; first: boolean }) {
       )}
       {first && (p.potd || p.kotd) && (
         <div className="mt-0.5 font-sans font-bold uppercase tracking-[1.1px] text-[8.5px] sm:text-[9.5px] text-center" style={{ color: GOLD }}>
-          {p.potd ? 'Spieler des Spieltages' : 'Torwart des Spieltages'}
+          {label}
         </div>
       )}
     </div>
   );
 }
 
-function Line({ players, ctx, first }: { players: FivePlayer[]; ctx: Ctx; first: boolean }) {
+function Line({ players, ctx, first, season }: { players: FivePlayer[]; ctx: Ctx; first: boolean; season: boolean }) {
   if (players.length === 0) return null;
   return (
     <div className="flex justify-center gap-3 sm:gap-6">
       {players.map((p) => (
-        <Slot key={`${p.teamId}|${p.name}`} p={p} ctx={ctx} first={first} />
+        <Slot key={`${p.teamId}|${p.name}`} p={p} ctx={ctx} first={first} seasonMode={season} />
       ))}
     </div>
   );
@@ -113,7 +114,7 @@ function Pitch({ title, color, five, ctx, first, sponsor }: { title: string; col
         >
           {title}
         </h3>
-        <FiveShareButton first={first} title={title} color={color} five={five} sponsor={sponsor} teams={ctx.teams} trackingRows={ctx.trackingRows} scoring={ctx.scoring} />
+        {!five.season && <FiveShareButton first={first} title={title} color={color} five={five} sponsor={sponsor} teams={ctx.teams} trackingRows={ctx.trackingRows} scoring={ctx.scoring} />}
       </div>
       <div
         className="relative mt-4 flex-1 rounded-[28px] border border-white/10 overflow-hidden px-2 sm:px-5 pt-6 pb-6"
@@ -122,9 +123,9 @@ function Pitch({ title, color, five, ctx, first, sponsor }: { title: string; col
         <div className="absolute inset-3 sm:inset-4 rounded-[20px] border border-white/[.08] pointer-events-none" aria-hidden="true" />
         <div className="absolute left-3 right-3 sm:left-4 sm:right-4 top-1/2 h-px bg-white/[.08] pointer-events-none" aria-hidden="true" />
         <div className="relative flex flex-col gap-5 sm:gap-6">
-          <Line players={team.off} ctx={ctx} first={first} />
-          <Line players={team.def} ctx={ctx} first={first} />
-          <Line players={team.gk ? [team.gk] : []} ctx={ctx} first={first} />
+          <Line players={team.off} ctx={ctx} first={first} season={!!five.season} />
+          <Line players={team.def} ctx={ctx} first={first} season={!!five.season} />
+          <Line players={team.gk ? [team.gk] : []} ctx={ctx} first={first} season={!!five.season} />
         </div>
       </div>
     </div>
@@ -153,7 +154,7 @@ export default function FiveTeamsAward({
         <Pitch title="First Team" color={GOLD} five={five} ctx={ctx} first sponsor={sponsor} />
         <Pitch title="Second Team" color={SILVER} five={five} ctx={ctx} first={false} sponsor={sponsor} />
       </div>
-      <FiveExplain byGlove={five.keeperByGlove} />
+      <FiveExplain byGlove={five.keeperByGlove} season={!!five.season} />
     </div>
   );
 }
