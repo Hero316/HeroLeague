@@ -1,3 +1,4 @@
+import type React from 'react';
 import { Star } from 'lucide-react';
 import type { MatchPlayerStat, Partner, PlayerCard, ScoringConfig, Team } from '../types';
 import { fmtGlove, fmtNote } from '../lib/awards';
@@ -25,14 +26,14 @@ function pendingCard(keeper: boolean): PlayerCard {
   return { role: keeper ? 'keeper' : 'field', ges: 0, tier: keeper ? 'gold' : 'hero', attrs: keys.map((k) => ({ key: k, label: k, value: 0 })) };
 }
 
-interface Ctx {
+export interface FiveCtx {
   teams: Team[];
   trackingRows: MatchPlayerStat[];
   scoring: ScoringConfig;
   onSelectTeam?: (teamId: string, playerName?: string) => void;
 }
 
-function Slot({ p, ctx, first, seasonMode }: { p: FivePlayer; ctx: Ctx; first: boolean; seasonMode: boolean }) {
+export function FiveSlot({ p, ctx, first, seasonMode, extra }: { p: FivePlayer; ctx: FiveCtx; first: boolean; seasonMode: boolean; extra?: React.ReactNode }) {
   const label = p.potd ? (seasonMode ? 'Spieler der Saison' : 'Spieler des Spieltages') : seasonMode ? 'Torwart der Saison' : 'Torwart des Spieltages';
   const team = ctx.teams.find((t) => t.id === p.teamId);
   const image = team?.spielerliste?.find((x) => x.name === p.name)?.imageUrl;
@@ -88,22 +89,23 @@ function Slot({ p, ctx, first, seasonMode }: { p: FivePlayer; ctx: Ctx; first: b
           {label}
         </div>
       )}
+      {extra}
     </div>
   );
 }
 
-function Line({ players, ctx, first, season }: { players: FivePlayer[]; ctx: Ctx; first: boolean; season: boolean }) {
+function Line({ players, ctx, first, season }: { players: FivePlayer[]; ctx: FiveCtx; first: boolean; season: boolean }) {
   if (players.length === 0) return null;
   return (
     <div className="flex justify-center gap-3 sm:gap-6">
       {players.map((p) => (
-        <Slot key={`${p.teamId}|${p.name}`} p={p} ctx={ctx} first={first} seasonMode={season} />
+        <FiveSlot key={`${p.teamId}|${p.name}`} p={p} ctx={ctx} first={first} seasonMode={season} />
       ))}
     </div>
   );
 }
 
-function Pitch({ title, color, five, ctx, first, sponsor }: { title: string; color: string; five: StartingFive; ctx: Ctx; first: boolean; sponsor?: Partner }) {
+function Pitch({ title, color, five, ctx, first, sponsor }: { title: string; color: string; five: StartingFive; ctx: FiveCtx; first: boolean; sponsor?: Partner }) {
   const team = first ? five.starters : five.bench;
   return (
     <div className="min-w-0 flex flex-col">
@@ -147,7 +149,7 @@ export default function FiveTeamsAward({
   scoring: ScoringConfig;
   onSelectTeam?: (teamId: string, playerName?: string) => void;
 }) {
-  const ctx: Ctx = { teams, trackingRows, scoring, onSelectTeam };
+  const ctx: FiveCtx = { teams, trackingRows, scoring, onSelectTeam };
   return (
     <div className="flex flex-col gap-6">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-6 xl:gap-10 items-stretch">
