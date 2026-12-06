@@ -21,7 +21,7 @@ import {
 import { DEFAULT_SCORING } from '../lib/scoring';
 import { Swords, Hand, IdCard, Users, Send, Zap, Target, Shield, Goal, Crown, Handshake, Info, ShieldCheck, Percent } from 'lucide-react';
 import { pctFmt, type StatTableCol, type StatTableRow } from './StatTable';
-import StatBoards, { type Board } from './StatBoards';
+import StatBoards, { BOARD_MAX, type Board } from './StatBoards';
 import TrackingProgressBanner from './TrackingProgressBanner';
 import { useTrackingProgress } from '../lib/trackingProgress';
 import PlayerCrest from './PlayerCrest';
@@ -403,8 +403,9 @@ export default function Statistiken({
     [trackingRows, cfg, resolvePlayer]
   );
 
-  // Bestenlisten der Saison (Top 10) – dieselben Listen wie beim Testspiel,
-  // nur über alle live geschalteten Liga-Spiele.
+  // Bestenlisten der Saison – dieselben Listen wie beim Testspiel, nur über alle
+  // live geschalteten Liga-Spiele. Bis zu BOARD_MAX Plätze: Top 10 sichtbar, der
+  // Rest aufklappbar (StatBoards).
   const boards = React.useMemo(() => {
     const scorePts = new Map<string, StatLeader>();
     for (const e of trackScorers(trackingRows, cfg)) scorePts.set(`${e.teamId}::${e.playerName}`, { teamId: e.teamId, playerName: e.playerName, value: e.goals, quote: null, games: e.games });
@@ -490,13 +491,13 @@ export default function Statistiken({
     ];
     const lists = [
       { id: 'goals', title: 'Torschützen', label: 'Tore', unit: 'Tore', accent: '#E9C46A', icon: <Crown className="w-4 h-4" />,
-        rows: trackScorers(trackingRows, cfg).slice(0, 10).map((e) => toLeader(e, e.goals)) },
+        rows: trackScorers(trackingRows, cfg).slice(0, BOARD_MAX).map((e) => toLeader(e, e.goals)) },
       { id: 'assists', title: 'Vorlagen', label: 'Vorlagen', unit: 'Vorlagen', accent: '#22DFC9', icon: <Handshake className="w-4 h-4" />,
-        rows: trackAssists(trackingRows, cfg).slice(0, 10).map((e) => toLeader(e, e.assists)) },
+        rows: trackAssists(trackingRows, cfg).slice(0, BOARD_MAX).map((e) => toLeader(e, e.assists)) },
       { id: 'scorer', title: 'Scorerpunkte', label: 'Scorer', unit: 'Tore + Vorlagen', accent: '#43E5A0', icon: <Target className="w-4 h-4" />,
-        rows: [...scorePts.values()].sort((a, b) => b.value - a.value || a.playerName.localeCompare(b.playerName)).slice(0, 10) },
-      { id: 'win', title: 'Balleroberer', label: 'Balleroberer', unit: 'Ballgewinne', accent: '#58F0CD', icon: <Shield className="w-4 h-4" />, rows: ballWinnerLeaders(trackingRows, cfg) },
-      { id: 'head', title: 'Kopfballtore', label: 'Kopfball', unit: 'Kopfballtore', accent: '#F0559E', icon: <Goal className="w-4 h-4" />, rows: headerGoalLeaders(trackingRows, cfg) },
+        rows: [...scorePts.values()].sort((a, b) => b.value - a.value || a.playerName.localeCompare(b.playerName)).slice(0, BOARD_MAX) },
+      { id: 'win', title: 'Balleroberer', label: 'Balleroberer', unit: 'Ballgewinne', accent: '#58F0CD', icon: <Shield className="w-4 h-4" />, rows: ballWinnerLeaders(trackingRows, cfg, BOARD_MAX) },
+      { id: 'head', title: 'Kopfballtore', label: 'Kopfball', unit: 'Kopfballtore', accent: '#F0559E', icon: <Goal className="w-4 h-4" />, rows: headerGoalLeaders(trackingRows, cfg, BOARD_MAX) },
     ].filter((b) => b.rows.length > 0);
     return {
       lists,
@@ -538,7 +539,7 @@ export default function Statistiken({
   }, [boards]);
 
   const keeperBoardList = React.useMemo<Board[]>(() => {
-    const kb = keeperBoards(trackingRows, cfg);
+    const kb = keeperBoards(trackingRows, cfg, BOARD_MAX);
     const SHORT: Record<string, string> = { glove: 'Handschuh', saveRate: 'Quote', clean: 'Weiße Westen', conceded: 'Gegentore', pens: 'Elfmeter', pass: 'Passquote' };
     const ICON: Record<string, React.ReactNode> = {
       glove: <Crown className="w-4 h-4" />,

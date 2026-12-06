@@ -187,8 +187,8 @@ export function shotLeaders(rows: MatchPlayerStat[], cfg: ScoringConfig): StatLe
   });
 }
 // Balleroberer: Interceptions + gewonnene Zweikämpfe (reine Menge).
-export function ballWinnerLeaders(rows: MatchPlayerStat[], cfg: ScoringConfig): StatLeader[] {
-  return leaders(rows, cfg, { value: (t) => t.interception + t.duel_won });
+export function ballWinnerLeaders(rows: MatchPlayerStat[], cfg: ScoringConfig, limit = 10): StatLeader[] {
+  return leaders(rows, cfg, { value: (t) => t.interception + t.duel_won, limit });
 }
 // Kreativste: Schlüsselpässe (reine Menge).
 export function keyPassLeaders(rows: MatchPlayerStat[], cfg: ScoringConfig): StatLeader[] {
@@ -403,15 +403,16 @@ export function goldenGloveRanking(rows: MatchPlayerStat[], cfg: ScoringConfig):
 // --- Kopfballtore -----------------------------------------------------------
 // `goal_header` ist eine Teilmenge von `goal` (die Taste zählt beides), deshalb
 // wird hier NICHT nochmal addiert – nur die Kopfballtore für sich.
-export function headerGoalLeaders(rows: MatchPlayerStat[], cfg: ScoringConfig): StatLeader[] {
+export function headerGoalLeaders(rows: MatchPlayerStat[], cfg: ScoringConfig, limit = 10): StatLeader[] {
   return leaders(rows, cfg, {
     value: (t) => t.goal_header, // nur die Anzahl – keine Prozentangabe
+    limit,
   });
 }
 
 // --- Torhüter-Bestenlisten --------------------------------------------------
 // Eigene Rubrik, damit Keeper nicht nur als eine Zeile im Goldenen Handschuh
-// auftauchen. Jede Liste ist Top 10 und nennt ihre Sortierung im Untertitel.
+// auftauchen. Jede Liste ist Top `limit` (Standard 10) und nennt ihre Sortierung im Untertitel.
 export interface KeeperBoard {
   id: string;
   label: string; // Überschrift der Liste
@@ -426,7 +427,7 @@ export interface KeeperBoard {
 // führt ein Keeper mit „1 von 1 gehalten" die Paradenquote an.
 const KEEPER_MIN_ACTIONS = 8;
 
-export function keeperBoards(rows: MatchPlayerStat[], cfg: ScoringConfig): KeeperBoard[] {
+export function keeperBoards(rows: MatchPlayerStat[], cfg: ScoringConfig, limit = 10): KeeperBoard[] {
   const glove = goldenGloveRanking(rows, cfg);
   // Für die Mengenlisten ALLE Keeper (auch unter KEEPER_MIN_GAMES) – dort ist
   // eine kleine Stichprobe kein Problem, anders als bei den Quoten.
@@ -458,7 +459,7 @@ export function keeperBoards(rows: MatchPlayerStat[], cfg: ScoringConfig): Keepe
       .map((p) => ({ teamId: p.teamId, playerName: p.playerName, value: value(p), sub: sub(p) }))
       .filter((r) => (o.keepZero ? true : r.value > 0))
       .sort((a, b) => (o.asc ? a.value - b.value : b.value - a.value) || a.playerName.localeCompare(b.playerName))
-      .slice(0, 10),
+      .slice(0, limit),
   });
 
   const out: KeeperBoard[] = [];
@@ -470,7 +471,7 @@ export function keeperBoards(rows: MatchPlayerStat[], cfg: ScoringConfig): Keepe
       hint: `Punkte pro Spiel · ab ${Math.round(KEEPER_MIN_MATCHDAY_SHARE * 100)} % der Spieltage im Tor`,
       unit: 'pro Spiel',
       decimals: 2,
-      rows: glove.slice(0, 10).map((p) => ({
+      rows: glove.slice(0, limit).map((p) => ({
         teamId: p.teamId,
         playerName: p.playerName,
         value: p.goldenGloveScore,
