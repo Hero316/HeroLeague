@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
-import { ArrowDown, Hand, Shirt, Users } from 'lucide-react';
+import { ArrowDown, ChevronDown, ChevronUp, Hand, Shirt, Users } from 'lucide-react';
 import type { PlayerStat, Team } from '../types';
 import { sortStatRows, type StatTableCol, type StatTableRow } from './StatTable';
 import { TeamCrest, TeamLogoImg, monogram, shade } from './ui';
@@ -13,6 +13,7 @@ import { useHistoryState } from '../lib/historyState';
 //   2. Kategorien als Chips (Tore, Vorlagen, Pässe …) – ein Tipp, sofort da
 //   3. Podest für Platz 1–3 (groß: Foto/Wappen, Name, dicke Zahl)
 //   4. Platz 4–10 als Liste mit Balken bzw. als sortierbare Tabelle
+//   5. aufklappbar bis Platz BOARD_MAX als schmale Liste (Platz · Name · Team · Zahl)
 // Sortierbare Tabellen (Gesamt · Quote · Wert …) bleiben sortierbar – über die
 // Sortier-Chips oben UND über die Spaltenköpfe. Gleiche Daten wie bisher.
 // ===========================================================================
@@ -40,6 +41,8 @@ export type Board =
 type Group = 'field' | 'keeper' | 'five';
 
 const MEDAL = ['#E9C46A', '#C7D0DA', '#E0A46B'];
+const TOP = 10; // so viele Plätze stehen immer groß da
+export const BOARD_MAX = 100; // aufgeklappt höchstens so viele Plätze
 const plain = (s: string) => s.replace(/­/g, '');
 
 export default function StatBoards({
@@ -208,6 +211,7 @@ function BoardView({
   scope?: string;
 }) {
   const [all, setAll] = useHistoryState(`bestenlisten-alle-${board.id}`, false);
+  const cardRef = useRef<HTMLDivElement>(null);
   const sorted = useMemo(() => (board.kind === 'table' ? sortStatRows(board.rows, sortKey) : []), [board, sortKey]);
 
   // Podest-Einträge (Platz 1–3) – bei Tabellen nach der gewählten Spalte.
@@ -233,9 +237,30 @@ function BoardView({
           });
   const unit = board.kind === 'list' ? board.unit : plain(board.cols.find((c) => c.key === sortKey)?.label ?? '');
 
+  // Platz 11 bis BOARD_MAX: schmale Liste – bei Tabellen mit dem Wert der gewählten Spalte.
+  const total = Math.min(BOARD_MAX, board.kind === 'list' ? board.entries.length : sorted.length);
+  const more: BoardEntry[] = !all
+    ? []
+    : board.kind === 'list'
+      ? board.entries.slice(TOP, BOARD_MAX)
+      : sorted.slice(TOP, BOARD_MAX).map((r) => {
+          const col = board.cols.find((c) => c.key === sortKey);
+          const v = r.values[sortKey];
+          return { teamId: r.teamId, playerName: r.playerName, value: v ?? 0, display: v == null ? '–' : col?.fmt ? col.fmt(v) : String(v) };
+        });
+  const toggle = () => {
+    // Beim Zuklappen zurück zum Listenanfang, sonst steht man weit unter der Liste.
+    if (all) {
+      const top = cardRef.current?.getBoundingClientRect().top ?? 0;
+      if (top < 0) cardRef.current?.scrollIntoView({ block: 'start' });
+    }
+    setAll((v) => !v);
+  };
+
   return (
     <div
-      className="relative rounded-[24px] border border-white/10 overflow-hidden p-3 sm:p-5 lg:p-6"
+      ref={cardRef}
+      className="relative scroll-mt-24 rounded-[24px] border border-white/10 overflow-hidden p-3 sm:p-5 lg:p-6"
       style={{ background: `linear-gradient(180deg, ${board.accent}14, rgba(255,255,255,.015) 38%)` }}
     >
       <div className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[70%] h-48 rounded-full blur-3xl opacity-50" style={{ background: board.accent }} aria-hidden="true" />
@@ -276,14 +301,14 @@ function BoardView({
       {board.kind === 'list' ? (
         board.entries.length > 3 && (
           <ol className="relative mt-3 sm:mt-4 space-y-1.5">
-            {board.entries.slice(3).map((e, i) => (
+            {board.entries.slice(3, TOP).map((e, i) => (
               <ListRow key={`${e.teamId}::${e.playerName}`} rank={i + 4} e={e} max={board.entries[0]?.value || 1} accent={board.accent} teams={teams} onSelectTeam={onSelectTeam} />
             ))}
           </ol>
         )
       ) : (
         <TableRest
-          rows={(all ? sorted : sorted.slice(0, 10)).slice(podium.length)}
+          rows={sorted.slice(0, TOP).slice(podium.length)}
           start={podium.length}
           cols={board.cols}
           sortKey={sortKey}
@@ -294,14 +319,26 @@ function BoardView({
         />
       )}
 
-      {(board.note || (board.kind === 'table' && sorted.length > 10)) && (
-        <div className="relative flex flex-wrap items-center justify-between gap-2 px-1 pt-3">
-          {board.note ? <span className="text-[11px] lg:text-[13px] text-hl-faint font-sans">{board.note}</span> : <span />}
-          {board.kind === 'table' && sorted.length > 10 && (
-            <button type="button" onClick={() => setAll((v) => !v)} className="text-[11px] lg:text-xs font-bold uppercase tracking-wider cursor-pointer" style={{ color: board.accent }}>
-              {all ? 'Nur Top 10' : `Alle ${sorted.length} anzeigen`}
-            </button>
-          )}
+      {more.length > 0 && <CompactList entries={more} start={TOP} teams={teams} onSelectTeam={onSelectTeam} />}
+
+      {total > TOP && (
+        <div className="relative flex justify-center pt-3 sm:pt-4">
+          <button
+            type="button"
+            onClick={toggle}
+            aria-expanded={all}
+            className="inline-flex items-center gap-1.5 rounded-full border px-4 py-2 font-sans font-extrabold text-[12px] sm:text-[13px] uppercase tracking-wider cursor-pointer transition-colors hover:bg-white/[.06]"
+            style={{ color: board.accent, borderColor: `${board.accent}55` }}
+          >
+            {all ? 'Weniger anzeigen' : `Top ${total} anzeigen`}
+            {all ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+          </button>
+        </div>
+      )}
+
+      {board.note && (
+        <div className="relative px-1 pt-3">
+          <span className="text-[11px] lg:text-[13px] text-hl-faint font-sans">{board.note}</span>
         </div>
       )}
     </div>
@@ -466,6 +503,47 @@ function ListRow({
         <span className="shrink-0 pl-1 font-display font-black tabular-nums text-[26px] sm:text-[34px] leading-none text-white">{e.display}</span>
       </button>
     </li>
+  );
+}
+
+// Platz 11 bis BOARD_MAX (aufgeklappt): schmal – Platz, Wappen, Name, Team, Zahl.
+// Am PC in zwei Spalten (erst links runter, dann rechts), damit es kurz bleibt.
+function CompactList({
+  entries,
+  start,
+  teams,
+  onSelectTeam,
+}: {
+  entries: BoardEntry[];
+  start: number;
+  teams: Team[];
+  onSelectTeam?: (teamId: string, playerName?: string) => void;
+}) {
+  return (
+    <ol className="relative mt-3 sm:mt-4 md:columns-2 md:gap-6 lg:gap-8 rounded-2xl border border-white/[.06] bg-white/[.02] px-1.5 sm:px-2 py-1">
+      {entries.map((e, i) => {
+        const t = teams.find((x) => x.id === e.teamId);
+        return (
+          <li key={`${e.teamId}::${e.playerName}`} className="break-inside-avoid border-b border-white/[.05] last:border-b-0">
+            <button
+              type="button"
+              onClick={onSelectTeam && t ? () => onSelectTeam(t.id, e.playerName) : undefined}
+              className="w-full flex items-center gap-2 sm:gap-2.5 rounded-lg px-1.5 sm:px-2 py-1.5 hover:bg-white/[.05] transition-colors cursor-pointer text-left min-w-0"
+            >
+              <span className="w-7 shrink-0 text-right font-display font-black tabular-nums text-[15px] text-hl-dim">{start + i + 1}</span>
+              <span className="shrink-0 w-5 flex justify-center">
+                {t && <TeamCrest name={t.name} shortName={t.shortName} color={t.logoColor} logoUrl={t.logoUrl} size="xs" />}
+              </span>
+              <span className="min-w-0 flex-1 flex items-baseline gap-2">
+                <span className="min-w-0 max-w-[70%] shrink-0 truncate font-sans font-bold text-[13.5px] sm:text-[14px] text-white">{e.playerName}</span>
+                <span className="min-w-0 truncate font-sans text-[11.5px] sm:text-[12px] text-hl-dim">{t?.name ?? ''}</span>
+              </span>
+              <span className="shrink-0 pl-1 font-display font-black tabular-nums text-[17px] sm:text-[19px] leading-none text-white">{e.display}</span>
+            </button>
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 
