@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { getUsers, sql } from '../_lib/db.js';
-import { requireSuperadmin, cleanPermissions, storePermissions } from '../_lib/auth.js';
+import { requireSuperadmin, requireHumanSuperadmin, cleanPermissions, storePermissions } from '../_lib/auth.js';
 import { badRequest } from '../_lib/validate.js';
 import { ensureSchema } from '../_lib/ensure.js';
 
@@ -17,7 +17,7 @@ const listUsers = requireSuperadmin(async (_req: VercelRequest, res: VercelRespo
   return res.json(await getUsers());
 });
 
-const createUser = requireSuperadmin(async (req: VercelRequest, res: VercelResponse) => {
+const createUser = requireHumanSuperadmin(async (req: VercelRequest, res: VercelResponse) => {
   const { email, name, role } = req.body ?? {};
   if (!isEmail(email)) return badRequest(res, 'Bitte eine gültige E-Mail-Adresse angeben.');
   if (!isRole(role)) return badRequest(res, 'Ungültige Rolle.');

@@ -1,9 +1,12 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { createHash, timingSafeEqual, randomInt } from 'node:crypto';
+import { createHash, timingSafeEqual, randomInt, randomUUID } from 'node:crypto';
 import {
   clearSessionCookie,
+  createAgentToken,
   createSessionToken,
+  getAgentState,
   getSession,
+  primeAgentState,
   primeSessionsValidFrom,
   sessionCookie,
 } from '../_lib/auth.js';
@@ -384,7 +387,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (action === 'logout-all' && req.method === 'POST') {
       const session = await getSession(req);
       if (!session) return res.status(401).json({ error: 'Nicht angemeldet' });
-      if (session.role !== 'superadmin') return res.status(403).json({ error: 'Keine Berechtigung für diese Aktion.' });
+      if (session.role !== 'superadmin' || session.agent) return res.status(403).json({ error: 'Keine Berechtigung für diese Aktion.' });
 
       const validFrom = Math.floor(Date.now() / 1000);
       await sql`
@@ -397,6 +400,38 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       // Frisches Token für den Klickenden (iat >= validFrom ⇒ bleibt gültig).
       const token = await createSessionToken(session);
       res.setHeader('Set-Cookie', sessionCookie(token));
+      return res.json({ ok: true });
+    }
+
+    // --- Claude-Zugang (nur echter Super-Admin, nicht der Agent selbst) ---------
+    if (action === 'agent-status' && req.method === 'GET') {
+      const session = await getSession(req);
+      if (!session) return res.status(401).json({ error: 'Nicht angemeldet' });
+      if (session.role !== 'superadmin') return res.status(403).json({ error: 'Keine Berechtigung für diese Aktion.' });
+      const state = await getAgentState(true);
+      return res.json({ active: !!state, createdAt: state?.createdAt ?? null, createdBy: state?.name ?? null, self: !!session.agent });
+    }
+
+    if (action === 'agent-token' && req.method === 'POST') {
+      const session = await getSession(req);
+      if (!session) return res.status(401).json({ error: 'Nicht angemeldet' });
+      if (session.role !== 'superadmin' || session.agent) return res.status(403).json({ error: 'Keine Berechtigung für diese Aktion.' });
+      const state = { jti: randomUUID(), userId: session.userId, name: session.name, createdAt: new Date().toISOString() };
+      await sql`
+        INSERT INTO settings (key, value) VALUES ('agent', ${JSON.stringify(state)}::jsonb)
+        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
+      `;
+      primeAgentState(state);
+      const token = await createAgentToken(session, state.jti);
+      return res.json({ ok: true, token, createdAt: state.createdAt });
+    }
+
+    if (action === 'agent-revoke' && req.method === 'POST') {
+      const session = await getSession(req);
+      if (!session) return res.status(401).json({ error: 'Nicht angemeldet' });
+      if (session.role !== 'superadmin' || session.agent) return res.status(403).json({ error: 'Keine Berechtigung für diese Aktion.' });
+      await sql`DELETE FROM settings WHERE key = 'agent'`;
+      primeAgentState(null);
       return res.json({ ok: true });
     }
 

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
-import { Users, Plus, Trash2, Check, ShieldCheck, ClipboardList, LogOut, SlidersHorizontal, X } from 'lucide-react';
+import { Users, Plus, Trash2, Check, ShieldCheck, ClipboardList, LogOut, SlidersHorizontal, X, KeyRound, Copy } from 'lucide-react';
 import { AppUser, UserRole, AdminPermission, ALL_ADMIN_PERMISSIONS } from '../types';
 import { apiFetch } from '../lib/api';
 import { useBackClose, goBackLayer } from '../lib/backStack';
@@ -32,6 +32,11 @@ export default function UserManager() {
   const [success, setSuccess] = useState(false);
   const [logoutAllBusy, setLogoutAllBusy] = useState(false);
   const [logoutAllDone, setLogoutAllDone] = useState(false);
+  // Claude-Zugang (Agent-Schlüssel)
+  const [agent, setAgent] = useState<{ active: boolean; createdAt: string | null; createdBy: string | null } | null>(null);
+  const [agentToken, setAgentToken] = useState<string | null>(null);
+  const [agentBusy, setAgentBusy] = useState(false);
+  const [agentCopied, setAgentCopied] = useState(false);
   // Rechte-Editor: welcher Benutzer ist gerade aufgeklappt?
   const [rightsId, setRightsId] = useState<string | null>(null);
   useBackClose(rightsId !== null, () => setRightsId(null));
@@ -108,6 +113,56 @@ export default function UserManager() {
       alert(err instanceof Error ? err.message : 'Fehler beim Abmelden.');
     } finally {
       setLogoutAllBusy(false);
+    }
+  };
+
+  const loadAgent = async () => {
+    try {
+      setAgent(await apiFetch<{ active: boolean; createdAt: string | null; createdBy: string | null }>('/api/auth/agent-status'));
+    } catch {
+      setAgent(null);
+    }
+  };
+  useEffect(() => {
+    loadAgent();
+  }, []);
+
+  const createAgent = async () => {
+    if (agent?.active && !confirm('Neuen Claude-Schlüssel erzeugen? Der bisherige wird sofort ungültig.')) return;
+    setAgentBusy(true);
+    try {
+      const r = await apiFetch<{ token: string }>('/api/auth/agent-token', { method: 'POST' });
+      setAgentToken(r.token);
+      setAgentCopied(false);
+      await loadAgent();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Fehler beim Erzeugen.');
+    } finally {
+      setAgentBusy(false);
+    }
+  };
+
+  const revokeAgent = async () => {
+    if (!confirm('Claude-Zugang entziehen? Claude kann danach nicht mehr aufs Backoffice zugreifen.')) return;
+    setAgentBusy(true);
+    try {
+      await apiFetch('/api/auth/agent-revoke', { method: 'POST' });
+      setAgentToken(null);
+      await loadAgent();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Fehler beim Entziehen.');
+    } finally {
+      setAgentBusy(false);
+    }
+  };
+
+  const copyAgent = async () => {
+    if (!agentToken) return;
+    try {
+      await navigator.clipboard.writeText(agentToken);
+      setAgentCopied(true);
+    } catch {
+      setAgentCopied(false);
     }
   };
 
@@ -347,6 +402,58 @@ export default function UserManager() {
           </motion.div>
         )}
       </div>
+
+      {/* Claude-Zugang */}
+      {agent && (
+        <div className="mt-8 pt-6 border-t border-white/10">
+          <h4 className="font-display font-bold text-sm uppercase tracking-tight text-white mb-1.5 flex items-center gap-2">
+            <KeyRound className="w-4 h-4 text-brand-accent-light" />
+            Claude-Zugang
+          </h4>
+          <p className="text-xs text-gray-400 font-sans mb-3">
+            {agent.active
+              ? `Aktiv seit ${agent.createdAt ? new Date(agent.createdAt).toLocaleDateString('de-DE') : '–'}${agent.createdBy ? ` · von ${agent.createdBy}` : ''}. Claude handelt mit deinen Rechten, aber ohne Benutzerverwaltung.`
+              : 'Kein Zugang aktiv.'}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={agentBusy}
+              onClick={createAgent}
+              className="px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider border border-white/10 bg-white/5 text-white hover:bg-white/10 transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
+            >
+              <KeyRound className="w-4 h-4" />
+              <span>{agent.active ? 'Neuen Schlüssel erzeugen' : 'Schlüssel erzeugen'}</span>
+            </button>
+            {agent.active && (
+              <button
+                type="button"
+                disabled={agentBusy}
+                onClick={revokeAgent}
+                className="px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider border border-rose-500/30 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
+              >
+                <X className="w-4 h-4" />
+                <span>Zugang entziehen</span>
+              </button>
+            )}
+          </div>
+          {agentToken && (
+            <div className="mt-3 p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-xl">
+              <p className="text-xs text-emerald-300 mb-2">Nur jetzt sichtbar. Am Mac im Terminal bei hero-backend-mcp/einrichten.sh einfügen.</p>
+              <div className="flex gap-2 min-w-0">
+                <input readOnly value={agentToken} onFocus={(e) => e.currentTarget.select()} className={`${inputClass} font-mono text-[11px] min-w-0`} />
+                <button
+                  type="button"
+                  onClick={copyAgent}
+                  className="shrink-0 px-3 rounded-xl border border-white/10 bg-white/5 text-white hover:bg-white/10 cursor-pointer flex items-center gap-1.5 text-xs"
+                >
+                  {agentCopied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
