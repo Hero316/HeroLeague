@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { getSession, requireSuperadmin, normalizePermissions, cleanPermissions, storePermissions, forgetUser } from '../_lib/auth.js';
+import { getSession, requireHumanSuperadmin, normalizePermissions, cleanPermissions, storePermissions, forgetUser } from '../_lib/auth.js';
 import { sql } from '../_lib/db.js';
 import { badRequest } from '../_lib/validate.js';
 import { ensureSchema } from '../_lib/ensure.js';
@@ -13,7 +13,7 @@ async function countActiveSuperadmins(): Promise<number> {
   return (rows[0] as { n: number }).n;
 }
 
-const updateUser = requireSuperadmin(async (req: VercelRequest, res: VercelResponse) => {
+const updateUser = requireHumanSuperadmin(async (req: VercelRequest, res: VercelResponse) => {
   const id = String(req.query.id);
   const session = await getSession(req);
   const { name, role, isActive, permissions } = req.body ?? {};
@@ -62,7 +62,7 @@ const updateUser = requireSuperadmin(async (req: VercelRequest, res: VercelRespo
   return res.json({ id, email: user.email, name: nextName, role: nextRole, permissions: nextPermissions, isActive: nextActive });
 });
 
-const deleteUser = requireSuperadmin(async (req: VercelRequest, res: VercelResponse) => {
+const deleteUser = requireHumanSuperadmin(async (req: VercelRequest, res: VercelResponse) => {
   const id = String(req.query.id);
   const session = await getSession(req);
   if (session?.userId === id) return badRequest(res, 'Du kannst deinen eigenen Zugang nicht löschen.');

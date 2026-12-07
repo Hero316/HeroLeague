@@ -17,6 +17,7 @@ export interface SessionPayload {
   permissions: AdminPermission[]; // zusätzliche, frei kombinierbare Rechte
   avatarUrl: string;
   status: UserStatus;
+  agent?: boolean; // true = Claude-Zugang (Agent-Token), kein Mensch
 }
 
 const KNOWN_STATUS: UserStatus[] = ['online', 'away', 'busy', 'vacation', 'out'];
@@ -186,9 +187,104 @@ export function primeSessionsValidFrom(validFrom: number): void {
 }
 
 // Aktive Sitzung auslesen (oder null). Alt-Sessions mit role 'admin' gelten als Super-Admin.
+// --- Claude-Zugang (Agent-Token) ---------------------------------------------
+// Ein Super-Admin erzeugt im Backoffice (Benutzerverwaltung) einen Schlüssel für
+// Claude. Claude schickt ihn als „Authorization: Bearer …" und handelt dann mit den
+// Rechten dieses Super-Admins (frisch aus der DB). Es gibt immer nur EINEN gültigen
+// Schlüssel (settings-Key 'agent', jti); neu erzeugen oder entziehen macht den alten
+// sofort ungültig. „Alle anderen abmelden" sperrt ihn ebenfalls.
+const AGENT_AUD = 'hl-agent';
+const AGENT_DAYS = 365;
+const AGENT_TTL_MS = 30_000;
+
+export interface AgentState {
+  jti: string;
+  userId: string;
+  name: string;
+  createdAt: string;
+}
+
+let agentCache: { value: AgentState | null; fetchedAt: number } = { value: null, fetchedAt: 0 };
+
+export async function getAgentState(fresh = false): Promise<AgentState | null> {
+  const now = Date.now();
+  if (!fresh && now - agentCache.fetchedAt < AGENT_TTL_MS) return agentCache.value;
+  try {
+    const rows = await sql`SELECT value FROM settings WHERE key = 'agent'`;
+    const v = rows[0]?.value as Partial<AgentState> | undefined;
+    const value =
+      v && typeof v.jti === 'string' && v.jti && typeof v.userId === 'string' && v.userId
+        ? { jti: v.jti, userId: v.userId, name: String(v.name ?? ''), createdAt: String(v.createdAt ?? '') }
+        : null;
+    agentCache = { value, fetchedAt: now };
+    return value;
+  } catch {
+    agentCache = { value: agentCache.value, fetchedAt: now };
+    return agentCache.value;
+  }
+}
+
+export function primeAgentState(value: AgentState | null): void {
+  agentCache = { value, fetchedAt: Date.now() };
+}
+
+export async function createAgentToken(session: SessionPayload, jti: string): Promise<string> {
+  return new SignJWT({ userId: session.userId, email: session.email, name: session.name, role: session.role })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setAudience(AGENT_AUD)
+    .setJti(jti)
+    .setIssuedAt()
+    .setExpirationTime(`${AGENT_DAYS}d`)
+    .sign(getSecret());
+}
+
+function readBearer(req: VercelRequest): string | null {
+  const h = req.headers.authorization;
+  if (typeof h !== 'string') return null;
+  const m = h.match(/^Bearer\s+(.+)$/i);
+  return m ? m[1].trim() : null;
+}
+
+async function getAgentSession(token: string): Promise<SessionPayload | null> {
+  try {
+    const { payload } = await jwtVerify(token, getSecret(), { audience: AGENT_AUD });
+    const state = await getAgentState();
+    if (!state || payload.jti !== state.jti) return null; // entzogen oder ersetzt
+    const validFrom = await getSessionsValidFrom();
+    const iat = typeof payload.iat === 'number' ? payload.iat : 0;
+    if (validFrom > 0 && iat < validFrom) return null; // „Alle anderen abmelden"
+    const userId = typeof payload.userId === 'string' ? payload.userId : '';
+    if (!userId || userId !== state.userId) return null;
+    let role = normalizeRole(payload.role);
+    if (!role) return null;
+    let permissions: AdminPermission[] = [];
+    if (userId !== 'bootstrap') {
+      const fresh = await freshUser(userId);
+      if (!fresh || !fresh.active) return null; // auch bei DB-Fehler: lieber kein Zugang
+      role = fresh.role;
+      permissions = fresh.permissions;
+    }
+    return {
+      userId,
+      email: typeof payload.email === 'string' ? payload.email : '',
+      name: 'Claude',
+      role,
+      permissions,
+      avatarUrl: '',
+      status: 'online',
+      agent: true,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function getSession(req: VercelRequest): Promise<SessionPayload | null> {
   const token = readCookie(req, COOKIE_NAME);
-  if (!token) return null;
+  if (!token) {
+    const bearer = readBearer(req);
+    return bearer ? getAgentSession(bearer) : null;
+  }
   try {
     const { payload } = await jwtVerify(token, getSecret());
     // Nur echte Login-Sitzungen: Andere Tokens mit demselben Geheimnis (Manager-
@@ -254,6 +350,19 @@ export function requireRoles(roles: UserRole[]): (handler: Handler) => Handler {
 
 // Wrapper: nur Super-Admins (Vereine, Saisons, Benutzerverwaltung)
 export const requireSuperadmin = requireRoles(['superadmin']);
+
+// Wrapper: nur ein echter, angemeldeter Super-Admin – NICHT der Claude-Zugang.
+// Für Zugänge/Rechte vergeben, damit ein Agent-Schlüssel sich keine Hintertür bauen kann.
+export function requireHumanSuperadmin(handler: Handler): Handler {
+  return async (req, res) => {
+    const session = await getSession(req);
+    if (!session) return res.status(401).json({ error: 'Nicht angemeldet' });
+    if (session.role !== 'superadmin' || session.agent) {
+      return res.status(403).json({ error: 'Nur ein angemeldeter Super-Admin darf das.' });
+    }
+    return handler(req, res);
+  };
+}
 
 // Wrapper: nur wer (mind.) einen der Bereiche freigegeben hat. Super-Admin immer.
 export function requirePermission(...perms: AdminPermission[]): (handler: Handler) => Handler {
