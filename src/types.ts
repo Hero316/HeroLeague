@@ -60,7 +60,7 @@ export interface Match {
   date: string; // 'YYYY-MM-DD'
   time: string; // 'HH:MM'
   status: 'geplant' | 'live' | 'beendet';
-  venue?: string | null; // Spielort/Halle des Spieltag-Abends, z.B. "Halle Königsfeld"
+  venue?: string | null; // Spielort/Halle des Spieltag-Abends, z.B. "Soccer Center VS"
   field?: number | null; // Feld/Platz (z.B. 1 oder 2), aus dem Spielplan-Import
   slot?: number | null; // Zeitfenster im Ligaabend, aus dem Spielplan-Import
   importRef?: string | null; // Spiel-ID aus der Import-Datei, z.B. "HL-001"
@@ -273,7 +273,7 @@ export interface EventConfig {
   tagline: string; // kurzer Untertitel fürs Banner
   dateLabel: string; // z.B. "Sonntag, 2. August 2026" (Anzeige-Text)
   date?: string; // 'YYYY-MM-DD' – echtes Datum für den Kalender (optional)
-  location: string; // z.B. "Soccer Center Königsfeld"
+  location: string; // z.B. "Soccer Center VS"
   heroImage?: string; // optionales Kopf-Hintergrundbild (Blob-URL) – dezent mit Verlauf, wie die Startseite
   // Welche Zuschauer-Ticket-Anmeldung gehört zu DIESEM Testspieltag?
   // (Event-Schlüssel aus „Zuschauer-Tickets"). Leer = dieser Testspieltag hat

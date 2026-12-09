@@ -204,7 +204,7 @@ export default function MatchManager({ teams, matches, onAddMatch, onDeleteMatch
             type="text"
             value={venueValue}
             onChange={(e) => setVenue(e.target.value)}
-            placeholder="z.B. Halle Königsfeld"
+            placeholder="z.B. Soccer Center VS"
             className={inputClass}
           />
         </div>

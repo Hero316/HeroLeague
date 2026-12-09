@@ -1300,3 +1300,17 @@ button { -webkit-tap-highlight-color: transparent; }
   -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 52%, transparent 90%);
   mask-image: linear-gradient(to bottom, #000 0, #000 52%, transparent 90%);
 }
+/* Flackernde Linie beim Laden (Maik + Elias, 09.12.2026): Die Maske wiederholte
+   sich (mask-repeat: repeat). Lag sie beim Einblenden durch Rundung 1px daneben,
+   rutschte ihr deckender Anfang an die Unterkante – dort blitzte die unterste
+   Bildzeile (Kunstrasen, gelbgrün) als Strich auf. Jetzt: keine Wiederholung
+   und die Maske 1px größer als die Ebene, damit an keiner Kante etwas offen liegt. */
+.hl-edge-fade,
+.hl-intro-imgfade {
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: 100% calc(100% + 2px);
+  mask-size: 100% calc(100% + 2px);
+  -webkit-mask-position: 0 -1px;
+  mask-position: 0 -1px;
+}

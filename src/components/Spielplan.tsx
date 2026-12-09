@@ -643,7 +643,7 @@ export default function Spielplan({
                           type="text"
                           value={meta.venue}
                           onChange={(e) => setMeta({ ...meta, venue: e.target.value })}
-                          placeholder="z.B. Halle Königsfeld"
+                          placeholder="z.B. Soccer Center VS"
                           className={metaField}
                         />
                       </div>

@@ -1,6 +1,6 @@
 ---
 name: HERO League
-description: Öffentliche Website und Backoffice der HERO League, Freizeit-Kleinfeldliga im Soccer Center Königsfeld
+description: Öffentliche Website und Backoffice der HERO League, Freizeit-Kleinfeldliga im Soccer Center VS in Königsfeld
 colors:
   night-teal: "#0A1415"
   night-teal-deep: "#0C1413"
@@ -229,7 +229,7 @@ Große Zahlen in Saira Condensed Black (ca. 36 px) in Türkis, darunter Einheite
 - **Do** jede neue Unterseite mit dem Seitenkopf (Kicker, Headline, Beschreibung) beginnen.
 - **Do** Headlines und große Zahlen in Saira Condensed Black, Versalien, Zeilenhöhe 0.86.
 - **Do** Inhalte in Glas-Karten (24 px Radius) gruppieren; Pop-ups deckend mit Farbstreifen oben.
-- **Do** Teamnamen exakt wie im Backoffice schreiben und den Ort immer „Soccer Center Königsfeld“ nennen.
+- **Do** Teamnamen exakt wie im Backoffice schreiben und den Ort immer „Soccer Center VS“ nennen (Halle in Königsfeld).
 - **Do** Bewegungen mit der Ease-Out-Kurve `cubic-bezier(0.22, 1, 0.36, 1)` und „Bewegung reduzieren“ respektieren.
 
 ### Don't:

@@ -71,7 +71,7 @@ const DEFAULT_EVENT = {
   tagline: '6 Teams · jeder gegen jeden · ab 20:30 Uhr',
   dateLabel: 'Sonntag, 2. August 2026',
   date: '2026-08-02',
-  location: 'Soccer Center Königsfeld',
+  location: 'Soccer Center VS',
   teams: ['New Way F.C.', 'Süss FC', 'Phalanx United', 'Trossingen F.C.', 'FC Apex', 'FC Patchwork'],
   matches: [
     em('b1f1', 1, 1, '20:30', '20:38', 'New Way F.C.', 'Süss FC'),
