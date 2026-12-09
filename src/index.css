@@ -1295,6 +1295,13 @@ button { -webkit-tap-highlight-color: transparent; }
   mask-image: linear-gradient(to bottom, transparent 0, transparent var(--edge-guard), #000 var(--edge-top), #000 calc(100% - var(--edge-bottom)), transparent calc(100% - 4px));
 }
 .hl-edge-fade.hl-edge-notop { --edge-top: 0px; --edge-guard: 0px; }
+/* Hintergründe berühren die Abschnittskante nicht (09.12.2026): Beim Einblenden
+   (hl-fade schiebt die Seite um Bruchteile von Pixeln) blitzte sonst an der
+   Grenze zweier Abschnitte die äußerste Zeile des animierten Hintergrundbilds
+   als dünner Strich auf – trotz Maske. 8px Abstand oben (nur wo oben ohnehin
+   ausgeblendet wird) und unten beseitigen das, sichtbar ändert sich nichts. */
+.hl-edge-fade { bottom: 8px; }
+.hl-edge-fade:not(.hl-edge-notop) { top: 8px; }
 /* Startbild: Foto läuft schon ab der Mitte aus, unter dem dunklen Verlauf. */
 .hl-intro-imgfade {
   -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 55%, transparent 95%);
