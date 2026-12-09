@@ -81,7 +81,7 @@ function Pitch({
         style={{ background: 'linear-gradient(180deg, rgba(34,223,201,.10), rgba(8,26,22,.55) 55%, rgba(6,14,15,.9))' }}
       >
         <div className="absolute inset-3 sm:inset-4 rounded-[20px] border border-white/[.08] pointer-events-none" aria-hidden="true" />
-        <div className="absolute left-3 right-3 sm:left-4 sm:right-4 top-1/2 h-px bg-white/[.08] pointer-events-none" aria-hidden="true" />
+        {/* Keine Mittellinie (wie FiveTeamsAward): ohne Anstoßkreis wirkte sie wie eine Bildkante. */}
         <div className="relative flex flex-col gap-5 sm:gap-6">
           <Line players={team.off} ctx={ctx} first={tier === 0} moveOf={moveOf} />
           <Line players={team.def} ctx={ctx} first={tier === 0} moveOf={moveOf} />
