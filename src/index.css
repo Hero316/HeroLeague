@@ -1301,6 +1301,16 @@ button { -webkit-tap-highlight-color: transparent; }
    als dünner Strich auf – trotz Maske. 8px Abstand oben (nur wo oben ohnehin
    ausgeblendet wird) und unten beseitigen das, sichtbar ändert sich nichts. */
 .hl-edge-fade { bottom: 8px; }
+/* Hintergrundfoto der Hero-Folien: feste Höhe (112lvh), damit es beim Laden
+   nicht springt, wenn der Abschnitt durch nachgeladene Inhalte wächst (Elias,
+   09.12.2026). Damit es in hohen Abschnitten (Auszeichnungen) nicht mit harter
+   Kante endet, läuft das Foto selbst unten weich aus. */
+.hl-img-fadeout {
+  -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 62%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0, #000 62%, transparent 100%);
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
 .hl-edge-fade:not(.hl-edge-notop) { top: 8px; }
 /* Startbild: Foto läuft schon ab der Mitte aus, unter dem dunklen Verlauf. */
 .hl-intro-imgfade {

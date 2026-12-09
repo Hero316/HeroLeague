@@ -159,8 +159,8 @@ export default function Hero({ teams, matches, players, seasonLabel, seasonNumbe
     return (
       <>
         <div className={`absolute inset-0 overflow-hidden hl-edge-fade ${fadeTop ? '' : 'hl-edge-notop'}`}>
-          <div className="absolute left-[-5%] right-[-5%] top-0 h-[max(112lvh,100%)] hl-zoom">
-            {(heroImages?.match || imagesReady) && <img src={heroImages?.match || '/assets/hero-stadium.webp'} alt="" className="absolute inset-0 w-full h-full object-cover" />}
+          <div className="absolute left-[-5%] right-[-5%] top-0 h-[112lvh] hl-zoom">
+            {(heroImages?.match || imagesReady) && <img src={heroImages?.match || '/assets/hero-stadium.webp'} alt="" className="absolute inset-0 w-full h-full object-cover hl-img-fadeout" />}
           </div>
           <div className="absolute inset-0 bg-[radial-gradient(120%_120%_at_78%_30%,rgba(232,62,140,.22),transparent_55%)]" />
           {/* warmer Gold-Schein unten links – bricht das Einerlei, mehr Wärme */}
@@ -323,8 +323,8 @@ export default function Hero({ teams, matches, players, seasonLabel, seasonNumbe
             gestaltete Standard-Design – so bleiben Text und Karte gut lesbar. */}
         {heroImages?.pom ? (
           <div className={`absolute inset-0 overflow-hidden hl-edge-fade ${fadeTop ? '' : 'hl-edge-notop'}`}>
-            <div className="absolute left-[-5%] right-[-5%] top-0 h-[max(112lvh,100%)] hl-zoom">
-              <img src={heroImages.pom} alt="" className="absolute inset-0 w-full h-full object-cover" />
+            <div className="absolute left-[-5%] right-[-5%] top-0 h-[112lvh] hl-zoom">
+              <img src={heroImages.pom} alt="" className="absolute inset-0 w-full h-full object-cover hl-img-fadeout" />
             </div>
             <div className="absolute inset-0 bg-[rgba(6,14,15,.78)]" />
             <div className="absolute inset-0 bg-[radial-gradient(70%_80%_at_50%_45%,transparent,rgba(6,14,15,.75))]" />
@@ -378,8 +378,8 @@ export default function Hero({ teams, matches, players, seasonLabel, seasonNumbe
     return (
       <>
         <div className={`absolute inset-0 overflow-hidden hl-edge-fade ${fadeTop ? '' : 'hl-edge-notop'}`}>
-          <div className="absolute left-[-5%] right-[-5%] top-0 h-[max(112lvh,100%)] hl-zoom">
-            {(heroImages?.table || imagesReady) && <img src={heroImages?.table || '/assets/hero-crowd.webp'} alt="" className="absolute inset-0 w-full h-full object-cover" />}
+          <div className="absolute left-[-5%] right-[-5%] top-0 h-[112lvh] hl-zoom">
+            {(heroImages?.table || imagesReady) && <img src={heroImages?.table || '/assets/hero-crowd.webp'} alt="" className="absolute inset-0 w-full h-full object-cover hl-img-fadeout" />}
           </div>
           <div className="absolute inset-0 bg-[radial-gradient(120%_120%_at_80%_30%,rgba(34,223,201,.2),transparent_55%)]" />
           {/* warmer Gold-Schein unten links – etwas mehr Wärme im Hero */}
