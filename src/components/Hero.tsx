@@ -159,7 +159,7 @@ export default function Hero({ teams, matches, players, seasonLabel, seasonNumbe
     return (
       <>
         <div className={`absolute inset-0 overflow-hidden hl-edge-fade ${fadeTop ? '' : 'hl-edge-notop'}`}>
-          <div className="absolute left-[-5%] right-[-5%] top-0 h-[112lvh] hl-zoom">
+          <div className="absolute left-[-5%] right-[-5%] top-0 h-[max(112lvh,100%)] hl-zoom">
             {(heroImages?.match || imagesReady) && <img src={heroImages?.match || '/assets/hero-stadium.webp'} alt="" className="absolute inset-0 w-full h-full object-cover" />}
           </div>
           <div className="absolute inset-0 bg-[radial-gradient(120%_120%_at_78%_30%,rgba(232,62,140,.22),transparent_55%)]" />
@@ -323,7 +323,7 @@ export default function Hero({ teams, matches, players, seasonLabel, seasonNumbe
             gestaltete Standard-Design – so bleiben Text und Karte gut lesbar. */}
         {heroImages?.pom ? (
           <div className={`absolute inset-0 overflow-hidden hl-edge-fade ${fadeTop ? '' : 'hl-edge-notop'}`}>
-            <div className="absolute left-[-5%] right-[-5%] top-0 h-[112lvh] hl-zoom">
+            <div className="absolute left-[-5%] right-[-5%] top-0 h-[max(112lvh,100%)] hl-zoom">
               <img src={heroImages.pom} alt="" className="absolute inset-0 w-full h-full object-cover" />
             </div>
             <div className="absolute inset-0 bg-[rgba(6,14,15,.78)]" />
@@ -378,7 +378,7 @@ export default function Hero({ teams, matches, players, seasonLabel, seasonNumbe
     return (
       <>
         <div className={`absolute inset-0 overflow-hidden hl-edge-fade ${fadeTop ? '' : 'hl-edge-notop'}`}>
-          <div className="absolute left-[-5%] right-[-5%] top-0 h-[112lvh] hl-zoom">
+          <div className="absolute left-[-5%] right-[-5%] top-0 h-[max(112lvh,100%)] hl-zoom">
             {(heroImages?.table || imagesReady) && <img src={heroImages?.table || '/assets/hero-crowd.webp'} alt="" className="absolute inset-0 w-full h-full object-cover" />}
           </div>
           <div className="absolute inset-0 bg-[radial-gradient(120%_120%_at_80%_30%,rgba(34,223,201,.2),transparent_55%)]" />
