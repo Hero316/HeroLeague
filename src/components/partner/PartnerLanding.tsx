@@ -824,7 +824,7 @@ export default function PartnerLanding({ teams, matches, players, highlights, on
           <section className="relative py-20 sm:py-24 border-t border-white/[.06]">
             <div className="max-w-7xl mx-auto px-4 sm:px-6">
               <SectionHead center kicker="Wer schon dabei ist" title={<>In guter <GoldText>Gesellschaft.</GoldText></>} />
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+              <div className={`grid grid-cols-1 sm:grid-cols-2 ${withLogo.length % 4 === 0 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'} gap-4 sm:gap-5`}>
                 {withLogo.map((p, i) => {
                   // Hauptpartner (oft weißes Logo) auf dunkler Gold-Karte, die übrigen auf Weiß.
                   const dark = p.tier === 'main' || /white|weiss|weiß/i.test(p.logoUrl);
@@ -840,7 +840,7 @@ export default function PartnerLanding({ teams, matches, players, highlights, on
                       >
                         <div className={`text-[11px] font-mono uppercase tracking-[.18em] ${dark ? 'text-[#F2C14E]' : 'text-black/50'}`}>{p.label || 'Partner'}</div>
                         <div className="mt-5 flex-1 flex items-center justify-center min-h-[110px] transition-transform group-hover:scale-105">
-                          <TrimmedLogo url={p.logoUrl} alt={p.name} maxH={p.tier === 'main' ? 104 : 72} maxW={260} />
+                          <TrimmedLogo url={p.logoUrl} alt={p.name} maxH={p.tier === 'main' ? 104 : 96} maxW={260} />
                         </div>
                         <div className={`mt-5 text-[14px] font-bold ${dark ? 'text-white' : 'text-black/80'}`}>{p.name}</div>
                       </a>
