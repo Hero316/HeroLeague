@@ -566,7 +566,7 @@ export default function PartnerLanding({ teams, matches, players, highlights, on
                   className="shrink-0 flex items-center justify-center px-8 sm:px-14"
                   title={p.name}
                 >
-                  <TrimmedLogo url={p.logoUrl} alt={p.name} maxH={p.tier === 'main' ? 60 : 46} maxW={190} />
+                  <TrimmedLogo url={p.logoUrl} alt={p.name} maxH={p.tier === 'main' ? 66 : 58} maxW={170} />
                 </a>
               ))}
             </Marquee>
