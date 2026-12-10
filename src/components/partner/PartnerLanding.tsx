@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import type { HighlightsConfig, Match, PlayerStat, Team } from '../../types';
 import type { Partner } from '../../types';
-import { loadPartners, TrimmedLogo } from '../ui';
+import { loadPartners, TrimmedLogo, useLogoBox } from '../ui';
 import { trackSponsorClick } from '../../lib/sponsors';
 import { PartnerBar, BrandCorner } from '../ObsOverlay';
 import { useTurnstile } from '../../lib/register';
@@ -44,6 +44,17 @@ function statIcon(label: string) {
   if (/website|besuch/i.test(label)) return Globe;
   if (/erreicht|reichweite|personen/i.test(label)) return Eye;
   return Users;
+}
+
+// Logo im Partner-Band: optisch gleich schwer statt stur gleich hoch. Breite
+// Schriftzüge (Volksbank, Unisport) wirken bei gleicher Höhe viel größer als
+// kompakte Logos (DVAG, Reach) – darum werden sie mit dem Seitenverhältnis
+// gedämpft kleiner. Maß ist DVAG (56 px), nichts wird höher als 56 px.
+function BandLogo({ url, alt }: { url: string; alt: string }) {
+  const box = useLogoBox(url);
+  const ratio = box?.ratio ?? 1.8;
+  const h = Math.min(56, Math.round(56 * Math.pow(ratio / 1.8, -0.4)));
+  return <TrimmedLogo url={url} alt={alt} maxH={h} maxW={400} />;
 }
 
 // Früher mit Einblend-Animation beim Scrollen – bewusst entfernt (Maik 10.12.:
@@ -527,7 +538,7 @@ export default function PartnerLanding({ teams, matches, players, highlights, on
         {withLogo.length > 0 && (
           <section aria-label="Bereits dabei" className="bg-white py-5 sm:py-6">
             <div className="overflow-hidden">
-              {/* Alle Logos gleich hoch (sichtbarer Inhalt, Maß: DVAG), Breite ergibt sich */}
+              {/* Logos optisch gleich groß (siehe BandLogo), Maß: DVAG */}
               <div className="flex w-max hover:[animation-play-state:paused]" style={{ animation: 'hlMarquee 64s linear infinite' }}>
                 {[0, 1].map((half) => (
                   <div key={half} className="flex shrink-0" aria-hidden={half === 1 || undefined}>
@@ -542,7 +553,7 @@ export default function PartnerLanding({ teams, matches, players, highlights, on
                         className="shrink-0 flex items-center justify-center px-6 sm:px-12"
                         title={p.name}
                       >
-                        <TrimmedLogo url={p.logoUrl} alt={p.name} maxH={56} maxW={400} />
+                        <BandLogo url={p.logoUrl} alt={p.name} />
                       </a>
                     ))}
                   </div>

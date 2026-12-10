@@ -466,7 +466,7 @@ function measureLogo(url: string): Promise<LogoBox | null> {
   });
 }
 
-function useLogoBox(url: string): LogoBox | null | undefined {
+export function useLogoBox(url: string): LogoBox | null | undefined {
   const [box, setBox] = React.useState<LogoBox | null | undefined>(() =>
     logoBoxCache.has(url) ? logoBoxCache.get(url) : undefined
   );
