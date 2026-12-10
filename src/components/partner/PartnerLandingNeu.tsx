@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Check, ChevronDown, Loader2 } from 'lucide-react';
+import { animate, useInView } from 'motion/react';
+import { ArrowLeft, ArrowRight, Check, ChevronDown, Loader2 } from 'lucide-react';
 import type { HighlightsConfig, Partner } from '../../types';
 import { loadPartners, TrimmedLogo, useLogoBox } from '../ui';
 import { trackSponsorClick } from '../../lib/sponsors';
@@ -11,10 +12,13 @@ import { applyPartner, loadPartnerProgram, type PartnerProgramPublic, type Partn
 // /partner-neu – zweite Partnerseite zum Vergleich mit /partner (Maik 11.12.2026).
 // /partner bleibt unverändert. Gebaut nach dem Taste-Skill (Leonxlnx/taste-skill)
 // mit den Details aus Emil Kowalskis Skill (emil-design-eng):
-//  - ruhig: helle Seite, echte Fotos, eine dunkle Zahlen-Fläche, keine Effekte
-//  - Bewegung nur: Einstieg oben einmal beim Laden, Knöpfe geben beim Drücken
-//    nach (scale .97, 160 ms), Partner-Logos heben sich beim Drüberfahren 2 px
-//  - nichts blendet beim Scrollen ein, nichts zählt hoch, kein Laufband
+//  - helle Seite, echte Fotos, eine dunkle Zahlen-Fläche
+//  - Bewegung dezent, aber lebendig (Maik 11.12., 00:35: „tote Webseite, 0 Animation“):
+//    Fotos oben wechseln langsam mit leichtem Zoom, Logo-Laufband, Zahlen zählen
+//    einmal hoch, Abschnitte gleiten beim Scrollen sanft herein (nur CSS, wo der
+//    Browser es kann – sonst steht alles sofort da, nichts bleibt leer), Fotos
+//    zoomen beim Drüberfahren leicht, Knöpfe geben beim Drücken nach
+//  - bei „Bewegung reduzieren“ im Handy steht alles still
 // Gleiche Inhalte, Zahlen (Backoffice), Partner und das gleiche Formular wie
 // /partner; gleicher Schalter: ausgeschaltet sehen nur Admins die Seite.
 //
@@ -41,19 +45,35 @@ const D = {
 
 const CSS = `
 .pn{--ease-out:cubic-bezier(0.23,1,0.32,1)}
-.pn-enter{opacity:0;transform:translateY(10px);animation:pnEnter 640ms var(--ease-out) forwards}
+.pn-enter{opacity:0;transform:translateY(18px);animation:pnEnter 800ms var(--ease-out) forwards}
 @keyframes pnEnter{to{opacity:1;transform:none}}
 .pn-btn{transition:transform 160ms var(--ease-out),background-color 160ms ease,border-color 160ms ease}
 .pn-btn:active{transform:scale(.97)}
-.pn-lift{transition:transform 200ms var(--ease-out),box-shadow 200ms var(--ease-out)}
+.pn-arrow{transition:transform 200ms var(--ease-out)}
+.pn-lift{transition:transform 220ms var(--ease-out),box-shadow 220ms var(--ease-out)}
+.pn-slide{transition:opacity 1200ms ease}
+.pn-ken{animation:pnKen 7s ease-out forwards}
+@keyframes pnKen{from{transform:scale(1.08)}to{transform:scale(1)}}
+.pn-marquee{animation:pnMarquee 38s linear infinite}
+@keyframes pnMarquee{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+.pn-live{animation:pnLive 1.6s ease-in-out infinite}
+@keyframes pnLive{50%{opacity:.25}}
+.pn-zoom img{transition:transform 700ms var(--ease-out)}
+@supports (animation-timeline: view()){
+  .pn-reveal{animation:pnReveal linear both;animation-timeline:view();animation-range:entry 5% entry 40%}
+  @keyframes pnReveal{from{opacity:0;transform:translateY(28px)}to{opacity:1;transform:none}}
+}
 @media (hover:hover) and (pointer:fine){
   .pn-gold:hover{background-color:#E5AF2E}
   .pn-line:hover{background-color:rgba(10,12,11,.06)}
-  .pn-lift:hover{transform:translateY(-2px);box-shadow:0 14px 30px -20px rgba(10,12,11,.45)}
+  .pn-btn:hover .pn-arrow{transform:translateX(4px)}
+  .pn-lift:hover{transform:translateY(-3px);box-shadow:0 18px 36px -22px rgba(10,12,11,.5)}
+  .pn-zoom:hover img{transform:scale(1.035)}
+  .pn-marquee:hover{animation-play-state:paused}
 }
 @media (prefers-reduced-motion:reduce){
-  .pn-enter{animation:none;opacity:1;transform:none}
-  .pn-btn:active,.pn-lift:hover{transform:none}
+  .pn-enter,.pn-ken,.pn-marquee,.pn-live,.pn-reveal{animation:none!important;opacity:1;transform:none}
+  .pn-btn:active,.pn-lift:hover,.pn-zoom:hover img{transform:none}
 }
 `;
 
@@ -115,7 +135,9 @@ const FAQ = [
 const PHOTO = {
   hero: { key: '1785699604714-DSC08157', fallback: '/assets/home-hero.webp', pos: 'center 62%', alt: 'Spieler der HERO League beim Schuss' },
   fans: { key: '1791212803304-DSC01081', fallback: '/assets/season2-hero.webp', pos: 'center 55%', alt: 'Volle Halle beim Spieltag' },
-  stream: { key: '1791212839752-DSC01194', fallback: '/assets/home-hero.webp', pos: 'center 70%', alt: '' },
+  hero2: { key: '1791212839752-DSC01194', fallback: '/assets/season2-hero.webp', pos: 'center 68%', alt: 'Zweikampf in der HERO League' },
+  hero3: { key: '1791212778937-DSC00977', fallback: '/assets/home-hero.webp', pos: 'center 40%', alt: 'Spieler der HERO League' },
+  stream: { key: '1791212817246-DSC01123', fallback: '/assets/home-hero.webp', pos: 'center 62%', alt: '' },
   social: { key: '1791212744491-DSC00894', fallback: '/assets/season2-hero.webp', pos: 'center 42%', alt: 'Spieler im HERO-Shirt nach dem Spiel' },
   events: { key: '1790722857598-ManagerGrillfestDVAG', fallback: '/assets/season2-hero.webp', pos: 'center', alt: 'Grillabend der Manager bei DVAG Florian Hinterheller' },
   trikots: { key: '1791212785048-DSC01002', fallback: '/assets/home-hero.webp', pos: 'center 65%', alt: 'Ein Team der HERO League im Trikot' },
@@ -144,7 +166,7 @@ const btnBase = 'pn-btn inline-flex items-center justify-center gap-2 rounded-xl
 function Photo({ src, alt, pos = 'center', eager = false, className = '' }: { src: string; alt: string; pos?: string; eager?: boolean; className?: string }) {
   const [ok, setOk] = useState(true);
   return (
-    <div className={`relative overflow-hidden rounded-[20px] ${className}`} style={{ background: D.surface }}>
+    <div className={`pn-zoom relative overflow-hidden rounded-[20px] ${className}`} style={{ background: D.surface }}>
       {ok && (
         <img
           src={src}
@@ -160,14 +182,56 @@ function Photo({ src, alt, pos = 'center', eager = false, className = '' }: { sr
   );
 }
 
-// Logo in der Partner-Kachel: optisch gleich schwer (breite Schriftzüge etwas kleiner,
-// wie im Laufband auf /partner), am Handy schmaler, damit nichts über den Rand läuft.
-function TileLogo({ p, small }: { p: Partner; small: boolean }) {
-  const box = useLogoBox(p.logoUrl);
+// Fotos oben: wechseln alle 5 s weich, das aktive zoomt langsam heraus.
+function HeroSlides({ slides }: { slides: { src: string; alt: string; pos: string }[] }) {
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    if (slides.length < 2 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const t = window.setInterval(() => setI((x) => (x + 1) % slides.length), 5000);
+    return () => window.clearInterval(t);
+  }, [slides.length]);
+  return (
+    <div className="pn-enter relative overflow-hidden rounded-[20px] aspect-[4/3] lg:aspect-square w-full" style={{ background: D.surface, animationDelay: '120ms' }}>
+      {slides.map((sl, n) => (
+        <img
+          key={sl.src + n}
+          src={sl.src}
+          alt={n === i ? sl.alt : ''}
+          aria-hidden={n !== i || undefined}
+          loading={n === 0 ? 'eager' : 'lazy'}
+          decoding="async"
+          className={`pn-slide absolute inset-0 w-full h-full object-cover ${n === i ? 'pn-ken' : ''}`}
+          style={{ objectPosition: sl.pos, opacity: n === i ? 1 : 0 }}
+        />
+      ))}
+    </div>
+  );
+}
+
+// Zahl zählt einmal hoch, sobald sie zu sehen ist.
+function CountUp({ value, suffix = '' }: { value: number; suffix?: string }) {
+  const ref = useRef<HTMLSpanElement | null>(null);
+  const inView = useInView(ref, { once: true, margin: '-60px' });
+  const [n, setN] = useState(value);
+  useEffect(() => {
+    if (!inView || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const c = animate(0, value, { duration: 1.6, ease: [0.23, 1, 0.32, 1], onUpdate: setN });
+    return () => c.stop();
+  }, [inView, value]);
+  return (
+    <span ref={ref} className="tabular-nums">
+      {Math.round(n).toLocaleString('de-DE')}
+      {suffix}
+    </span>
+  );
+}
+
+// Logo im Laufband: optisch gleich schwer (Maß DVAG), wie auf /partner.
+function BandLogo({ url, alt }: { url: string; alt: string }) {
+  const box = useLogoBox(url);
   const ratio = box?.ratio ?? 1.8;
-  const base = small ? 52 : p.tier === 'main' ? 76 : 64;
-  const h = Math.min(base, Math.round(base * Math.pow(ratio / 1.8, -0.4)));
-  return <TrimmedLogo url={p.logoUrl} alt={p.name} maxH={h} maxW={small ? 120 : 190} />;
+  const h = Math.min(52, Math.round(52 * Math.pow(ratio / 1.8, -0.4)));
+  return <TrimmedLogo url={url} alt={alt} maxH={h} maxW={360} />;
 }
 
 // Feste 1920×1080-Bühne, in die Breite skaliert (Livestream-Vorschau mit dem echten Overlay).
@@ -186,6 +250,9 @@ function StreamPreview({ bg, pos }: { bg: string; pos: string }) {
   return (
     <div ref={ref} className="relative w-full aspect-[3/2] overflow-hidden rounded-[20px]" style={{ background: D.night }}>
       <img src={bg} alt="" loading="lazy" decoding="async" className="absolute inset-0 w-full h-full object-cover" style={{ objectPosition: pos }} />
+      <span className="absolute left-3 top-3 z-10 inline-flex items-center gap-1.5 rounded-md bg-[#E5262F] px-2 py-1 text-[11px] font-bold tracking-wider text-white">
+        <span className="pn-live w-1.5 h-1.5 rounded-full bg-white" /> LIVE
+      </span>
       <div className="absolute left-0 top-1/2 w-[1920px] h-[1080px] origin-top-left" style={{ transform: `scale(${s}) translateY(-50%)` }}>
         <div className="absolute top-10 right-10">
           <BrandCorner instagram="" />
@@ -436,7 +503,7 @@ export default function PartnerLandingNeu({ highlights, onNavigate }: Props) {
       {header}
 
       {/* 1 · EINSTIEG – Text links, Foto rechts */}
-      <section className="pt-[calc(env(safe-area-inset-top)+6.5rem)] sm:pt-36 pb-16 sm:pb-24">
+      <section className="pt-[calc(env(safe-area-inset-top)+6.5rem)] sm:pt-32 pb-12">
         <div className={`${wrap} grid grid-cols-1 lg:grid-cols-[1.05fr_1fr] gap-10 lg:gap-16 items-center`}>
           <div className="min-w-0">
             <h1 lang="de" className="pn-enter font-display font-extrabold uppercase leading-[.88] tracking-[-0.01em] text-[clamp(3rem,6.2vw,5.25rem)]">
@@ -447,50 +514,39 @@ export default function PartnerLandingNeu({ highlights, onNavigate }: Props) {
             </p>
             <div className="pn-enter mt-9 flex flex-col min-[480px]:flex-row gap-3" style={{ animationDelay: '140ms' }}>
               <a href="#anfrage" onClick={go('anfrage')} className={`${btnBase} pn-gold text-black`} style={{ background: D.gold }}>
-                Partnerschaft anfragen
+                Partnerschaft anfragen <ArrowRight className="pn-arrow w-4 h-4" />
               </a>
               <a href="#pakete" onClick={go('pakete')} className={`${btnBase} pn-line border`} style={{ borderColor: 'rgba(10,12,11,.18)' }}>
                 Pakete ansehen
               </a>
             </div>
           </div>
-          <Photo src={photos.hero.src} alt={photos.hero.alt} pos={photos.hero.pos} eager className="pn-enter aspect-[4/3] lg:aspect-[4/5] w-full" />
+          <HeroSlides slides={[photos.hero, photos.hero2, photos.hero3]} />
         </div>
       </section>
 
-      {/* 2 · PARTNER – ruhige Reihe mit den echten Logos */}
+      {/* 2 · PARTNER – randloses Laufband mit den echten Logos (Maik 10.12.: „das Stärkste“) */}
       {withLogo.length > 0 && (
-        <section className="pb-20 sm:pb-28">
-          <div className={wrap}>
-            <h2 className={h2}>Unsere Partner</h2>
-            <div className={`mt-8 sm:mt-10 grid grid-cols-2 ${withLogo.length >= 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'} gap-3 sm:gap-4`}>
-              {withLogo.map((p) => {
-                const dark = p.tier === 'main' || /white|weiss|weiß/i.test(p.logoUrl);
-                return (
+        <section aria-label="Unsere Partner" className="mb-20 sm:mb-28 bg-white border-y py-6 sm:py-7 overflow-hidden" style={{ borderColor: D.line }}>
+          <div className="pn-marquee flex w-max">
+            {[0, 1].map((half) => (
+              <div key={half} className="flex shrink-0" aria-hidden={half === 1 || undefined}>
+                {Array.from({ length: 4 }, () => withLogo).flat().map((p, i) => (
                   <a
-                    key={p.id}
+                    key={`${p.id}-${i}`}
                     href={p.linkUrl || undefined}
                     target="_blank"
                     rel="noopener noreferrer"
-                    onClick={() => trackSponsorClick(p.id, p.name, 'partner-page')}
-                    className="pn-lift flex flex-col rounded-[20px] border p-4 sm:p-6 min-w-0"
-                    style={dark ? { background: D.night, borderColor: D.night } : { background: '#fff', borderColor: D.line }}
+                    tabIndex={half === 1 || i >= withLogo.length ? -1 : undefined}
+                    onClick={() => trackSponsorClick(p.id, p.name, 'partner-band')}
+                    className="shrink-0 flex items-center justify-center px-7 sm:px-12 min-h-[56px]"
+                    title={p.name}
                   >
-                    <span className="flex-1 grid place-items-center min-h-[88px] sm:min-h-[110px]">
-                      <span className="sm:hidden">
-                        <TileLogo p={p} small />
-                      </span>
-                      <span className="hidden sm:block">
-                        <TileLogo p={p} small={false} />
-                      </span>
-                    </span>
-                    <span className="mt-4 text-[13px] sm:text-[14px] leading-snug" style={{ color: dark ? 'rgba(255,255,255,.65)' : D.muted }}>
-                      {p.label || 'Partner'}
-                    </span>
+                    <BandLogo url={p.logoUrl} alt={p.name} />
                   </a>
-                );
-              })}
-            </div>
+                ))}
+              </div>
+            ))}
           </div>
         </section>
       )}
@@ -500,12 +556,11 @@ export default function PartnerLandingNeu({ highlights, onNavigate }: Props) {
         <section className="py-20 sm:py-28" style={{ background: D.night, color: '#fff' }}>
           <div className={`${wrap} grid grid-cols-1 lg:grid-cols-2 gap-12 lg:gap-16 items-center`}>
             <div className="min-w-0">
-              <h2 className={h2}>Reichweite in 90 Tagen</h2>
+              <h2 className={`${h2} pn-reveal`}>Reichweite in 90 Tagen</h2>
               {big && (
                 <div className="mt-10">
                   <div className="font-display font-extrabold leading-[.85] tabular-nums text-[clamp(4.5rem,13vw,8.5rem)]" style={{ color: D.gold }}>
-                    {big.value.toLocaleString('de-DE')}
-                    {big.suffix}
+                    <CountUp value={big.value} suffix={big.suffix} />
                   </div>
                   <div className="mt-3 text-[18px] sm:text-[20px] font-semibold">{big.label}</div>
                 </div>
@@ -516,8 +571,7 @@ export default function PartnerLandingNeu({ highlights, onNavigate }: Props) {
                     <div key={s.label} className="min-w-0">
                       <dt className="sr-only">{s.label}</dt>
                       <dd className="font-display font-extrabold text-[44px] sm:text-[56px] leading-none tabular-nums">
-                        {s.value.toLocaleString('de-DE')}
-                        {s.suffix}
+                        <CountUp value={s.value} suffix={s.suffix} />
                       </dd>
                       <dd className="mt-2 text-[15px] font-semibold">{s.label}</dd>
                       <dd className="text-[14px] text-white/55">{s.sub}</dd>
@@ -526,7 +580,7 @@ export default function PartnerLandingNeu({ highlights, onNavigate }: Props) {
                 </dl>
               )}
             </div>
-            <Photo src={photos.fans.src} alt={photos.fans.alt} pos={photos.fans.pos} className="aspect-[4/3] w-full" />
+            <Photo src={photos.fans.src} alt={photos.fans.alt} pos={photos.fans.pos} className="pn-reveal aspect-[4/3] w-full" />
           </div>
         </section>
       )}
@@ -534,30 +588,30 @@ export default function PartnerLandingNeu({ highlights, onNavigate }: Props) {
       {/* 4 · SICHTBARKEIT – vier Stellen, je ein echtes Bild */}
       <section className="py-20 sm:py-28">
         <div className={wrap}>
-          <h2 className={h2}>Wo man euch sieht</h2>
+          <h2 className={`${h2} pn-reveal`}>Wo man euch sieht</h2>
           <div className="mt-10 sm:mt-12 grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-12">
-            <article className="min-w-0">
+            <article className="pn-reveal min-w-0">
               <StreamPreview bg={photos.stream.src} pos={photos.stream.pos} />
               <h3 className="mt-5 font-display font-extrabold uppercase text-[26px] leading-none">Livestream</h3>
               <p className="mt-2 text-[16px] leading-relaxed max-w-[32rem]" style={{ color: D.muted }}>
                 Euer Logo steht dauerhaft im Bild, Spiel für Spiel. Familie, Freunde und Fans schauen live zu.
               </p>
             </article>
-            <article className="min-w-0">
+            <article className="pn-reveal min-w-0">
               <Photo src={photos.social.src} alt={photos.social.alt} pos={photos.social.pos} className="aspect-[3/2] w-full" />
               <h3 className="mt-5 font-display font-extrabold uppercase text-[26px] leading-none">Website und Instagram</h3>
               <p className="mt-2 text-[16px] leading-relaxed max-w-[32rem]" style={{ color: D.muted }}>
                 Euer Logo im Partnerbereich jeder Seite, verlinkt zu euch. Dazu Nennungen in Reels, Spieltag-Posts und Awards wie Starting Five.
               </p>
             </article>
-            <article className="min-w-0">
+            <article className="pn-reveal min-w-0">
               <Photo src={photos.events.src} alt={photos.events.alt} pos={photos.events.pos} className="aspect-[3/2] w-full" />
               <h3 className="mt-5 font-display font-extrabold uppercase text-[26px] leading-none">Events</h3>
               <p className="mt-2 text-[16px] leading-relaxed max-w-[32rem]" style={{ color: D.muted }}>
                 Teams und Partner an einem Tisch, wie beim Grillabend mit Florian Hinterheller (DVAG).
               </p>
             </article>
-            <article className="min-w-0">
+            <article className="pn-reveal min-w-0">
               <Photo src={photos.trikots.src} alt={photos.trikots.alt} pos={photos.trikots.pos} className="aspect-[3/2] w-full" />
               <h3 className="mt-5 font-display font-extrabold uppercase text-[26px] leading-none">Trikots</h3>
               <p className="mt-2 text-[16px] leading-relaxed max-w-[32rem]" style={{ color: D.muted }}>
@@ -571,7 +625,7 @@ export default function PartnerLandingNeu({ highlights, onNavigate }: Props) {
       {/* 5 · PAKETE */}
       <section id="pakete" className="py-20 sm:py-28 scroll-mt-4" style={{ background: D.surface }}>
         <div className={wrap}>
-          <h2 className={h2}>Pakete</h2>
+          <h2 className={`${h2} pn-reveal`}>Pakete</h2>
           <p className="mt-4 max-w-[36rem] text-[17px] leading-relaxed" style={{ color: D.muted }}>
             Jedes Paket stellen wir mit euch zusammen. Die Punkte sind der Rahmen, nicht die Grenze.
           </p>
@@ -579,7 +633,7 @@ export default function PartnerLandingNeu({ highlights, onNavigate }: Props) {
             {TYPES.map((t) => (
               <div
                 key={t.id}
-                className="flex flex-col rounded-[20px] border p-6 sm:p-7 min-w-0"
+                className="pn-reveal flex flex-col rounded-[20px] border p-6 sm:p-7 min-w-0"
                 style={t.featured ? { background: D.night, borderColor: D.night, color: '#fff' } : { background: '#fff', borderColor: D.line }}
               >
                 <span className="text-[14px] font-semibold" style={{ color: t.featured ? D.gold : D.goldInk }}>
@@ -616,7 +670,7 @@ export default function PartnerLandingNeu({ highlights, onNavigate }: Props) {
       <section id="anfrage" className="py-20 sm:py-28 scroll-mt-4">
         <div className={`${wrap} grid grid-cols-1 lg:grid-cols-[1fr_1.15fr] gap-10 lg:gap-16 items-start`}>
           <div className="min-w-0 lg:sticky lg:top-10">
-            <h2 className={h2}>Eure Marke. Mitten im Spiel.</h2>
+            <h2 className={`${h2} pn-reveal`}>Eure Marke. Mitten im Spiel.</h2>
             <p className="mt-5 max-w-[30rem] text-[17px] leading-relaxed" style={{ color: D.muted }}>
               Erzählt uns kurz, wer ihr seid. Wir melden uns persönlich und schauen gemeinsam, welche Partnerschaft zu euch passt.
             </p>
@@ -628,7 +682,7 @@ export default function PartnerLandingNeu({ highlights, onNavigate }: Props) {
               ))}
             </ul>
           </div>
-          <div className="rounded-[20px] border bg-white p-5 sm:p-8 min-w-0" style={{ borderColor: D.line }}>
+          <div className="pn-reveal rounded-[20px] border bg-white p-5 sm:p-8 min-w-0" style={{ borderColor: D.line }}>
             <ApplyForm cfg={cfg} type={type} setType={setType} />
           </div>
         </div>
@@ -637,7 +691,7 @@ export default function PartnerLandingNeu({ highlights, onNavigate }: Props) {
       {/* 7 · FRAGEN */}
       <section className="pb-20 sm:pb-28">
         <div className={wrap}>
-          <h2 className={h2}>Häufige Fragen</h2>
+          <h2 className={`${h2} pn-reveal`}>Häufige Fragen</h2>
           <div className="mt-8 sm:mt-10 max-w-[52rem] border-t" style={{ borderColor: D.line }}>
             {FAQ.map((f, i) => (
               <details key={f.q} className="group border-b" style={{ borderColor: D.line }} open={i === 0}>
