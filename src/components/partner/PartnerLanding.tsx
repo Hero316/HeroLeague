@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, animate, motion, useInView } from 'motion/react';
 import {
   ArrowLeft, ArrowRight, Check, CheckCircle2, ChevronDown, Crown, Eye, Flame, Gift, Globe, Handshake, Instagram, Loader2,
@@ -46,18 +46,10 @@ function statIcon(label: string) {
   return Users;
 }
 
-function Reveal({ children, delay = 0, className = '' }: { children: React.ReactNode; delay?: number; className?: string }) {
-  return (
-    <motion.div
-      className={className}
-      initial={{ opacity: 0, y: 34 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: '-60px' }}
-      transition={{ duration: 0.75, delay, ease: EASE }}
-    >
-      {children}
-    </motion.div>
-  );
+// Früher mit Einblend-Animation beim Scrollen – bewusst entfernt (Maik 10.12.:
+// ruhig und schlicht; am iPhone blieben Abschnitte sonst erst leer/schwarz).
+function Reveal({ children, className = '' }: { children: React.ReactNode; delay?: number; className?: string }) {
+  return <div className={className}>{children}</div>;
 }
 
 function Counter({ value, suffix = '' }: { value: number; suffix?: string }) {
@@ -77,22 +69,6 @@ function Counter({ value, suffix = '' }: { value: number; suffix?: string }) {
   );
 }
 
-function Marquee({ children, duration = 38 }: { children: React.ReactNode; duration?: number }) {
-  const half = (hidden: boolean) => (
-    <div className="flex shrink-0" aria-hidden={hidden || undefined}>
-      {Array.from({ length: 4 }, (_, i) => <Fragment key={i}>{children}</Fragment>)}
-    </div>
-  );
-  return (
-    <div className="relative overflow-hidden">
-      <motion.div className="flex w-max" animate={{ x: ['0%', '-50%'] }} transition={{ duration: duration * 4, ease: 'linear', repeat: Infinity }}>
-        {half(false)}
-        {half(true)}
-      </motion.div>
-    </div>
-  );
-}
-
 function Kicker({ children, center = false }: { children: React.ReactNode; center?: boolean }) {
   return (
     <div className={`inline-flex items-center gap-2.5 text-[11px] sm:text-[12px] font-mono uppercase tracking-[.24em] ${center ? 'justify-center' : ''}`} style={{ color: P.gold }}>
@@ -103,7 +79,7 @@ function Kicker({ children, center = false }: { children: React.ReactNode; cente
 
 function SectionHead({ kicker, title, text, center = false }: { kicker: string; title: React.ReactNode; text?: string; center?: boolean }) {
   return (
-    <Reveal className={`mb-10 sm:mb-14 max-w-3xl ${center ? 'mx-auto text-center' : ''}`}>
+    <Reveal className={`mb-8 sm:mb-10 max-w-3xl ${center ? 'mx-auto text-center' : ''}`}>
       <Kicker center={center}>{kicker}</Kicker>
       <h2 className="mt-4 font-display font-black uppercase tracking-tight text-white text-[40px] sm:text-[60px] lg:text-[68px] leading-[.88]">{title}</h2>
       {text && <p className="mt-5 text-white/65 text-[16px] sm:text-[18px] leading-relaxed">{text}</p>}
@@ -549,27 +525,34 @@ export default function PartnerLanding({ teams, matches, players, highlights, on
 
         {/* PARTNER-LAUFBAND – echte Logos, randlos von rechts nach links */}
         {withLogo.length > 0 && (
-          <section aria-label="Bereits dabei" className="bg-white py-6 sm:py-7">
-            <Marquee duration={18}>
-              {withLogo.map((p) => (
-                <a
-                  key={p.id}
-                  href={p.linkUrl || undefined}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() => trackSponsorClick(p.id, p.name, 'partner-band')}
-                  className="shrink-0 flex items-center justify-center px-8 sm:px-14"
-                  title={p.name}
-                >
-                  <TrimmedLogo url={p.logoUrl} alt={p.name} maxH={p.tier === 'main' ? 66 : 58} maxW={170} />
-                </a>
-              ))}
-            </Marquee>
+          <section aria-label="Bereits dabei" className="bg-white py-5 sm:py-6">
+            <div className="overflow-hidden">
+              <div className="flex w-max hover:[animation-play-state:paused]" style={{ animation: 'hlMarquee 60s linear infinite' }}>
+                {[0, 1].map((half) => (
+                  <div key={half} className="flex shrink-0" aria-hidden={half === 1 || undefined}>
+                    {Array.from({ length: 4 }, () => withLogo).flat().map((p, i) => (
+                      <a
+                        key={`${p.id}-${i}`}
+                        href={p.linkUrl || undefined}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        tabIndex={half === 1 ? -1 : undefined}
+                        onClick={() => trackSponsorClick(p.id, p.name, 'partner-band')}
+                        className="shrink-0 flex items-center justify-center px-6 sm:px-12"
+                        title={p.name}
+                      >
+                        <TrimmedLogo url={p.logoUrl} alt={p.name} maxH={p.tier === 'main' ? 56 : 48} maxW={150} />
+                      </a>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            </div>
           </section>
         )}
 
         {/* ZAHLEN */}
-        <section id="zahlen" className="relative scroll-mt-20 py-20 sm:py-28">
+        <section id="zahlen" className="relative scroll-mt-20 py-12 sm:py-16">
           <div className="max-w-7xl mx-auto px-4 sm:px-6">
             <SectionHead kicker="Reichweite" title={<>Zahlen, die <GoldText>für sich sprechen.</GoldText></>} text="Stand: die letzten 90 Tage. Website-Besuche zählt unsere Website selbst mit – die Instagram-Zahlen kommen direkt aus den Insights." />
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
@@ -631,7 +614,7 @@ export default function PartnerLanding({ teams, matches, players, highlights, on
         </section>
 
         {/* SICHTBARKEIT + Livestream-Vorschau */}
-        <section className="relative py-20 sm:py-28 border-t border-white/[.06]">
+        <section className="relative py-12 sm:py-16 border-t border-white/[.06]">
           <div className="absolute inset-0 pointer-events-none" style={{ background: 'radial-gradient(50% 40% at 15% 30%, rgba(34,223,201,.08), transparent 70%)' }} />
           <div className="relative max-w-7xl mx-auto px-4 sm:px-6">
             <SectionHead kicker="Sichtbarkeit" title={<>Hier <GoldText>sieht man euch.</GoldText></>} text="Kein Logo, das irgendwo untergeht: Ihr seid an den Stellen, an denen die Liga passiert – live, online und vor Ort." />
@@ -672,7 +655,7 @@ export default function PartnerLanding({ teams, matches, players, highlights, on
         </section>
 
         {/* ERLEBNIS */}
-        <section className="relative py-20 sm:py-28 border-t border-white/[.06]">
+        <section className="relative py-12 sm:py-16 border-t border-white/[.06]">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-16 items-center">
             <Reveal>
               <div className="relative rounded-[28px] overflow-hidden aspect-[4/3] border border-white/10">
@@ -712,7 +695,7 @@ export default function PartnerLanding({ teams, matches, players, highlights, on
         </section>
 
         {/* PAKETE */}
-        <section id="pakete" className="relative py-20 sm:py-28 border-t border-white/[.06] scroll-mt-20">
+        <section id="pakete" className="relative py-12 sm:py-16 border-t border-white/[.06] scroll-mt-20">
           <div className="max-w-7xl mx-auto px-4 sm:px-6">
             <SectionHead center kicker="Partnerschaften" title={<>Findet euren <GoldText>Platz.</GoldText></>} text="Jedes Paket stellen wir mit euch zusammen – die Punkte unten sind der Rahmen, nicht die Grenze." />
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-5">
@@ -757,7 +740,7 @@ export default function PartnerLanding({ teams, matches, players, highlights, on
 
         {/* AKTUELLE PARTNER */}
         {withLogo.length > 0 && (
-          <section className="relative py-20 sm:py-24 border-t border-white/[.06]">
+          <section className="relative py-12 sm:py-16 border-t border-white/[.06]">
             <div className="max-w-7xl mx-auto px-4 sm:px-6">
               <SectionHead center kicker="Wer schon dabei ist" title={<>In guter <GoldText>Gesellschaft.</GoldText></>} />
               <div className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 ${withLogo.length % 4 === 0 ? 'xl:grid-cols-4' : ''} gap-4 sm:gap-5`}>
@@ -789,7 +772,7 @@ export default function PartnerLanding({ teams, matches, players, highlights, on
         )}
 
         {/* ABLAUF */}
-        <section className="relative py-20 sm:py-28 border-t border-white/[.06]">
+        <section className="relative py-12 sm:py-16 border-t border-white/[.06]">
           <div className="max-w-7xl mx-auto px-4 sm:px-6">
             <SectionHead kicker="So läuft's" title={<>In vier Schritten <GoldText>dabei.</GoldText></>} />
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
@@ -810,7 +793,7 @@ export default function PartnerLanding({ teams, matches, players, highlights, on
         </section>
 
         {/* ANFRAGE */}
-        <section id="anfrage" className="relative py-20 sm:py-28 border-t border-white/[.06] scroll-mt-16 overflow-hidden">
+        <section id="anfrage" className="relative py-12 sm:py-16 border-t border-white/[.06] scroll-mt-16 overflow-hidden">
           <div className="absolute inset-0 pointer-events-none" style={{ background: 'radial-gradient(55% 45% at 80% 30%, rgba(242,193,78,.14), transparent 70%)' }} />
           <div className="relative max-w-7xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-[1fr_1.15fr] gap-10 lg:gap-16 items-start">
             <div className="lg:sticky lg:top-28">
@@ -846,7 +829,7 @@ export default function PartnerLanding({ teams, matches, players, highlights, on
         </section>
 
         {/* FAQ */}
-        <section className="relative py-20 sm:py-24 border-t border-white/[.06]">
+        <section className="relative py-12 sm:py-16 border-t border-white/[.06]">
           <div className="max-w-3xl mx-auto px-4 sm:px-6">
             <SectionHead center kicker="Fragen" title={<>Kurz <GoldText>erklärt.</GoldText></>} />
             <div className="space-y-3">
