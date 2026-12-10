@@ -224,7 +224,7 @@ const TOUCHPOINTS = [
   { icon: Tv, title: 'Livestream', text: 'Euer Logo steht dauerhaft im Bild. Wer zuschaut – ob Familie, Freunde oder Fans –, sieht euch. Spiel für Spiel.' },
   { icon: Globe, title: 'Website', text: 'Auf jeder einzelnen Seite im Partnerbereich, verlinkt zu euch. Jeder Klick auf euer Logo wird gezählt – ihr bekommt die Zahlen.' },
   { icon: Instagram, title: 'Instagram', text: 'Reels, Spieltag-Posts, Stories: Partner werden genannt und markiert – genau da, wo die Reichweite entsteht.' },
-  { icon: Trophy, title: 'Awards', text: 'Spieler des Spieltags, Torwart des Spieltags, Starting Five – die Momente, die geteilt werden. Präsentiert von euch.' },
+  { icon: Trophy, title: 'Awards', text: 'Spieler des Spieltags, Torwart des Spieltags oder Starting Five – die Momente, die geteilt werden. Präsentiert von Partnern.' },
   { icon: Flame, title: 'Events', text: 'Saisonstart, Siegerehrung, Grillabend: Wir bringen Teams und Partner an einen Tisch – wie beim Grillabend mit Florian Hinterheller (DVAG).' },
   { icon: Shirt, title: 'Trikots', text: 'Als Teampartner steht ihr auf dem Trikot eines Teams – auf dem Platz, in jedem Foto und jedem Highlight.' },
 ];
