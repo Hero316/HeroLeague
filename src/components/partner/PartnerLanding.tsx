@@ -527,7 +527,8 @@ export default function PartnerLanding({ teams, matches, players, highlights, on
         {withLogo.length > 0 && (
           <section aria-label="Bereits dabei" className="bg-white py-5 sm:py-6">
             <div className="overflow-hidden">
-              <div className="flex w-max hover:[animation-play-state:paused]" style={{ animation: 'hlMarquee 60s linear infinite' }}>
+              {/* Alle Logos gleich hoch (sichtbarer Inhalt, Maß: DVAG), Breite ergibt sich */}
+              <div className="flex w-max hover:[animation-play-state:paused]" style={{ animation: 'hlMarquee 64s linear infinite' }}>
                 {[0, 1].map((half) => (
                   <div key={half} className="flex shrink-0" aria-hidden={half === 1 || undefined}>
                     {Array.from({ length: 4 }, () => withLogo).flat().map((p, i) => (
@@ -541,7 +542,7 @@ export default function PartnerLanding({ teams, matches, players, highlights, on
                         className="shrink-0 flex items-center justify-center px-6 sm:px-12"
                         title={p.name}
                       >
-                        <TrimmedLogo url={p.logoUrl} alt={p.name} maxH={p.tier === 'main' ? 56 : 48} maxW={150} />
+                        <TrimmedLogo url={p.logoUrl} alt={p.name} maxH={56} maxW={400} />
                       </a>
                     ))}
                   </div>
