@@ -49,6 +49,7 @@ const Season2Landing = lazyPage(() => import('./components/season2/Season2Landin
 const PartnerAdmin = lazyPage(() => import('./components/PartnerAdmin'));
 // Partner-Landingpage nur bei Bedarf laden (bringt die Livestream-Vorschau mit).
 const PartnerLanding = React.lazy(() => import('./components/partner/PartnerLanding'));
+const PartnerLandingNeu = React.lazy(() => import('./components/partner/PartnerLandingNeu'));
 const Season2BookingAdmin = lazyPage(() => import('./components/Season2BookingAdmin'));
 const StorageAdmin = lazyPage(() => import('./components/StorageAdmin'));
 import { FadeIn, Reveal } from './components/anim';
@@ -1402,6 +1403,18 @@ export default function App() {
         heroImages={heroImages}
         onNavigate={navigateTo}
       />
+    );
+  }
+
+  // ROUTE: /partner-neu – zweite Partnerseite zum Vergleich (Taste-Skill), /partner bleibt unverändert.
+  if (/^\/partner-neu\/?$/i.test(currentPath)) {
+    return (
+      <>
+        <React.Suspense fallback={<div className="min-h-screen bg-[#FAF9F6]" />}>
+          <PartnerLandingNeu highlights={highlights} onNavigate={navigateTo} />
+        </React.Suspense>
+        <Footer onNavigate={goToTab} onNavigatePath={navigateTo} />
+      </>
     );
   }
 
