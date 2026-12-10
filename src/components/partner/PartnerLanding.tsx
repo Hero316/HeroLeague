@@ -506,11 +506,6 @@ export default function PartnerLanding({ teams, matches, players, highlights, on
           className={`fixed inset-x-0 top-0 z-50 transition-colors duration-300 ${scrolled ? 'bg-[#050706]/80 backdrop-blur-xl border-b border-white/[.07]' : ''}`}
           style={{ paddingTop: 'env(safe-area-inset-top)' }}
         >
-          {cfg.preview && (
-            <div className="text-center text-[11.5px] font-bold px-4 py-1.5 text-black leading-snug" style={{ background: P.gold }}>
-              <Eye className="w-3.5 h-3.5 inline -mt-0.5 mr-1" /> Admin-Vorschau – das Partnerprogramm ist im Backoffice noch ausgeschaltet
-            </div>
-          )}
           <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center gap-3">
             <button onClick={() => onNavigate('/')} className="shrink-0 flex items-center gap-2 cursor-pointer" aria-label="Zur Website">
               <img src="/assets/hero-league-logo.png" alt="HERO League" className="h-8 sm:h-9 w-auto" />
