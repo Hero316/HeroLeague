@@ -566,15 +566,20 @@ function PartnerLogo({
   size,
   glow = false,
   softColor = false,
+  balance = false,
 }: {
   partner: Partner;
   size: [LogoSize, LogoSize];
   glow?: boolean;
   softColor?: boolean;
+  /** Optisch gleich groß in einer Reihe mit breiten Schriftzügen: kompakte
+   *  (runde/quadratische) Logos werden höher, damit sie nicht winzig wirken. */
+  balance?: boolean;
 }) {
   const sm = useMediaQuery('(min-width: 640px)');
-  const { h: maxH, w: maxW } = sm ? size[1] : size[0];
+  const { h: baseH, w: maxW } = sm ? size[1] : size[0];
   const box = useLogoBox(partner.logoUrl);
+  const maxH = balance && box ? Math.round(baseH * Math.min(1.6, Math.max(0.85, Math.pow(box.ratio / 4.5, -0.35)))) : baseH;
   const cls = glow
     ? 'hl-partner-main-logo'
     : softColor
@@ -727,45 +732,59 @@ export function PartnerSection() {
             </>
           )}
 
-          {/* Bankpartner + Schuh- & Ausrüstungspartner – direkt unter dem
-              Hauptpartner, auf PC/Tablet exakt nebeneinander in zwei gleich
-              breiten Spalten (Bank links, Ausrüstung rechts). Überschrift im
+          {/* Bankpartner, Schuh- & Ausrüstungspartner und (bis zu einem) weiterer
+              Partner – direkt unter dem Hauptpartner in EINER Reihe, gleich breite
+              Spalten (Maik 10.12.: Reach Café gleich groß daneben). Überschrift im
               Hauptpartner-Stil, je in der Farbe des Partners (Bank blau,
-              Ausrüstung grün); Logos in gleich hohen Kästen, damit alles auf
-              einer Linie liegt. Am Handy untereinander. */}
-          {(banks.length > 0 || gears.length > 0) && (
-            <div
-              className={`grid grid-cols-1 ${banks.length && gears.length ? 'lg:grid-cols-2' : ''} gap-y-7 lg:gap-x-20 w-full max-w-[1000px]`}
-            >
-              {[...banks.map((p) => ({ p, cls: 'hl-partner-bank' })), ...gears.map((p) => ({ p, cls: 'hl-partner-gear' }))].map(({ p, cls }) => (
-                <div key={p.id} className="flex flex-col items-center gap-3 sm:gap-4 min-w-0">
-                  {p.label && (
-                    <span className={`${cls} text-center font-sans font-black italic text-2xl sm:text-3xl tracking-tight px-3 sm:px-4 whitespace-nowrap`}>
-                      {p.label}
-                    </span>
-                  )}
-                  <div className="h-[40px] sm:h-[50px] flex items-center justify-center">
-                    <PartnerLogo partner={p} size={SIZE_DUO} softColor />
+              Ausrüstung grün, Partner schwarz); Logos optisch gleich groß
+              (balance), alle auf einer Linie. Am Handy untereinander. Gibt es
+              mehrere weitere Partner, bekommen sie wie bisher ein eigenes Raster. */}
+          {(() => {
+            const restInRow = rest.length === 1 ? rest : [];
+            const restBelow = rest.length === 1 ? [] : rest;
+            const row = [
+              ...banks.map((p) => ({ p, cls: 'hl-partner-bank', title: p.label })),
+              ...gears.map((p) => ({ p, cls: 'hl-partner-gear', title: p.label })),
+              ...restInRow.map((p) => ({ p, cls: 'hl-partner-title', title: 'Partner' })),
+            ];
+            const cols = row.length >= 3 ? 'lg:grid-cols-3 max-w-[1240px] lg:gap-x-6' : row.length === 2 ? 'lg:grid-cols-2 max-w-[1000px] lg:gap-x-20' : 'max-w-[1000px]';
+            return (
+              <>
+                {row.length > 0 && (
+                  <div className={`grid grid-cols-1 ${cols} gap-y-7 w-full`}>
+                    {row.map(({ p, cls, title }) => (
+                      <div key={p.id} className="flex flex-col items-center gap-3 sm:gap-4 min-w-0">
+                        {title && (
+                          <span
+                            className={`${cls} text-center font-sans font-black italic text-2xl sm:text-3xl ${row.length >= 3 ? 'lg:text-[20px] xl:text-[24px] lg:px-1.5' : ''} tracking-tight px-3 sm:px-4 whitespace-nowrap`}
+                          >
+                            {title}
+                          </span>
+                        )}
+                        <div className="h-[64px] sm:h-[80px] flex items-center justify-center">
+                          <PartnerLogo partner={p} size={SIZE_DUO} softColor balance />
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                </div>
-              ))}
-            </div>
-          )}
+                )}
 
-          {/* „Partner"-Überschrift erscheint ERST hier – nur wenn es weitere,
-              kleinere Sponsoren gibt – und steht damit unter dem Bankpartner. */}
-          {rest.length > 0 && (
-            <>
-              <h2 className="hl-partner-title text-center font-sans font-black italic text-3xl sm:text-4xl tracking-tight px-3 sm:px-4">
-                Partner
-              </h2>
-              <div className="flex flex-wrap items-center justify-center gap-x-12 sm:gap-x-16 gap-y-8">
-                {rest.map((p) => (
-                  <PartnerLogo key={p.id} partner={p} size={SIZE_REST} />
-                ))}
-              </div>
-            </>
-          )}
+                {/* Mehrere weitere Partner: „Partner"-Überschrift mit eigenem Raster darunter. */}
+                {restBelow.length > 0 && (
+                  <>
+                    <h2 className="hl-partner-title text-center font-sans font-black italic text-3xl sm:text-4xl tracking-tight px-3 sm:px-4">
+                      Partner
+                    </h2>
+                    <div className="flex flex-wrap items-center justify-center gap-x-12 sm:gap-x-16 gap-y-8">
+                      {restBelow.map((p) => (
+                        <PartnerLogo key={p.id} partner={p} size={SIZE_REST} />
+                      ))}
+                    </div>
+                  </>
+                )}
+              </>
+            );
+          })()}
         </div>
       </div>
     </section>
