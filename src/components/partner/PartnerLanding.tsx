@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, MotionConfig, animate, motion, useInView, useScroll, useTransform } from 'motion/react';
+import { AnimatePresence, MotionConfig, animate, motion, useInView } from 'motion/react';
 import {
   ArrowLeft, ArrowRight, Check, CheckCircle2, ChevronDown, Crown, Eye, Flame, Gift, Globe, Handshake, Instagram, Loader2,
   MessageSquare, MousePointerClick, Send, Shirt, Sparkles, Trophy, Tv, Users,
@@ -434,13 +434,6 @@ export default function PartnerLanding({ teams, matches, players, highlights, on
     return () => window.removeEventListener('scroll', on);
   }, []);
 
-  const heroRef = useRef<HTMLElement | null>(null);
-  const { scrollYProgress } = useScroll({ target: heroRef, offset: ['start start', 'end start'] });
-  const bgY = useTransform(scrollYProgress, [0, 1], ['0%', '28%']);
-  const bgScale = useTransform(scrollYProgress, [0, 1], [1.06, 1.22]);
-  const titleY = useTransform(scrollYProgress, [0, 1], ['0%', '35%']);
-  const titleOpacity = useTransform(scrollYProgress, [0, 0.8], [1, 0]);
-
   // Live-Zahlen aus Season 1
   const league = useMemo(() => {
     const done = matches.filter((m) => m.status === 'beendet');
@@ -505,14 +498,6 @@ export default function PartnerLanding({ teams, matches, players, highlights, on
   }
 
   const [big, ...more] = cfg.stats;
-  const tickerItems = [
-    ...cfg.stats.map((s) => `${s.value.toLocaleString('de-DE')}${s.suffix} ${s.label}`),
-    'Jeder Spieltag live im Stream',
-    'Season 2 ab April 2027',
-    '3× ausverkauft',
-    'Jede Aktion getrackt',
-  ];
-
   return (
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen text-white font-sans overflow-x-hidden" style={{ background: P.bg }}>
@@ -545,92 +530,48 @@ export default function PartnerLanding({ teams, matches, players, highlights, on
           </div>
         </header>
 
-        {/* HERO */}
-        <section ref={heroRef} className="relative min-h-[100svh] flex flex-col overflow-hidden">
-          <motion.div className="absolute inset-0 bg-cover bg-center" style={{ backgroundImage: 'url(/assets/season2-hero.webp)', y: bgY, scale: bgScale }} />
-          <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, rgba(5,7,6,.55) 0%, rgba(5,7,6,.72) 45%, #050706 96%)' }} />
-          <div className="absolute inset-0" style={{ background: 'radial-gradient(60% 50% at 75% 20%, rgba(242,193,78,.28), transparent 70%)' }} />
-          {/* Licht-Sweep */}
-          <motion.div
-            className="pointer-events-none absolute -inset-y-20 w-[40%] rotate-12"
-            style={{ background: 'linear-gradient(90deg, transparent, rgba(255,231,163,.10), transparent)' }}
-            initial={{ left: '-50%' }}
-            animate={{ left: '130%' }}
-            transition={{ duration: 3.2, delay: 0.6, repeat: Infinity, repeatDelay: 5, ease: 'easeInOut' }}
-          />
-          <motion.div style={{ y: titleY, opacity: titleOpacity }} className="relative flex-1 flex items-center">
-            <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 pt-32 pb-16 sm:pt-36">
-              <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, delay: 0.1 }}>
-                <span className="inline-flex items-center gap-2 rounded-full border border-[#F2C14E]/40 bg-[#F2C14E]/10 px-3.5 py-1.5 text-[11px] sm:text-[12px] font-mono uppercase tracking-[.2em]" style={{ color: P.goldLight }}>
-                  <Handshake className="w-3.5 h-3.5" /> Partnerprogramm · Season 2
-                </span>
-              </motion.div>
-              <h1 className="mt-6 font-display font-black uppercase tracking-tight leading-[.84] text-[clamp(3.4rem,13vw,10rem)]">
-                {['Eure Marke.', 'Mitten im Spiel.'].map((line, i) => (
-                  <span key={line} className="block overflow-hidden pb-[.06em]">
-                    <motion.span
-                      className="block"
-                      initial={{ y: '105%' }}
-                      animate={{ y: '0%' }}
-                      transition={{ duration: 0.9, delay: 0.25 + i * 0.14, ease: [0.16, 1, 0.3, 1] }}
-                    >
-                      {i === 1 ? <GoldText>{line}</GoldText> : line}
-                    </motion.span>
-                  </span>
-                ))}
-              </h1>
-              <motion.p
-                initial={{ opacity: 0, y: 18 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.7, delay: 0.65, ease: EASE }}
-                className="mt-7 max-w-2xl text-[17px] sm:text-[20px] leading-relaxed text-white/75"
-              >
-                HERO League ist Kleinfeldfußball, wie man ihn sonst nur vom Profisport kennt: jeder Spieltag live im Stream, jede Aktion getrackt, jede Woche
-                Content auf Instagram. Als Partner hängt ihr nicht irgendwo am Zaun – <span className="text-white font-semibold">ihr seid dabei, wenn es passiert.</span>
-              </motion.p>
-              <motion.div initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.8, ease: EASE }} className="mt-9 flex flex-wrap gap-3">
-                <button
-                  onClick={() => scrollTo('anfrage')}
-                  className="inline-flex items-center gap-2 rounded-2xl px-6 sm:px-7 py-4 font-display font-black uppercase tracking-wide text-[17px] text-black cursor-pointer active:scale-[.98] transition-transform"
-                  style={{ background: P.gold, boxShadow: '0 18px 50px -14px rgba(242,193,78,.65)' }}
-                >
-                  Partner werden <ArrowRight className="w-5 h-5" />
-                </button>
-                <button
-                  onClick={() => scrollTo('zahlen')}
-                  className="inline-flex items-center gap-2 rounded-2xl px-6 sm:px-7 py-4 font-display font-black uppercase tracking-wide text-[17px] text-white border border-white/25 hover:bg-white/10 cursor-pointer"
-                >
-                  Zahlen ansehen
-                </button>
-              </motion.div>
-              {withLogo.length > 0 && (
-                <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1.1, duration: 0.8 }} className="mt-10 flex flex-wrap items-center gap-x-4 gap-y-2">
-                  <span className="text-[11px] font-mono uppercase tracking-[.2em] text-white/45">Bereits dabei</span>
-                  {withLogo.map((p) => (
-                    <span key={p.id} className="inline-flex items-center gap-2 text-[14px] font-semibold text-white/80">
-                      <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: P.gold }} /> {p.name}
-                    </span>
-                  ))}
-                </motion.div>
-              )}
-            </div>
+        {/* HERO – bewusst ruhig: Titel, ein Satz, ein Knopf */}
+        <section className="relative overflow-hidden">
+          <div className="absolute inset-0 bg-cover bg-center" style={{ backgroundImage: 'url(/assets/season2-hero.webp)' }} />
+          <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, rgba(5,7,6,.6) 0%, rgba(5,7,6,.78) 55%, #050706 100%)' }} />
+          <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, ease: EASE }} className="relative max-w-7xl w-full mx-auto px-4 sm:px-6 pt-32 pb-14 sm:pt-40 sm:pb-20">
+            <h1 className="font-display font-black uppercase tracking-tight leading-[.86] text-[clamp(3rem,11vw,8rem)]">
+              <span className="block">Eure Marke.</span>
+              <span className="block">
+                <GoldText>Mitten im Spiel.</GoldText>
+              </span>
+            </h1>
+            <p className="mt-6 max-w-xl text-[17px] sm:text-[19px] leading-relaxed text-white/70">Kleinfeldfußball wie bei den Profis – live im Stream und jede Woche auf Instagram.</p>
+            <button
+              onClick={() => scrollTo('anfrage')}
+              className="mt-8 inline-flex items-center gap-2 rounded-2xl px-6 sm:px-7 py-4 font-display font-black uppercase tracking-wide text-[17px] text-black cursor-pointer active:scale-[.98] transition-transform"
+              style={{ background: P.gold }}
+            >
+              Partner werden <ArrowRight className="w-5 h-5" />
+            </button>
           </motion.div>
-          <button onClick={() => scrollTo('zahlen')} className="relative mx-auto mb-6 text-white/45 hover:text-white cursor-pointer" aria-label="Weiter">
-            <motion.span className="block" animate={{ y: [0, 8, 0] }} transition={{ duration: 1.8, repeat: Infinity }}>
-              <ChevronDown className="w-7 h-7" />
-            </motion.span>
-          </button>
-          {/* Laufband */}
-          <div className="relative border-y border-white/[.08] bg-black/40 backdrop-blur py-3.5">
-            <Marquee duration={30}>
-              {tickerItems.map((t) => (
-                <span key={t} className="inline-flex items-center gap-3 px-6 font-display font-black uppercase text-[17px] sm:text-[20px] tracking-wide text-white/85 whitespace-nowrap">
-                  <Sparkles className="w-4 h-4" style={{ color: P.gold }} /> {t}
-                </span>
+        </section>
+
+        {/* PARTNER-LAUFBAND – echte Logos, randlos von rechts nach links */}
+        {withLogo.length > 0 && (
+          <section aria-label="Bereits dabei" className="bg-white py-6 sm:py-7">
+            <Marquee duration={18}>
+              {withLogo.map((p) => (
+                <a
+                  key={p.id}
+                  href={p.linkUrl || undefined}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => trackSponsorClick(p.id, p.name, 'partner-band')}
+                  className="shrink-0 flex items-center justify-center px-8 sm:px-14"
+                  title={p.name}
+                >
+                  <TrimmedLogo url={p.logoUrl} alt={p.name} maxH={p.tier === 'main' ? 60 : 46} maxW={190} />
+                </a>
               ))}
             </Marquee>
-          </div>
-        </section>
+          </section>
+        )}
 
         {/* ZAHLEN */}
         <section id="zahlen" className="relative scroll-mt-20 py-20 sm:py-28">
