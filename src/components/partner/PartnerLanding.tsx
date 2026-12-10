@@ -38,6 +38,14 @@ interface Props {
 
 // --- Bausteine ---------------------------------------------------------------
 
+// Symbol je Kennzahl – nach Bezeichnung, damit die Reihenfolge im Backoffice frei bleibt.
+function statIcon(label: string) {
+  if (/klick/i.test(label)) return MousePointerClick;
+  if (/website|besuch/i.test(label)) return Globe;
+  if (/erreicht|reichweite|personen/i.test(label)) return Eye;
+  return Users;
+}
+
 function Reveal({ children, delay = 0, className = '' }: { children: React.ReactNode; delay?: number; className?: string }) {
   return (
     <motion.div
@@ -157,10 +165,10 @@ const TYPES: { id: PartnerType; title: string; tag: string; text: string; icon: 
   {
     id: 'main',
     title: 'Hauptpartnerschaft',
-    tag: 'Nur 1 Platz',
+    tag: 'Premium',
     icon: Crown,
     featured: true,
-    text: 'Der Name, den man mit der Hero League verbindet.',
+    text: 'Der Name, den man mit der HERO League verbindet.',
     points: [
       'Logo dauerhaft im Livestream – auf jedem Feld, in jedem Spiel',
       'Ganz oben im Partnerbereich auf jeder Seite der Website',
@@ -173,9 +181,9 @@ const TYPES: { id: PartnerType; title: string; tag: string; text: string; icon: 
   {
     id: 'partner',
     title: 'Partnerschaft',
-    tag: 'Exklusiv je Branche',
+    tag: 'Flexibel',
     icon: Handshake,
-    text: 'Stark sichtbar – und in eurer Kategorie allein. Bank, Ausrüstung, Getränke, Mobilität …',
+    text: 'Stark sichtbar – und nach euren Wünschen anpassbar.',
     points: [
       'Logo im Livestream (im Wechsel)',
       'Eigene Rubrik im Partnerbereich der Website',
@@ -216,7 +224,7 @@ const TOUCHPOINTS = [
   { icon: Tv, title: 'Livestream', text: 'Euer Logo steht dauerhaft im Bild. Wer zuschaut – ob Familie, Freunde oder Fans –, sieht euch. Spiel für Spiel.' },
   { icon: Globe, title: 'Website', text: 'Auf jeder einzelnen Seite im Partnerbereich, verlinkt zu euch. Jeder Klick auf euer Logo wird gezählt – ihr bekommt die Zahlen.' },
   { icon: Instagram, title: 'Instagram', text: 'Reels, Spieltag-Posts, Stories: Partner werden genannt und markiert – genau da, wo die Reichweite entsteht.' },
-  { icon: Trophy, title: 'Awards', text: 'Spieler des Monats, Spieler des Spieltags, Torschützenkönig – die Momente, die geteilt werden. Präsentiert von euch.' },
+  { icon: Trophy, title: 'Awards', text: 'Spieler des Spieltags, Torwart des Spieltags, Starting Five – die Momente, die geteilt werden. Präsentiert von euch.' },
   { icon: Flame, title: 'Events', text: 'Saisonstart, Siegerehrung, Grillabend: Wir bringen Teams und Partner an einen Tisch – wie beim Grillabend mit Florian Hinterheller (DVAG).' },
   { icon: Shirt, title: 'Trikots', text: 'Als Teampartner steht ihr auf dem Trikot eines Teams – auf dem Platz, in jedem Foto und jedem Highlight.' },
 ];
@@ -350,7 +358,7 @@ function ApplyForm({ cfg, type, setType }: { cfg: PartnerProgramPublic; type: Pa
           placeholder={
             type === 'other'
               ? 'Erzählt uns eure Idee – Gewinnspiel, Event, Aktion … und wer ihr seid.'
-              : 'Wer seid ihr, was macht ihr – und was stellt ihr euch mit der Hero League vor?'
+              : 'Wer seid ihr, was macht ihr – und was stellt ihr euch mit der HERO League vor?'
           }
         />
       </label>
@@ -361,7 +369,7 @@ function ApplyForm({ cfg, type, setType }: { cfg: PartnerProgramPublic; type: Pa
             set: setPrivacy,
             text: (
               <>
-                Ich bin einverstanden, dass die Hero League meine Angaben speichert, um die Anfrage zu bearbeiten und mich zu kontaktieren. Mehr dazu in der{' '}
+                Ich bin einverstanden, dass die HERO League meine Angaben speichert, um die Anfrage zu bearbeiten und mich zu kontaktieren. Mehr dazu in der{' '}
                 <a href="/datenschutz" target="_blank" rel="noopener noreferrer" className="underline decoration-white/40 underline-offset-2 hover:text-white">
                   Datenschutzerklärung
                 </a>
@@ -419,7 +427,7 @@ export default function PartnerLanding({ teams, matches, players, highlights, on
       setLoaded(true);
     });
     void loadPartners().then(setPartners);
-    document.title = 'Partner werden · Hero League';
+    document.title = 'Partner werden · HERO League';
     const on = () => setScrolled(window.scrollY > 24);
     on();
     window.addEventListener('scroll', on, { passive: true });
@@ -471,7 +479,7 @@ export default function PartnerLanding({ teams, matches, players, highlights, on
             <button onClick={() => onNavigate('/')} className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-white/60 hover:text-white cursor-pointer">
               <ArrowLeft className="w-4 h-4" /> Zur Website
             </button>
-            <img src="/assets/hero-league-logo.png" alt="Hero League" className="h-8 w-auto" />
+            <img src="/assets/hero-league-logo.png" alt="HERO League" className="h-8 w-auto" />
           </div>
         </header>
         <main className="relative flex-1 grid place-items-center px-4 py-16 text-center">
@@ -500,7 +508,8 @@ export default function PartnerLanding({ teams, matches, players, highlights, on
   const tickerItems = [
     ...cfg.stats.map((s) => `${s.value.toLocaleString('de-DE')}${s.suffix} ${s.label}`),
     'Jeder Spieltag live im Stream',
-    'Season 2: 24 Teams in zwei Ligen',
+    'Season 2 ab April 2027',
+    '3× ausverkauft',
     'Jede Aktion getrackt',
   ];
 
@@ -519,7 +528,7 @@ export default function PartnerLanding({ teams, matches, players, highlights, on
           )}
           <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center gap-3">
             <button onClick={() => onNavigate('/')} className="shrink-0 flex items-center gap-2 cursor-pointer" aria-label="Zur Website">
-              <img src="/assets/hero-league-logo.png" alt="Hero League" className="h-8 sm:h-9 w-auto" />
+              <img src="/assets/hero-league-logo.png" alt="HERO League" className="h-8 sm:h-9 w-auto" />
             </button>
             <span className="hidden sm:inline text-[11px] font-mono uppercase tracking-[.22em] text-white/45">Partnerprogramm</span>
             <div className="flex-1" />
@@ -576,7 +585,7 @@ export default function PartnerLanding({ teams, matches, players, highlights, on
                 transition={{ duration: 0.7, delay: 0.65, ease: EASE }}
                 className="mt-7 max-w-2xl text-[17px] sm:text-[20px] leading-relaxed text-white/75"
               >
-                Hero League ist Kleinfeldfußball, wie man ihn sonst nur vom Profisport kennt: jeder Spieltag live im Stream, jede Aktion getrackt, jede Woche
+                HERO League ist Kleinfeldfußball, wie man ihn sonst nur vom Profisport kennt: jeder Spieltag live im Stream, jede Aktion getrackt, jede Woche
                 Content auf Instagram. Als Partner hängt ihr nicht irgendwo am Zaun – <span className="text-white font-semibold">ihr seid dabei, wenn es passiert.</span>
               </motion.p>
               <motion.div initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.8, ease: EASE }} className="mt-9 flex flex-wrap gap-3">
@@ -626,7 +635,7 @@ export default function PartnerLanding({ teams, matches, players, highlights, on
         {/* ZAHLEN */}
         <section id="zahlen" className="relative scroll-mt-20 py-20 sm:py-28">
           <div className="max-w-7xl mx-auto px-4 sm:px-6">
-            <SectionHead kicker="Reichweite" title={<>Zahlen, die <GoldText>für sich sprechen.</GoldText></>} text="Stand: die letzten 30 Tage. Website-Besuche und Klicks auf Partner-Logos zählt unsere Website selbst mit – die Instagram-Zahlen kommen direkt aus den Insights." />
+            <SectionHead kicker="Reichweite" title={<>Zahlen, die <GoldText>für sich sprechen.</GoldText></>} text="Stand: die letzten 90 Tage. Website-Besuche zählt unsere Website selbst mit – die Instagram-Zahlen kommen direkt aus den Insights." />
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
               {big && (
                 <Reveal className="md:col-span-2 lg:row-span-2">
@@ -651,7 +660,10 @@ export default function PartnerLanding({ teams, matches, players, highlights, on
                 <Reveal key={s.label} delay={0.08 * (i + 1)}>
                   <div className="h-full rounded-[24px] border border-white/10 bg-white/[.035] p-6 sm:p-7">
                     <div className="w-11 h-11 rounded-xl grid place-items-center border border-white/10 bg-white/[.05]" style={{ color: P.gold }}>
-                      {i === 0 ? <Users className="w-5 h-5" /> : <MousePointerClick className="w-5 h-5" />}
+                      {(() => {
+                        const Icon = statIcon(s.label);
+                        return <Icon className="w-5 h-5" />;
+                      })()}
                     </div>
                     <div className="mt-5 font-display font-black text-white text-[52px] sm:text-[60px] leading-none">
                       <Counter value={s.value} suffix={s.suffix} />
@@ -730,7 +742,7 @@ export default function PartnerLanding({ teams, matches, players, highlights, on
               <div className="relative rounded-[28px] overflow-hidden aspect-[4/3] border border-white/10">
                 <motion.img
                   src={groupPhoto}
-                  alt="Hero League – Teams und Partner"
+                  alt="HERO League – Teams und Partner"
                   className="absolute inset-0 w-full h-full object-cover"
                   initial={{ scale: 1.15 }}
                   whileInView={{ scale: 1 }}
@@ -812,7 +824,7 @@ export default function PartnerLanding({ teams, matches, players, highlights, on
           <section className="relative py-20 sm:py-24 border-t border-white/[.06]">
             <div className="max-w-7xl mx-auto px-4 sm:px-6">
               <SectionHead center kicker="Wer schon dabei ist" title={<>In guter <GoldText>Gesellschaft.</GoldText></>} />
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+              <div className={`grid grid-cols-1 sm:grid-cols-2 ${withLogo.length % 4 === 0 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'} gap-4 sm:gap-5`}>
                 {withLogo.map((p, i) => {
                   // Hauptpartner (oft weißes Logo) auf dunkler Gold-Karte, die übrigen auf Weiß.
                   const dark = p.tier === 'main' || /white|weiss|weiß/i.test(p.logoUrl);
@@ -828,7 +840,7 @@ export default function PartnerLanding({ teams, matches, players, highlights, on
                       >
                         <div className={`text-[11px] font-mono uppercase tracking-[.18em] ${dark ? 'text-[#F2C14E]' : 'text-black/50'}`}>{p.label || 'Partner'}</div>
                         <div className="mt-5 flex-1 flex items-center justify-center min-h-[110px] transition-transform group-hover:scale-105">
-                          <TrimmedLogo url={p.logoUrl} alt={p.name} maxH={p.tier === 'main' ? 104 : 72} maxW={260} />
+                          <TrimmedLogo url={p.logoUrl} alt={p.name} maxH={p.tier === 'main' ? 104 : 96} maxW={260} />
                         </div>
                         <div className={`mt-5 text-[14px] font-bold ${dark ? 'text-white' : 'text-black/80'}`}>{p.name}</div>
                       </a>

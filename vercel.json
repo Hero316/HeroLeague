@@ -9,6 +9,10 @@
       "destination": "/chat.html"
     },
     {
+      "source": "/(partner|partner-werden|sponsoring)",
+      "destination": "/partner.html"
+    },
+    {
       "source": "/((?!api/).*)",
       "destination": "/index.html"
     }

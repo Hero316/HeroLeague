@@ -252,6 +252,9 @@ export interface VisitStats {
   perWeek: number; // letzte 7 Tage (rollierend)
   perFortnight: number; // letzte 14 Tage (rollierend)
   perMonth: number; // letzte 30 Tage (rollierend)
+  perQuarter?: number; // letzte 90 Tage (rollierend)
+  visits90?: number; // Besuche der letzten 90 Tage (Besucher × Tag)
+  firstDay?: string | null;
   daily: { day: string; count: number }[]; // letzte 14 Tage
 }
 export const fetchVisitStats = () => apiFetch<VisitStats>('/api/seasons?stats');
