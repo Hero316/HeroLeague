@@ -45,6 +45,9 @@ export interface VisitStats {
   perWeek: number; // eindeutige Besucher der letzten 7 Tage (rollierend)
   perFortnight: number; // eindeutige Besucher der letzten 14 Tage (rollierend)
   perMonth: number; // eindeutige Besucher der letzten 30 Tage (rollierend)
+  perQuarter: number; // eindeutige Besucher der letzten 90 Tage (rollierend)
+  visits90: number; // Besuche der letzten 90 Tage (je Besucher höchstens einer pro Tag) – Zahl für /partner
+  firstDay: string | null; // ältester gespeicherter Tag (JJJJ-MM-TT) – zeigt, ob 90 Tage schon voll sind
   daily: { day: string; count: number }[]; // letzte 14 Tage (Mini-Verlauf)
 }
 
@@ -58,7 +61,7 @@ export async function readVisitStats(): Promise<VisitStats> {
   // Alte Zeilen (>400 Tage) gelegentlich aufräumen – hält die Tabelle klein.
   await sql`DELETE FROM visits WHERE day < (now() AT TIME ZONE 'Europe/Berlin')::date - 400`;
 
-  const [online, daily, perDay, perWeek, perFortnight, perMonth] = await Promise.all([
+  const [online, daily, perDay, perWeek, perFortnight, perMonth, quarter] = await Promise.all([
     // Gerade online
     sql`SELECT count(DISTINCT visitor_id)::int AS n
         FROM visits WHERE last_seen > now() - interval '90 seconds'`,
@@ -87,6 +90,11 @@ export async function readVisitStats(): Promise<VisitStats> {
     // Kalendermonat).
     sql`SELECT count(DISTINCT visitor_id)::int AS n FROM visits
         WHERE day > (now() AT TIME ZONE 'Europe/Berlin')::date - 30`,
+    // Letzte 90 Tage: eindeutige Besucher, Besuche (Besucher × Tag) und ältester Tag.
+    sql`SELECT count(DISTINCT visitor_id)::int AS n, count(*)::int AS visits,
+               (SELECT to_char(min(day), 'YYYY-MM-DD') FROM visits) AS first_day
+        FROM visits
+        WHERE day > (now() AT TIME ZONE 'Europe/Berlin')::date - 90`,
   ]);
 
   const days = daily as { day: string; count: number }[];
@@ -99,6 +107,9 @@ export async function readVisitStats(): Promise<VisitStats> {
     perWeek: toInt(perWeek[0]?.n),
     perFortnight: toInt(perFortnight[0]?.n),
     perMonth: toInt(perMonth[0]?.n),
+    perQuarter: toInt(quarter[0]?.n),
+    visits90: toInt(quarter[0]?.visits),
+    firstDay: (quarter[0]?.first_day as string | null) ?? null,
     daily: days,
   };
 }

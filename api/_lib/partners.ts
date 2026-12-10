@@ -14,7 +14,7 @@ import { clientIp, isDisposableEmail, isEmail, mailLayout, normEmail, tooManyAtt
 // 'partner_requests' (eingegangene Anfragen). Bewusst ohne neue Tabelle.
 // ===========================================================================
 
-const FROM = 'Hero League – Partner <anmeldung@hero-league.de>';
+const FROM = 'HERO League – Partner <anmeldung@hero-league.de>';
 const NOTIFY_TO = process.env.PARTNER_NOTIFY_EMAIL || process.env.SIGNUP_NOTIFY_EMAIL || process.env.ADMIN_2FA_EMAIL || '';
 const GOLD = '#B8860B';
 const GOLD_DARK = '#7A5A06';
@@ -57,9 +57,9 @@ interface PartnerRequest {
 }
 
 const DEFAULT_STATS: PartnerStat[] = [
-  { value: 250000, suffix: '+', label: 'Aufrufe auf Instagram', sub: 'in den letzten 30 Tagen' },
-  { value: 2000, suffix: '+', label: 'Besuche auf der Website', sub: 'in den letzten 30 Tagen' },
-  { value: 100, suffix: '+', label: 'Klicks auf Partner-Logos', sub: 'in den letzten 30 Tagen' },
+  { value: 450000, suffix: '+', label: 'Aufrufe auf Instagram', sub: 'in den letzten 90 Tagen' },
+  { value: 2000, suffix: '+', label: 'Besuche auf der Website', sub: 'in den letzten 90 Tagen' },
+  { value: 360, suffix: '', label: 'Fans in der Halle', sub: '3× ausverkauft' },
 ];
 const DEFAULT_CONFIG: ProgramConfig = { active: false, stats: DEFAULT_STATS };
 
@@ -192,20 +192,20 @@ async function apply(req: VercelRequest, res: VercelResponse) {
       to: email,
       from: FROM,
       replyTo: NOTIFY_TO || undefined,
-      subject: 'Eure Partneranfrage bei der Hero League',
+      subject: 'Eure Partneranfrage bei der HERO League',
       html: mailLayout({
         preheader: 'Danke – wir melden uns persönlich bei euch.',
         heading: 'Anfrage ist angekommen 🤝',
         accent: GOLD,
         accentDark: GOLD_DARK,
-        intro: `Hallo ${contact}, danke für euer Interesse an einer Partnerschaft mit der Hero League!`,
+        intro: `Hallo ${contact}, danke für euer Interesse an einer Partnerschaft mit der HERO League!`,
         bodyHtml:
           p(`Wir haben eure Anfrage für <strong>${escapeHtml(TYPE_LABEL[type])}</strong> erhalten und melden uns persönlich bei euch – in der Regel innerhalb von wenigen Tagen.`) +
           p('Im ersten Gespräch klären wir, was zu euch passt: Sichtbarkeit im Livestream, auf Website und Instagram, bei Events oder auf den Trikots eines Teams.') +
           p('Die Anfrage ist unverbindlich. Eine Partnerschaft entsteht erst mit einer schriftlichen Vereinbarung.'),
         footnote: 'Fragen? Antwortet einfach auf diese E-Mail.',
       }),
-      text: `Hallo ${contact},\n\ndanke für eure Partneranfrage (${TYPE_LABEL[type]}). Wir melden uns persönlich bei euch.\n\nDie Anfrage ist unverbindlich – eine Partnerschaft entsteht erst mit einer schriftlichen Vereinbarung.\n\nHero League`,
+      text: `Hallo ${contact},\n\ndanke für eure Partneranfrage (${TYPE_LABEL[type]}). Wir melden uns persönlich bei euch.\n\nDie Anfrage ist unverbindlich – eine Partnerschaft entsteht erst mit einer schriftlichen Vereinbarung.\n\nHERO League`,
     });
   } catch {
     /* optional */
