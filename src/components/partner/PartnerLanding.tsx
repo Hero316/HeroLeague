@@ -539,7 +539,7 @@ export default function PartnerLanding({ teams, matches, players, highlights, on
           <section aria-label="Bereits dabei" className="bg-white py-5 sm:py-6">
             <div className="overflow-hidden">
               {/* Logos optisch gleich groß (siehe BandLogo), Maß: DVAG */}
-              <div className="flex w-max hover:[animation-play-state:paused]" style={{ animation: 'hlMarquee 64s linear infinite' }}>
+              <div className="flex w-max hover:[animation-play-state:paused]" style={{ animation: 'hlMarquee 42s linear infinite' }}>
                 {[0, 1].map((half) => (
                   <div key={half} className="flex shrink-0" aria-hidden={half === 1 || undefined}>
                     {Array.from({ length: 4 }, () => withLogo).flat().map((p, i) => (
