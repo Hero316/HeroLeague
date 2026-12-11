@@ -45,7 +45,7 @@ Das Spielfeld-Overlay muss **in allen Szenen dieselbe Quelle** sein (Verweis, ni
 
 ## 3. Auto-Replay (das Wichtigste)
 
-Gewünschter Ablauf: Der Schiri drückt „Tor“. Die Anzeige oben links rollt zur Tor-Tafel und zurück. Es läuft 1–2 s live weiter (Jubel). Dann wischt eine schräge dunkle Tafel mit Logo + „REPLAY“ übers Bild, dahinter schaltet OBS auf die Wiederholung (0,75×, blinkendes **REPLAY**). Am Ende wischt es genauso zurück zur vorigen Szene.
+Gewünschter Ablauf: Der Schiri drückt „Tor“. Die Anzeige oben links rollt zur Tor-Tafel. Es läuft ca. 4 s live weiter (Jubel). Dann wischt eine schräge dunkle Tafel mit Logo + „REPLAY“ übers Bild, dahinter schaltet OBS auf die Wiederholung (0,75×, blinkendes **REPLAY**). Am Ende wischt es genauso zurück zur vorigen Szene.
 Fällt während eines Replays das nächste Tor, läuft das erste zu Ende, dann kommt der neue Spielstand, dann direkt das zweite Replay.
 
 **Das Overlay steuert das selbst über obs-websocket.** OBS muss nur Folgendes bereitstellen:
@@ -59,7 +59,7 @@ Fällt während eines Replays das nächste Tor, läuft das erste zu Ende, dann k
    - Am Ende: **pausieren** (letztes Bild stehen lassen)
 4. Szenen-Übergang für Replay 1/2 und zurück: **Schnitt**. Den Übergang zeichnet das Overlay selbst.
 5. Das Overlay löst beim Tor sofort den Plugin-Hotkey „Wiederholung laden“ für die freie Replay-Quelle aus: `TriggerHotkeyByName` mit `hotkeyName` = `ReplaySource.Replay` und `contextName` = „Replay-Quelle 1“ bzw. „2“. **Bitte mit `GetHotkeyList` prüfen, wie der Hotkey wirklich heißt.** Weicht er ab, im Overlay-Link `&rhk=RICHTIGER_NAME` anhängen.
-6. Länge der Wiederholung auf dem Bildschirm: Standard 9 s (8 s ÷ 0,75 ≈ 10,7 s, gekürzt). Anpassbar mit `&rdur=…`, die Jubelzeit vor dem Übergang mit `&rpre=…` (Standard 1,5 s).
+6. Länge der Wiederholung auf dem Bildschirm: Standard 9 s (8 s ÷ 0,75 ≈ 10,7 s, gekürzt). Anpassbar mit `&rdur=…`, die Jubelzeit vor dem Übergang mit `&rpre=…` (Standard 4 s). Der Ausschnitt wird trotzdem schon beim Tor-Drücken festgehalten (Hotkey sofort, max. ~1 s nach dem Drücken), abgespielt wird er erst nach dem Übergang – dafür muss die Replay-Quelle „beim Einblenden neu starten“ und vorher nicht sichtbar sein.
 
 **Notschalter:** Im Website-Admin (gleicher Bereich) gibt es den Schalter „Auto-Replay bei Toren“. Er wirkt in ~5 s auf beiden Feldern. Ist OBS nicht verbunden, läuft das Overlay ganz normal ohne Replay weiter.
 

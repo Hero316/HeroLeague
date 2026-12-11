@@ -45,7 +45,8 @@ import { GAME_MINUTES } from '../lib/matchTiming';
 //   obs=4455        Port von obs-websocket dieses OBS (Feld 1: 4455, Feld 2: 4456)
 //   pw=…            Passwort von obs-websocket (nur lokal in OBS eintragen)
 //   rdur=9          Länge der Wiederholung in Sekunden (Standard 9)
-//   rpre=1.5        so lange läuft nach dem Tor noch live (Jubel), Standard 1,5
+//   rpre=4          so lange läuft nach dem Tor noch live (Jubel), Standard 4 s.
+//                   Der Replay-Ausschnitt wird trotzdem SOFORT beim Tor festgehalten.
 //   rscene=Replay   Szenen „Replay 1" und „Replay 2"
 //   rsrc=Replay-Quelle   Quellen „Replay-Quelle 1" und „Replay-Quelle 2"
 //   rhk=ReplaySource.Replay   Hotkey-Name „Wiederholung laden" des Plugins
@@ -112,7 +113,7 @@ function params() {
     obsPort: obsPort > 0 && obsPort < 65536 ? obsPort : 0,
     pw: q.get('pw') || '',
     rdur: num('rdur', 9, 2, 40),
-    rpre: num('rpre', 1.5, 0, 10),
+    rpre: num('rpre', 4, 0, 10),
     rscene: q.get('rscene') || 'Replay',
     rsrc: q.get('rsrc') || 'Replay-Quelle',
     rhk: q.get('rhk') || 'ReplaySource.Replay',
@@ -1264,11 +1265,13 @@ export default function ObsOverlay() {
   const ctx = useRef({ P, obs, replayMode });
   ctx.current = { P, obs, replayMode };
 
-  const showGoal = useCallback((g: GoalInfo) => {
+  // `holdMs`: Mit Replay bleibt die Tor-Tafel die ganze Jubelzeit stehen und geht
+  // erst unter dem Logo-Wisch weg (Zeitlimit nur als Sicherheitsnetz).
+  const showGoal = useCallback((g: GoalInfo, holdMs = 4500) => {
     setShownScore({ home: g.home, away: g.away });
     setFlash(g);
     clearTimeout(flashTimer.current);
-    flashTimer.current = setTimeout(() => setFlash(null), 4500);
+    flashTimer.current = setTimeout(() => setFlash(null), holdMs);
   }, []);
 
   // ---- Auto-Replay ---------------------------------------------------------
@@ -1328,7 +1331,7 @@ export default function ObsOverlay() {
     try {
       while (queue.current.length) {
         const ev = queue.current.shift()!;
-        showGoal(ev);
+        showGoal(ev, ev.slot ? Math.max(4500, ctx.current.P.rpre * 1000 + 2500) : 4500);
         if (ev.slot) {
           await sleep(ctx.current.P.rpre * 1000);
           const loaded = await ev.load;
