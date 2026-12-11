@@ -212,8 +212,8 @@ const TOUCHPOINTS = [
   { icon: Globe, title: 'Website', text: 'Auf jeder einzelnen Seite im Partnerbereich, verlinkt zu euch. Jeder Klick auf euer Logo wird gezählt – ihr bekommt die Zahlen.' },
   { icon: Instagram, title: 'Instagram', text: 'Reels, Spieltag-Posts, Stories: Partner werden genannt und markiert – genau da, wo die Reichweite entsteht.' },
   { icon: Trophy, title: 'Awards', text: 'Spieler des Spieltags, Torwart des Spieltags oder Starting Five – die Momente, die geteilt werden. Präsentiert von Partnern.' },
-  { icon: Flame, title: 'Events', text: 'Saisonstart, Siegerehrung, Grillabend: Wir bringen Teams und Partner an einen Tisch – wie beim Grillabend mit Florian Hinterheller (DVAG).' },
-  { icon: Shirt, title: 'Trikots', text: 'Als Teampartner steht ihr auf dem Trikot eines Teams – auf dem Platz, in jedem Foto und jedem Highlight.' },
+  { icon: Flame, title: 'Events', hideMobile: true, text: 'Saisonstart, Siegerehrung, Grillabend: Wir bringen Teams und Partner an einen Tisch – wie beim Grillabend mit Florian Hinterheller (DVAG).' },
+  { icon: Shirt, title: 'Trikots', hideMobile: true, text: 'Als Teampartner steht ihr auf dem Trikot eines Teams – auf dem Platz, in jedem Foto und jedem Highlight.' },
 ];
 
 const STEPS = [
@@ -652,7 +652,7 @@ export default function PartnerLanding({ teams, matches, players, highlights, on
             </Reveal>
             <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
               {TOUCHPOINTS.map((t, i) => (
-                <Reveal key={t.title} delay={0.06 * i}>
+                <Reveal key={t.title} delay={0.06 * i} className={t.hideMobile ? 'hidden sm:block' : ''}>
                   <div className="group h-full rounded-[24px] border border-white/10 bg-white/[.03] p-6 sm:p-7 transition-colors hover:border-[#F2C14E]/40 hover:bg-[#F2C14E]/[.05]">
                     <div className="w-12 h-12 rounded-2xl grid place-items-center transition-transform group-hover:scale-110 group-hover:-rotate-6" style={{ background: 'rgba(242,193,78,.12)', color: P.gold }}>
                       <t.icon className="w-6 h-6" />
