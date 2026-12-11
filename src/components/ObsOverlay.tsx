@@ -1,9 +1,9 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, animate, motion, useMotionValue, useTransform } from 'motion/react';
+import { AnimatePresence, motion, useAnimate } from 'motion/react';
 import { Instagram } from 'lucide-react';
 import type { EventArchive, EventConfig, Match, Player, Team } from '../types';
 import { apiFetch } from '../lib/api';
-import { TeamCrest, useMatchClock, readable } from './ui';
+import { TeamCrest, useMatchClock } from './ui';
 import { GAME_MINUTES } from '../lib/matchTiming';
 
 // ===========================================================================
@@ -464,50 +464,15 @@ interface GoalInfo {
   player?: string;
 }
 
-// Tor im Scoreboard: Teamfarbe wischt einmal ruhig von links drüber („TOR" +
-// Wappen + Team), dann gibt sie den neuen Spielstand frei. Kein Gehüpfe.
-function GoalFlash({ g, vis }: { g: GoalInfo; vis: (n: string) => Visual | undefined }) {
-  const base = vis(g.team)?.color || ACCENT;
-  return (
-    <motion.div
-      initial={{ clipPath: 'inset(0 100% 0 0)' }}
-      animate={{ clipPath: 'inset(0 0% 0 0)' }}
-      exit={{ clipPath: 'inset(0 0 0 100%)', transition: { duration: 0.5, ease: [0.65, 0, 0.35, 1] } }}
-      transition={{ duration: 0.5, ease: [0.65, 0, 0.35, 1] }}
-      className="absolute inset-0 z-10 flex items-center gap-4 px-5 overflow-hidden"
-      style={{ background: `linear-gradient(100deg, ${base} 0%, ${base} 45%, rgba(6,14,15,.96) 100%)` }}
-    >
-      {/* feine Lichtkante, die einmal mitläuft */}
-      <motion.span
-        initial={{ x: '-30%' }}
-        animate={{ x: '360%' }}
-        transition={{ duration: 1.2, delay: 0.25, ease: [0.4, 0, 0.2, 1] }}
-        className="absolute inset-y-0 w-1/4"
-        style={{ background: 'linear-gradient(100deg, transparent, rgba(255,255,255,.35), transparent)' }}
-      />
-      <motion.div initial={{ opacity: 0, x: -14 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.45, delay: 0.3, ease: EASE }} className="relative shrink-0">
-        <Crest name={g.team} v={vis(g.team)} />
-      </motion.div>
-      <motion.span
-        initial={{ opacity: 0, letterSpacing: '0.05em' }}
-        animate={{ opacity: 1, letterSpacing: '0.32em' }}
-        transition={{ duration: 0.9, delay: 0.3, ease: EASE }}
-        className="relative font-display font-black uppercase text-white text-[40px] leading-none"
-        style={{ textShadow: '0 2px 12px rgba(0,0,0,.35)' }}
-      >
-        Tor
-      </motion.span>
-      <motion.span
-        initial={{ opacity: 0, x: 16 }}
-        animate={{ opacity: 1, x: 0 }}
-        transition={{ duration: 0.45, delay: 0.5, ease: EASE }}
-        className="relative ml-auto min-w-0 truncate font-display font-black uppercase tracking-tight text-white text-[26px] leading-none"
-      >
-        {g.team}
-      </motion.span>
-    </motion.div>
-  );
-}
+// Tor: Die Anzeigetafel SELBST dreht sich zur Tor-Tafel (alles rollt nach oben
+// raus, Tor-Tafel in Teamfarbe rollt von unten rein) und nach ein paar Sekunden
+// genauso sauber zurück – mit neuem Spielstand. Keine zusätzliche Einblendung.
+const ROLL = { duration: 0.55, ease: [0.76, 0, 0.24, 1] } as const;
+// Varianten (statt Objekt-Ziele), damit Neu-Renders die Rückroll-Animation nicht neu starten.
+const BUG_ROLL = {
+  away: { y: '-100%', opacity: 0 },
+  home: { y: ['100%', '0%'], opacity: [0, 1] },
+};
 
 function Scorebug({
   m,
@@ -524,6 +489,11 @@ function Scorebug({
   score: { home: number; away: number };
   flash: GoalInfo | null;
 }) {
+  const base = flash ? vis(flash.team)?.color || ACCENT : ACCENT;
+  // Beim Rausrollen den alten Stand zeigen – der neue kommt mit dem Zurückrollen.
+  const kept = useRef(score);
+  if (!flash) kept.current = score;
+  const bugScore = flash ? kept.current : score;
   return (
     <motion.div
       initial={{ opacity: 0, y: -24, filter: 'blur(6px)' }}
@@ -532,37 +502,63 @@ function Scorebug({
       transition={{ duration: 0.6, ease: EASE }}
       className="inline-flex flex-col"
     >
-      <div className="relative inline-flex items-stretch rounded-2xl overflow-hidden border border-white/15 bg-[rgba(6,14,15,.88)] shadow-[0_18px_50px_-12px_rgba(0,0,0,.9)]">
-        <div className="flex items-center gap-3 pl-4 pr-3 py-3">
-          <Crest name={m.home} v={vis(m.home)} />
-          <span className="font-display font-black uppercase tracking-tight text-white text-[26px] leading-none truncate max-w-[300px]">{m.home}</span>
-        </div>
-        <div className="relative flex items-center justify-center px-4 min-w-[112px] overflow-hidden" style={{ background: `linear-gradient(180deg, ${ACCENT}, #14A594)` }}>
-          <AnimatePresence mode="popLayout" initial={false}>
-            <motion.span
-              key={`${score.home}-${score.away}`}
-              initial={{ y: '110%', opacity: 0 }}
-              animate={{ y: '0%', opacity: 1 }}
-              exit={{ y: '-110%', opacity: 0 }}
-              transition={{ duration: 0.45, ease: [0.65, 0, 0.35, 1] }}
-              className="font-display font-black tabular-nums text-[#04120d] text-[40px] leading-none"
-            >
-              {score.home}<span className="mx-1.5 opacity-60">:</span>{score.away}
-            </motion.span>
-          </AnimatePresence>
-        </div>
-        <div className="flex items-center gap-3 pl-3 pr-4 py-3">
-          <span className="font-display font-black uppercase tracking-tight text-white text-[26px] leading-none truncate max-w-[300px]">{m.away}</span>
-          <Crest name={m.away} v={vis(m.away)} />
-        </div>
-        {final ? (
-          <div className="flex items-center px-5 bg-white/[.06]">
-            <span className="text-[14px] font-sans font-black uppercase tracking-[2px] text-white/80">Endstand</span>
+      <div className="relative inline-flex rounded-2xl overflow-hidden border border-white/15 bg-[rgba(6,14,15,.88)] shadow-[0_18px_50px_-12px_rgba(0,0,0,.9)]">
+        {/* normale Anzeigetafel */}
+        <motion.div
+          initial={false}
+          variants={BUG_ROLL}
+          animate={flash ? 'away' : 'home'}
+          transition={ROLL}
+          className="inline-flex items-stretch"
+        >
+          <div className="flex items-center gap-3 pl-4 pr-3 py-3">
+            <Crest name={m.home} v={vis(m.home)} />
+            <span className="font-display font-black uppercase tracking-tight text-white text-[26px] leading-none truncate max-w-[300px]">{m.home}</span>
           </div>
-        ) : (
-          <Clock m={m} />
-        )}
-        <AnimatePresence>{flash && <GoalFlash key={flash.id} g={flash} vis={vis} />}</AnimatePresence>
+          <div className="relative flex items-center justify-center px-4 min-w-[112px]" style={{ background: `linear-gradient(180deg, ${ACCENT}, #14A594)` }}>
+            <span className="font-display font-black tabular-nums text-[#04120d] text-[40px] leading-none">
+              {bugScore.home}<span className="mx-1.5 opacity-60">:</span>{bugScore.away}
+            </span>
+          </div>
+          <div className="flex items-center gap-3 pl-3 pr-4 py-3">
+            <span className="font-display font-black uppercase tracking-tight text-white text-[26px] leading-none truncate max-w-[300px]">{m.away}</span>
+            <Crest name={m.away} v={vis(m.away)} />
+          </div>
+          {final ? (
+            <div className="flex items-center px-5 bg-white/[.06]">
+              <span className="text-[14px] font-sans font-black uppercase tracking-[2px] text-white/80">Endstand</span>
+            </div>
+          ) : (
+            <Clock m={m} />
+          )}
+        </motion.div>
+
+        {/* dieselbe Tafel als Tor-Tafel */}
+        <AnimatePresence>
+          {flash && (
+            <motion.div
+              key={flash.id}
+              initial={{ y: '100%' }}
+              animate={{ y: '0%' }}
+              exit={{ y: '-100%' }}
+              transition={ROLL}
+              className="absolute inset-0 flex items-center gap-4 pl-4 pr-3"
+              style={{ background: `linear-gradient(100deg, ${base} 0%, ${base} 55%, rgba(6,14,15,.95) 100%)` }}
+            >
+              <Crest name={flash.team} v={vis(flash.team)} />
+              <span className="font-display font-black uppercase text-white text-[40px] leading-none tracking-[0.3em]" style={{ textShadow: '0 2px 12px rgba(0,0,0,.35)' }}>
+                Tor
+              </span>
+              <span className="min-w-0 flex-1 flex flex-col leading-none">
+                <span className="truncate font-display font-black uppercase tracking-tight text-white text-[24px]">{flash.team}</span>
+                {flash.player && <span className="mt-1 truncate text-[15px] font-sans font-bold text-white/85">{flash.player}</span>}
+              </span>
+              <span className="shrink-0 font-display font-black tabular-nums text-[34px] leading-none px-3 py-1.5 rounded-xl text-[#04120d]" style={{ background: `linear-gradient(180deg, ${ACCENT}, #14A594)` }}>
+                {flash.home}<span className="mx-1 opacity-60">:</span>{flash.away}
+              </span>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
       <RoundLabel text={label} />
     </motion.div>
@@ -575,32 +571,6 @@ function RoundLabel({ text }: { text: string }) {
       <img src="/assets/hero-league-logo.png" alt="" className="h-4 w-auto" />
       <span className="text-[12px] font-sans font-black uppercase tracking-[2px] text-white/75">{text}</span>
     </div>
-  );
-}
-
-// Tor-Leiste unter dem Scoreboard: fährt ruhig heraus, steht ein paar Sekunden.
-function GoalStrip({ g, vis }: { g: GoalInfo; vis: (n: string) => Visual | undefined }) {
-  const base = vis(g.team)?.color || ACCENT;
-  const glow = readable(base);
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: -10, clipPath: 'inset(0 0 100% 0 round 12px)' }}
-      animate={{ opacity: 1, y: 0, clipPath: 'inset(0 0 0% 0 round 12px)' }}
-      exit={{ opacity: 0, y: -10, clipPath: 'inset(0 0 100% 0 round 12px)' }}
-      transition={{ duration: 0.5, ease: EASE }}
-      className="inline-flex items-stretch rounded-xl overflow-hidden border border-white/12 bg-[rgba(6,14,15,.9)] shadow-[0_12px_30px_-12px_rgba(0,0,0,.9)]"
-    >
-      <span className="w-1.5 shrink-0" style={{ background: base }} />
-      <span className="flex items-center gap-3 px-4 py-2">
-        <span className="text-[12px] font-sans font-black uppercase tracking-[3px]" style={{ color: glow }}>Tor</span>
-        <Crest name={g.team} v={vis(g.team)} />
-        <span className="font-display font-black uppercase tracking-tight text-white text-[20px] leading-none">{g.team}</span>
-        {g.player && <span className="text-[17px] font-sans font-bold text-white/80 whitespace-nowrap">· {g.player}</span>}
-        <span className="ml-1 font-display font-black tabular-nums text-[20px] leading-none px-2.5 py-1 rounded-lg text-[#04120d]" style={{ background: `linear-gradient(180deg, ${ACCENT}, #14A594)` }}>
-          {g.home}<span className="mx-1 opacity-60">:</span>{g.away}
-        </span>
-      </span>
-    </motion.div>
   );
 }
 
@@ -815,6 +785,26 @@ function Photo({ name, url, size }: { name: string; url?: string; size: number }
 // Aufstellung beim Anpfiff: läuft EINMAL komplett von rechts nach links durch –
 // so lange, bis beide Kader vollständig zu sehen waren – dann `onDone`.
 const LINEUP_SPEED = 170; // px pro Sekunde
+const STAGE_W = 1920;
+const STAGE_H = 1080;
+
+// Die Einblendung ist für 1920×1080 gebaut. In OBS ist das genau die Quelle;
+// in der Vorschau (Handy/Laptop) wird die ganze Bühne passend verkleinert.
+function useStageFit(): { k: number; x: number; y: number } {
+  const calc = () => {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const k = Math.min(w / STAGE_W, h / STAGE_H);
+    return { k, x: (w - STAGE_W * k) / 2, y: (h - STAGE_H * k) / 2 };
+  };
+  const [fit, setFit] = useState(calc);
+  useEffect(() => {
+    const on = () => setFit(calc());
+    window.addEventListener('resize', on);
+    return () => window.removeEventListener('resize', on);
+  }, []);
+  return fit;
+}
 
 function LineupBar({ m, vis, onDone }: { m: OverlayMatch; vis: (n: string) => Visual | undefined; onDone: () => void }) {
   const rowRef = useRef<HTMLDivElement>(null);
@@ -828,7 +818,7 @@ function LineupBar({ m, vis, onDone }: { m: OverlayMatch; vis: (n: string) => Vi
   useLayoutEffect(() => {
     if (empty) return;
     const w = rowRef.current?.scrollWidth ?? 0;
-    const vw = window.innerWidth;
+    const vw = STAGE_W;
     if (!w) return;
     setRun({ from: vw, to: -w, dur: (vw + w) / LINEUP_SPEED });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -935,91 +925,59 @@ function ReplayBadge({ team, vis }: { team?: string; vis: (n: string) => Visual 
   );
 }
 
-// ---------------------------------------------------------------------------
-// Replay-Übergang: Hero-League-Logo fliegt auf einer Tafel herein, dann wird
-// durch das „O" hindurchgezoomt (das „O" ist ein Loch in der Tafel → dahinter
-// erscheint schon die Wiederholung). Raus genau rückwärts.
-// Koordinaten: 1920×1080 (OBS-Browserquelle). Das Loch ist die Innenform des
-// „O" aus /assets/hero-league-logo.png (718×411), passend skaliert.
-// ---------------------------------------------------------------------------
-const LOGO_W = 900;
-const LOGO_K = LOGO_W / 718;
-const LOGO_H = 411 * LOGO_K;
-const LOGO_X = (1920 - LOGO_W) / 2;
-const LOGO_Y = (1080 - LOGO_H) / 2;
-const O_CX = 597.9 * LOGO_K + LOGO_X;
-const O_CY = 153 * LOGO_K + LOGO_Y;
-const O_RAW =
-  '631,153 629,155 627,157 627,159 625,160 624,162 623,164 623,165 622,167 620,168 619,169 619,171 617,172 616,174 615,176 614,177 612,178 611,179 610,181 608,183 606,184 605,187 603,188 600,190 598,194 595,196 592,199 588,204 583,208 578,211 572,216 564,223 556,226 545,232 540,229 543,216 544,207 546,198 550,190 552,184 553,179 555,174 558,170 559,166 561,163 561,160 564,158 565,155 565,153 567,151 568,149 568,147 569,145 571,144 572,142 572,140 573,139 575,138 575,136 577,134 578,133 579,132 580,130 581,128 582,126 584,125 585,122 587,120 589,118 590,115 593,113 595,111 598,108 601,104 605,100 609,96 614,92 620,87 625,88 630,88 636,88 641,89 646,91 651,92 654,97 655,103 655,109 653,116 651,122 648,128 645,134 641,138 639,142 637,145 634,148 632,151';
-const O_HOLE =
-  'M' +
-  O_RAW.split(' ')
-    .map((p) => {
-      const [x, y] = p.split(',').map(Number);
-      return `${(x * LOGO_K + LOGO_X).toFixed(1)} ${(y * LOGO_K + LOGO_Y).toFixed(1)}`;
-    })
-    .join(' L') +
-  ' Z';
-const PLATE = 'M-120 -400 L2240 -400 L2040 1480 L-320 1480 Z';
-const EDGE_R = 'M2240 -400 L2300 -400 L2100 1480 L2040 1480 Z';
-const EDGE_L = 'M-180 -400 L-120 -400 L-320 1480 L-380 1480 Z';
-const ZOOM = 70;
-
+// Replay-Übergang: schneller, schräger Wisch in Vereinsfarben mit Logo in der
+// Mitte. Deckt das Bild kurz ganz ab – genau dann schaltet OBS die Szene um –
+// und wischt weiter nach rechts raus. Nur Verschiebungen (GPU), kein Zoom.
 export interface ReplayWipeHandle {
   run: (kind: 'in' | 'out', onCovered: () => Promise<void> | void) => Promise<void>;
 }
 
+const WIPE_EASE_IN = [0.7, 0, 0.84, 0] as const;
+const WIPE_EASE_OUT = [0.16, 1, 0.3, 1] as const;
+
 const ReplayWipe = forwardRef<ReplayWipeHandle>(function ReplayWipe(_props, ref) {
   const [shown, setShown] = useState(false);
-  const x = useMotionValue(-2500);
-  const s = useMotionValue(1);
-  const transform = useTransform([x, s], ([tx, ts]) => `translate(${tx} 0) translate(${O_CX} ${O_CY}) scale(${ts}) translate(${-O_CX} ${-O_CY})`);
+  const [label, setLabel] = useState('');
+  const [scope, run] = useAnimate();
 
   useImperativeHandle(ref, () => ({
     run: async (kind, onCovered) => {
-      if (kind === 'in') {
-        x.set(-2500);
-        s.set(1);
-        setShown(true);
-        await animate(x, 0, { duration: 0.42, ease: [0.16, 1, 0.3, 1] });
-        await onCovered();
-        await sleep(140);
-        await animate(s, ZOOM, { duration: 0.55, ease: [0.7, 0, 0.84, 0] });
-        setShown(false);
-      } else {
-        x.set(0);
-        s.set(ZOOM);
-        setShown(true);
-        await animate(s, 1, { duration: 0.5, ease: [0.16, 1, 0.3, 1] });
-        await onCovered();
-        await sleep(140);
-        await animate(x, 2500, { duration: 0.4, ease: [0.7, 0, 0.84, 0] });
-        setShown(false);
-      }
+      setLabel(kind === 'in' ? 'Replay' : '');
+      run('.hl-w', { x: '-115%', skewX: -14 }, { duration: 0 });
+      run('.hl-w-logo', { opacity: 0, scale: 0.92 }, { duration: 0 });
+      setShown(true);
+      // rein: Tafel mit türkiser Kante wischt von links über das Bild
+      await Promise.all([
+        run('.hl-w', { x: '0%' }, { duration: 0.38, ease: WIPE_EASE_OUT }),
+        run('.hl-w-logo', { opacity: 1, scale: 1 }, { duration: 0.3, ease: WIPE_EASE_OUT, delay: 0.16 }),
+      ]);
+      await onCovered();
+      await sleep(240);
+      // raus: weiter nach rechts
+      await Promise.all([
+        run('.hl-w-logo', { opacity: 0, scale: 1.04 }, { duration: 0.18, ease: WIPE_EASE_IN }),
+        run('.hl-w', { x: '115%' }, { duration: 0.38, ease: WIPE_EASE_IN, delay: 0.05 }),
+      ]);
+      setShown(false);
     },
   }));
 
   return (
-    <svg
-      className="absolute inset-0 w-full h-full z-50"
-      viewBox="0 0 1920 1080"
-      preserveAspectRatio="xMidYMid slice"
-      style={{ visibility: shown ? 'visible' : 'hidden' }}
-    >
-      <defs>
-        <linearGradient id="hl-plate" x1="0" y1="0" x2="1920" y2="1080" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#0B2A2C" />
-          <stop offset="0.55" stopColor="#061214" />
-          <stop offset="1" stopColor="#03090A" />
-        </linearGradient>
-      </defs>
-      <motion.g transform={transform}>
-        <path d={`${PLATE} ${O_HOLE}`} fill="url(#hl-plate)" fillRule="evenodd" />
-        <path d={EDGE_R} fill={ACCENT} />
-        <path d={EDGE_L} fill={ACCENT} />
-        <image href="/assets/hero-league-logo.png" x={LOGO_X} y={LOGO_Y} width={LOGO_W} height={LOGO_H} />
-      </motion.g>
-    </svg>
+    <div ref={scope} className="absolute inset-0 z-50 overflow-hidden" style={{ visibility: shown ? 'visible' : 'hidden' }}>
+      <div
+        className="hl-w absolute -inset-y-[10%] -left-[25%] w-[150%]"
+        style={{ background: 'linear-gradient(100deg, #0B2A2C 0%, #061214 55%, #03090A 100%)' }}
+      >
+        <span className="absolute inset-y-0 left-0 w-[34px]" style={{ background: ACCENT }} />
+        <span className="absolute inset-y-0 right-0 w-[34px]" style={{ background: ACCENT }} />
+        <span className="absolute inset-y-0 right-[46px] w-[8px] opacity-60" style={{ background: ACCENT }} />
+        <span className="absolute inset-y-0 left-[46px] w-[8px] opacity-60" style={{ background: ACCENT }} />
+      </div>
+      <div className="hl-w-logo absolute inset-0 flex flex-col items-center justify-center gap-5" style={{ opacity: 0 }}>
+        <img src="/assets/hero-league-logo.png" alt="" className="w-[560px] h-auto drop-shadow-[0_12px_40px_rgba(0,0,0,.6)]" />
+        {label && <span className="font-display font-black uppercase text-white/90 text-[34px] leading-none tracking-[0.5em] pl-[0.5em]">{label}</span>}
+      </div>
+    </div>
   );
 });
 
@@ -1212,15 +1170,15 @@ export default function ObsOverlay() {
 
   // --- Ereignisse: Tor, Anpfiff (Aufstellung), Abpfiff (Endstand) -------------
   const [flash, setFlash] = useState<GoalInfo | null>(null);
-  const [strip, setStrip] = useState<GoalInfo | null>(null);
   const [busy, setBusy] = useState(false);
   const [shownScore, setShownScore] = useState<{ home: number; away: number } | null>(null);
+  // Zuletzt verarbeiteter Stand – so erscheint ein neues Tor nie schon VOR der Tor-Tafel.
+  const [base, setBase] = useState<{ key: string; home: number; away: number } | null>(null);
   const [replayTeam, setReplayTeam] = useState<string | null>(null);
   const [lineup, setLineup] = useState(false);
   const [finalMatch, setFinalMatch] = useState<OverlayMatch | null>(null);
   const prev = useRef<{ key: string; home: number; away: number; scorers: number } | null>(null);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const stripTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const lineupTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const finalTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const goalSeq = useRef(0);
@@ -1236,10 +1194,7 @@ export default function ObsOverlay() {
     setShownScore({ home: g.home, away: g.away });
     setFlash(g);
     clearTimeout(flashTimer.current);
-    flashTimer.current = setTimeout(() => setFlash(null), 2600);
-    setStrip(g);
-    clearTimeout(stripTimer.current);
-    stripTimer.current = setTimeout(() => setStrip(null), 8000);
+    flashTimer.current = setTimeout(() => setFlash(null), 4500);
   }, []);
 
   // ---- Auto-Replay ---------------------------------------------------------
@@ -1267,6 +1222,7 @@ export default function ObsOverlay() {
     }
     let switched = !o;
     await wipe.run('in', async () => {
+      setFlash(null);
       if (!o) return;
       try {
         await o.call('SetCurrentProgramScene', { sceneName: `${p.rscene} ${slot}` });
@@ -1277,7 +1233,6 @@ export default function ObsOverlay() {
     });
     if (switched) {
       setLineup(false);
-      setFlash(null);
       setReplayTeam(team);
       await sleep(p.rdur * 1000);
       setReplayTeam(null);
@@ -1361,9 +1316,9 @@ export default function ObsOverlay() {
     if (!p || p.key !== live.key) {
       // Neues Live-Spiel → Aufstellung einblenden, kein altes Tor feiern.
       prev.current = { key: live.key, home: live.homeScore, away: live.awayScore, scorers: live.scorers.length };
+      setBase({ key: live.key, home: live.homeScore, away: live.awayScore });
       setFinalMatch(null);
       setFlash(null);
-      setStrip(null);
       dropQueued();
       setLineup(true);
       clearTimeout(lineupTimer.current);
@@ -1385,17 +1340,17 @@ export default function ObsOverlay() {
         return keep;
       });
     } else if (newScorer) {
-      // Torschütze kommt nach (Tracking) → Tor-Leiste mit Namen ergänzen.
-      setStrip((g) => (g && norm(g.team) === norm(newScorer.team) ? { ...g, player: newScorer.player } : g));
+      // Torschütze kommt nach (Tracking) → Tor-Tafel mit Namen ergänzen.
+      setFlash((g) => (g && norm(g.team) === norm(newScorer.team) ? { ...g, player: newScorer.player } : g));
     }
     prev.current = { key: live.key, home: live.homeScore, away: live.awayScore, scorers: live.scorers.length };
+    setBase({ key: live.key, home: live.homeScore, away: live.awayScore });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [live, candidates, queueGoal]);
 
   useEffect(
     () => () => {
       clearTimeout(flashTimer.current);
-      clearTimeout(stripTimer.current);
       clearTimeout(lineupTimer.current);
       clearTimeout(finalTimer.current);
     },
@@ -1408,7 +1363,9 @@ export default function ObsOverlay() {
   const score = live
     ? busy && shownScore
       ? shownScore
-      : { home: live.homeScore, away: live.awayScore }
+      : base && base.key === live.key
+        ? base
+        : { home: live.homeScore, away: live.awayScore }
     : { home: shown?.homeScore ?? 0, away: shown?.awayScore ?? 0 };
   const label = testMatch ? `Vorschau · Spieltag 4 · Feld ${feld}` : shown ? `${shown.round} · Feld ${feld}` : `Feld ${feld}`;
 
@@ -1447,10 +1404,15 @@ export default function ObsOverlay() {
     return later ? <NextDayPanel key="next-day" m={later} /> : null;
   })();
 
+  const fit = useStageFit();
   const sc = (origin: string) => ({ transform: scale !== 1 ? `scale(${scale})` : undefined, transformOrigin: origin });
 
   return (
-    <div className="fixed inset-0 overflow-hidden pointer-events-none select-none text-white font-sans">
+    <div className="fixed inset-0 overflow-hidden pointer-events-none select-none" style={{ background: P.bg ? '#000' : undefined }}>
+    <div
+      className="absolute overflow-hidden text-white font-sans"
+      style={{ width: STAGE_W, height: STAGE_H, left: fit.x, top: fit.y, transform: fit.k !== 1 ? `scale(${fit.k})` : undefined, transformOrigin: 'top left' }}
+    >
       {P.bg && <img src="/assets/hero-stadium.webp" alt="" className="absolute inset-0 w-full h-full object-cover" />}
       <div className="absolute inset-0" style={sc(pos === 'tr' ? 'top right' : 'top left')}>
         <div className={`absolute top-10 ${pos === 'tr' ? 'right-10 flex-row-reverse' : 'left-10'} flex items-start gap-3`}>
@@ -1463,7 +1425,6 @@ export default function ObsOverlay() {
                 idlePanel
               )}
             </AnimatePresence>
-            <AnimatePresence>{strip && live && !replayTeam && <GoalStrip key={`gs-${strip.id}`} g={strip} vis={vis} />}</AnimatePresence>
             {/* Live-Stand des anderen Feldes (klein, ohne Tor-Animation) */}
             <AnimatePresence>
               {otherLive.map((m) => (
@@ -1472,7 +1433,7 @@ export default function ObsOverlay() {
             </AnimatePresence>
           </div>
           <AnimatePresence>
-            {live && showNext && tickerOn && !flash && !strip && !replayTeam && nextToday.length > 0 && (
+            {live && showNext && tickerOn && !flash && !replayTeam && nextToday.length > 0 && (
               <NextTicker key="next-ticker" items={nextToday} vis={vis} side={pos} />
             )}
           </AnimatePresence>
@@ -1506,6 +1467,7 @@ export default function ObsOverlay() {
       )}
 
       <ReplayWipe ref={wipeRef} />
+    </div>
     </div>
   );
 }
