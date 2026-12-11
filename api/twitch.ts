@@ -145,6 +145,17 @@ const saveStreams = requirePermission('channels')(async (req: VercelRequest, res
   return res.json(cfg);
 });
 
+// Auto-Replay (OBS-Einblendung): Notschalter – ein Klick im Admin schaltet die
+// automatische Tor-Wiederholung auf beiden Feldern aus. Lesen öffentlich (Overlay).
+const saveReplay = requirePermission('channels')(async (req: VercelRequest, res: VercelResponse) => {
+  const cfg = { enabled: Boolean((req.body ?? {}).enabled) };
+  await sql`
+    INSERT INTO settings (key, value) VALUES ('replay', ${JSON.stringify(cfg)}::jsonb)
+    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
+  `;
+  return res.json(cfg);
+});
+
 const saveLeagueStreams = requirePermission('channels')(async (req: VercelRequest, res: VercelResponse) => {
   const b = req.body ?? {};
   const cfg = {
@@ -514,6 +525,11 @@ const saveEventMatch = requireMatchWrite(async (req: VercelRequest, res: VercelR
   if ('bestPlayers' in patch) m.bestPlayers = mapAwards(patch.bestPlayers);
   if ('goalkeepers' in patch) m.goalkeepers = mapAwards(patch.goalkeepers);
   if ('absentees' in patch) m.absentees = mapAwards(patch.absentees);
+  // Schiri: Spiel auf ein anderes Feld verlegen (Overlay/Stream folgen sofort).
+  if ('field' in patch) {
+    const f = Number(patch.field);
+    if (Number.isInteger(f) && f >= 1 && f <= 9) m.field = f;
+  }
   if ('durationMinutes' in patch) {
     const d = Number(patch.durationMinutes);
     if (Number.isFinite(d)) m.durationMinutes = Math.max(1, Math.min(120, Math.trunc(d)));
@@ -934,6 +950,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const rows = await sql`SELECT value FROM settings WHERE key = 'streams'`;
         return res.json(rows[0]?.value ?? DEFAULT_STREAMS);
       }
+      if (resource === 'replay') {
+        const rows = await sql`SELECT value FROM settings WHERE key = 'replay'`;
+        return res.json(rows[0]?.value ?? { enabled: true });
+      }
       if (resource === 'leagueStreams') {
         const rows = await sql`SELECT value FROM settings WHERE key = 'leagueStreams'`;
         return res.json(rows[0]?.value ?? DEFAULT_LEAGUE_STREAMS);
@@ -1011,6 +1031,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (resource === 'social') return saveSocial(req, res);
       if (resource === 'streams') return saveStreams(req, res);
       if (resource === 'leagueStreams') return saveLeagueStreams(req, res);
+      if (resource === 'replay') return saveReplay(req, res);
       if (resource === 'partners') return savePartners(req, res);
       if (resource === 'team-sponsors') return saveTeamSponsors(req, res);
       if (resource === 'event') return saveEvent(req, res);

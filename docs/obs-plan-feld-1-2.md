@@ -1,0 +1,82 @@
+# OBS-Plan Feld 1 & 2 – Auftrag für den OBS-PC (Stand 11.12.2026)
+
+Diesen Text komplett an den Claude-Chat geben, der auf dem Streaming-Rechner OBS einrichtet.
+Ziel: **bis Fr 18.12. fertig und getestet**, Einsatz am Spieltag 4 (20.12.).
+
+Die Website-Seite ist bereits fertig (Overlay-Links, Auto-Replay-Steuerung, Notschalter, Schiri-Cam-Link).
+Hier geht es **nur um OBS auf dem Rechner**. An der Website nichts ändern. Weichen Namen ab, bitte melden, statt die Website anzupassen.
+
+---
+
+## 1. Zwei getrennte OBS – mit einem Klick starten
+
+Problem heute: ein umgebautes OBS streamt beide Felder. Es ist empfindlich und stürzt oft ab. Klickt man während des Streams auf Feld 2, geht alles kaputt.
+
+Neu:
+- **Zwei komplett getrennte OBS-Instanzen**: „OBS Feld 1“ und „OBS Feld 2“, jede mit **eigenem Konfig-Ordner**. Unter Windows geht das mit zwei portablen OBS-Ordnern (`--portable`). Unter macOS braucht es eigene Konfig-Pfade.
+  Wichtig: Der obs-websocket-Port hängt am Konfig-Ordner. Deshalb reichen Profile allein nicht.
+- **Ein Start-Skript** (Windows `.bat` / Mac `.command`) öffnet beide mit `--multi`. Die Fenster sind klar als Feld 1 und Feld 2 erkennbar (Profil- und Szenensammlungs-Name „Feld 1“ / „Feld 2“ stehen im Fenstertitel).
+- Jede Instanz nutzt **nur ihre eigene Capture-Karte**: Feld 1 nur Karte 1, Feld 2 nur Karte 2. Keine Karte doppelt einbinden.
+- Jede Instanz streamt **ganz normal über „Stream starten“**, beide über **Restream mit getrennten Restream-Konten** (Feld 1 → Konto 1, Feld 2 → Konto 2). So laufen beide Felder auf Twitch und YouTube. Stream-Keys nur in OBS eintragen, nirgends speichern oder in den Chat kopieren.
+- Stabilität: Encoder und Bitrate je Instanz so wählen, dass zwei Streams gleichzeitig laufen (Hardware-Encoder bevorzugen, 1080p30 oder 720p60 testen). Browser-Quellen auf das Nötige beschränken. Hängt es weiter, Crash-Logs prüfen.
+- **obs-websocket** in jeder Instanz an (Werkzeuge → WebSocket-Server-Einstellungen):
+  - Feld 1: Port **4455**
+  - Feld 2: Port **4456**
+  - Passwort setzen. Es kommt nur hinten an den Overlay-Link in OBS (`&pw=…`), sonst nirgends hin.
+
+## 2. Szenen je Instanz (gleich aufgebaut, nur Feld-Nummer anders)
+
+Die Links stehen im Website-Admin: Backoffice → Livestream → „OBS-Einblendungen Feld 1 & 2“ (mit Kopier-Knopf).
+Alle Browser-Quellen sind **1920×1080**, liegen ganz oben in der Szene, und „Quelle herunterfahren, wenn nicht sichtbar“ ist **aus**.
+
+| Szene | Inhalt (von unten nach oben) |
+|---|---|
+| **Spielfeld** | Capture-Karte (GoPro, Bild + Ton) · DJI-Mikros (optional, zum Kommentieren) · **Spielfeld-Overlay** |
+| **Live-Cam** | Handykamera · DJI-Mikro · **Spielfeld-Overlay** (dieselbe Quelle, als Verweis eingefügt) |
+| **Schiri-Cam** | Schiri-Kamera · DJI-Ton vom Schiri · **Schiri-Cam-Overlay** |
+| **Replay 1** | Capture-Karte (ganz unten, für Live-Ton und damit der Puffer aktiv bleibt) · **Replay-Quelle 1** · **Spielfeld-Overlay** (Verweis) |
+| **Replay 2** | wie Replay 1, mit **Replay-Quelle 2** |
+
+- Spielfeld-Overlay Feld 1: `https://www.hero-league.de/overlay?feld=1&replay=1&obs=4455&pw=PASSWORT`
+- Spielfeld-Overlay Feld 2: `…?feld=2&replay=1&obs=4456&pw=PASSWORT`
+- Schiri-Cam Feld 1/2: `…/overlay?feld=1&cam=schiri` bzw. `feld=2`
+
+Das Spielfeld-Overlay muss **in allen Szenen dieselbe Quelle** sein (Verweis, nicht Kopie). Nur diese eine Quelle darf `replay=1` haben, sonst läuft das Replay doppelt.
+
+## 3. Auto-Replay (das Wichtigste)
+
+Gewünschter Ablauf: Der Schiri drückt „Tor“. Es läuft 1–2 s live weiter (Jubel). Dann kommt ein Logo-Übergang (Hero-League-Logo fliegt rein, Zoom durchs „O“), danach die Wiederholung in 0,75× mit blinkendem **REPLAY**. Am Ende zoomt es zurück zur vorigen Szene.
+Fällt während eines Replays das nächste Tor, läuft das erste zu Ende, dann kommt der neue Spielstand, dann direkt das zweite Replay.
+
+**Das Overlay steuert das selbst über obs-websocket.** OBS muss nur Folgendes bereitstellen:
+
+1. Plugin **„Replay Source“** (Exeldro) installieren. Es gibt Berichte über Abstürze, also gründlich testen.
+2. Auf die **Capture-Karte** (nicht auf den fertigen Stream!) den **Replay-Filter** (Video + Audio) legen, Puffer **15 s**. Der Puffer muss an der Kamera sitzen, sonst fehlt beim zweiten Tor das Bild.
+3. Zwei Quellen **„Replay-Quelle 1“** und **„Replay-Quelle 2“** (Typ Replay Source), beide mit dieser Capture-Karte als Quelle:
+   - Dauer **8 s** (Schiri drückt 1–3 s nach dem Tor; 8 s decken die ~4 s vor dem Tor sicher ab)
+   - Geschwindigkeit **75 %**
+   - Beim Sichtbarwerden: **neu starten**
+   - Am Ende: **pausieren** (letztes Bild stehen lassen)
+4. Szenen-Übergang für Replay 1/2 und zurück: **Schnitt**. Den Übergang zeichnet das Overlay selbst.
+5. Das Overlay löst beim Tor sofort den Plugin-Hotkey „Wiederholung laden“ für die freie Replay-Quelle aus: `TriggerHotkeyByName` mit `hotkeyName` = `ReplaySource.Replay` und `contextName` = „Replay-Quelle 1“ bzw. „2“. **Bitte mit `GetHotkeyList` prüfen, wie der Hotkey wirklich heißt.** Weicht er ab, im Overlay-Link `&rhk=RICHTIGER_NAME` anhängen.
+6. Länge der Wiederholung auf dem Bildschirm: Standard 9 s (8 s ÷ 0,75 ≈ 10,7 s, gekürzt). Anpassbar mit `&rdur=…`, die Jubelzeit vor dem Übergang mit `&rpre=…` (Standard 1,5 s).
+
+**Notschalter:** Im Website-Admin (gleicher Bereich) gibt es den Schalter „Auto-Replay bei Toren“. Er wirkt in ~5 s auf beiden Feldern. Ist OBS nicht verbunden, läuft das Overlay ganz normal ohne Replay weiter.
+
+## 4. Testen (spätestens Wochenende vor dem 20.12.)
+
+- Im Studio mit dem Testmodus: Overlay-Link + `&test=1&gap=20` fällt alle 20 s ein Testtor. Mit `obs=…&replay=1` schaltet OBS dabei wirklich auf Replay 1/2 und zurück. Unten links zeigt der Testmodus „OBS verbunden“ bzw. „nicht verbunden“.
+- Mit `gap=8` prüfen, dass ein Tor während eines Replays sauber hinten angestellt wird.
+- Stresstest: beide OBS gleichzeitig 60 min streamen (Restream), Replays auslösen. Danach CPU, GPU, ausgelassene Frames und Abstürze notieren.
+- Starlink: Upload im Speedtest messen (zwei Streams brauchen die Summe beider Bitraten plus Reserve). Probestream mit beiden Feldern. Feld 2 muss auf Twitch/YouTube auffindbar sein.
+
+## 5. Stream Deck (später)
+
+Ohne Stream Deck geht es auch so: Szenen per obs-websocket vom Handy steuern, z. B. mit der App **„OBS Blade“** (kostenlos), je eine Verbindung zu Port 4455 und 4456. Ein echtes Stream Deck kann später einfach dazukommen.
+
+## Rückmeldung an Elias
+
+Bitte am Ende kurz auflisten:
+- Was läuft (Start-Skript, beide Streams, Replay, Notschalter).
+- Welche Namen oder Hotkeys abweichen.
+- Was noch fehlt.

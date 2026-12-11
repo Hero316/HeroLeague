@@ -75,6 +75,19 @@ export async function getTeams(): Promise<Team[]> {
   })) as Team[];
 }
 
+// Nur laufende Spiele – leichtgewichtig für die OBS-Einblendung (jede Sekunde).
+export async function getLiveMatches(): Promise<Match[]> {
+  const rows = await sql`
+    SELECT id, season_id AS "seasonId", matchday, home_team_id AS "homeTeamId",
+           away_team_id AS "awayTeamId", home_score AS "homeScore", away_score AS "awayScore",
+           status, date, time, venue, field, slot, import_ref AS "importRef",
+           scorers, live_started_at AS "liveStartedAt", duration_minutes AS "durationMinutes",
+           paused_at AS "pausedAt"
+    FROM matches WHERE status = 'live'
+  `;
+  return rows as Match[];
+}
+
 export async function getMatches(): Promise<Match[]> {
   const rows = await sql`
     SELECT id, season_id AS "seasonId", matchday, home_team_id AS "homeTeamId",

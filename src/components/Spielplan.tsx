@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { Play, Check, RotateCcw, Plus, Minus, Pencil, Save, AlertTriangle, Users, X, Star, Hand, BarChart3 } from 'lucide-react';
+import { Play, Check, RotateCcw, Plus, Minus, Pencil, Save, AlertTriangle, Users, X, Star, Hand, BarChart3, Radio } from 'lucide-react';
 import { Absence, BestPlayer, Goalkeeper, Match, Scorer, Team } from '../types';
 import { TeamCrest, shortDate, useMatchClock, FieldTag } from './ui';
 import { FadeIn } from './anim';
@@ -51,6 +51,7 @@ interface SpielplanProps {
   reportMatchIds?: Set<string>; // Spiele, für die es getrackte Werte gibt
   initialMatchday?: number | null; // aus der Suche: diesen Spieltag direkt zeigen
   onInitialMatchdayConsumed?: () => void;
+  onWatchLive?: (field: number) => void; // laufendes Spiel → direkt zum Livestream dieses Feldes
 }
 
 export default function Spielplan({
@@ -64,6 +65,7 @@ export default function Spielplan({
   reportMatchIds,
   initialMatchday,
   onInitialMatchdayConsumed,
+  onWatchLive,
 }: SpielplanProps) {
   const [editingScores, setEditingScores] = useState<{
     [matchId: string]: { home: string; away: string };
@@ -1106,6 +1108,18 @@ export default function Spielplan({
 
                   {/* Torschützen stehen bewusst NICHT auf der Karte (sonst bei manchen
                       Spielen ja, bei anderen nicht) – sie kommen im Spielbericht. */}
+
+                  {/* Live → direkt zum Livestream dieses Feldes */}
+                  {isLive && onWatchLive && (
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); onWatchLive(match.field || 1); }}
+                      className="mt-3.5 w-full flex items-center justify-center gap-2 py-2.5 rounded-lg bg-hl-red hover:brightness-110 text-[12px] font-sans font-black uppercase tracking-wider text-white transition-all cursor-pointer active:scale-[.98] shadow-[0_8px_24px_-8px_rgba(255,84,66,.7)]"
+                    >
+                      <Radio className="w-4 h-4" />
+                      <span>Live ansehen{match.field ? ` · Feld ${match.field}` : ''}</span>
+                    </button>
+                  )}
 
                   {/* Spielbericht: Torschützen (+ Einzelnoten, wenn getrackt) */}
                   {canOpenReport && (
