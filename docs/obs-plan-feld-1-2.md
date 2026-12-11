@@ -45,7 +45,7 @@ Das Spielfeld-Overlay muss **in allen Szenen dieselbe Quelle** sein (Verweis, ni
 
 ## 3. Auto-Replay (das Wichtigste)
 
-Gewünschter Ablauf: Der Schiri drückt „Tor“. Es läuft 1–2 s live weiter (Jubel). Dann kommt ein Logo-Übergang (Hero-League-Logo fliegt rein, Zoom durchs „O“), danach die Wiederholung in 0,75× mit blinkendem **REPLAY**. Am Ende zoomt es zurück zur vorigen Szene.
+Gewünschter Ablauf: Der Schiri drückt „Tor“. Die Anzeige oben links rollt zur Tor-Tafel und zurück. Es läuft 1–2 s live weiter (Jubel). Dann wischt eine schräge dunkle Tafel mit Logo + „REPLAY“ übers Bild, dahinter schaltet OBS auf die Wiederholung (0,75×, blinkendes **REPLAY**). Am Ende wischt es genauso zurück zur vorigen Szene.
 Fällt während eines Replays das nächste Tor, läuft das erste zu Ende, dann kommt der neue Spielstand, dann direkt das zweite Replay.
 
 **Das Overlay steuert das selbst über obs-websocket.** OBS muss nur Folgendes bereitstellen:
