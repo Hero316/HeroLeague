@@ -1,6 +1,6 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useAnimate } from 'motion/react';
-import { Instagram } from 'lucide-react';
+import { ArrowLeftRight, Instagram } from 'lucide-react';
 import type { EventArchive, EventConfig, Match, Player, Team } from '../types';
 import { apiFetch } from '../lib/api';
 import { TeamCrest, useMatchClock } from './ui';
@@ -38,6 +38,7 @@ import { GAME_MINUTES } from '../lib/matchTiming';
 //   sec=470         (nur mit test=1) Uhr vorspulen, z. B. um die Nachspielzeit zu sehen
 //   idle=1          (nur mit test=1) Vorschau ohne Live-Spiel → „Nächstes Spiel"
 //   nextday=1       (nur mit test=1, idle=1) Vorschau „Nächster Spieltag"
+//   moved=1         (nur mit test=1) Vorschau Hinweis „Feldwechsel"
 //   next=0          „Nächstes Spiel" komplett ausblenden
 //   every=45        während eines Spiels: alle X Sekunden kurz „Nächstes Spiel" (Standard 45)
 //   replay=1        Auto-Replay an (nur EINE Quelle pro OBS damit ausstatten!)
@@ -103,6 +104,7 @@ function params() {
     partner: q.get('partner') !== '0',
     idle: q.get('idle') === '1',
     nextday: q.get('nextday') === '1',
+    moved: q.get('moved') === '1',
     next: q.get('next') !== '0',
     every: num('every', 45, 15, 600),
     // Schiri-Cam steuert OBS nie – sonst liefe das Replay doppelt.
@@ -733,6 +735,46 @@ function OtherFieldLive({ m, vis }: { m: OverlayMatch; vis: (n: string) => Visua
   );
 }
 
+// Hinweis, wenn ein Spiel kurzfristig auf ein anderes Feld verlegt wurde
+// (Schiri-Modus „→ Feld X"). Erscheint auf BEIDEN Feldern für 20 s.
+interface MoveInfo {
+  key: string;
+  home: string;
+  away: string;
+  from: number;
+  to: number;
+}
+
+function FieldMoveNotice({ mv, here, vis }: { mv: MoveInfo; here: number; vis: (n: string) => Visual | undefined }) {
+  const arrived = mv.to === here;
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: -10, scale: 0.97 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={{ opacity: 0, y: -10, scale: 0.97 }}
+      transition={{ duration: 0.5, ease: EASE }}
+      className="inline-flex items-center gap-3 rounded-xl border border-[rgba(255,197,61,.45)] bg-[rgba(6,14,15,.92)] px-4 py-2.5 shadow-[0_12px_30px_-12px_rgba(0,0,0,.9)]"
+    >
+      <span className="flex items-center justify-center w-8 h-8 rounded-lg shrink-0" style={{ background: GOLD }}>
+        <ArrowLeftRight className="w-5 h-5 text-[#120d02]" strokeWidth={2.75} />
+      </span>
+      <span className="flex flex-col leading-none">
+        <span className="text-[11px] font-sans font-black uppercase tracking-[2px]" style={{ color: GOLD }}>
+          Feldwechsel
+        </span>
+        <span className="mt-1 text-[15px] font-sans font-black uppercase tracking-[1px] text-white">
+          {arrived ? `Von Feld ${mv.from} auf Feld ${mv.to}` : `Jetzt auf Feld ${mv.to}`}
+        </span>
+      </span>
+      <Crest name={mv.home} v={vis(mv.home)} />
+      <span className="font-display font-black uppercase text-white text-[19px] leading-none">{mv.home}</span>
+      <span className="text-[13px] font-sans font-black uppercase text-white/50">vs</span>
+      <span className="font-display font-black uppercase text-white text-[19px] leading-none">{mv.away}</span>
+      <Crest name={mv.away} v={vis(mv.away)} />
+    </motion.div>
+  );
+}
+
 function NextTicker({ items, vis, side }: { items: OverlayMatch[]; vis: (n: string) => Visual | undefined; side: 'tl' | 'tr' }) {
   if (!items.length) return null;
   const dir = side === 'tr' ? 1 : -1;
@@ -1085,7 +1127,7 @@ type QueuedGoal = GoalInfo & { slot: 1 | 2 | null; load: Promise<boolean> };
 
 export default function ObsOverlay() {
   const P: Params = useMemo(params, []);
-  const { feld, cam, scale, pos, test, sec, gap, brand, partner, idle, nextday, next: showNext, every } = P;
+  const { feld, cam, scale, pos, test, sec, gap, brand, partner, idle, nextday, moved: movedPreview, next: showNext, every } = P;
   const instagram = useInstagramHandle(brand);
   const { archive, matches, teams } = useOverlayData(!test);
   const testMatch = useTestMatch(test && !idle, sec, gap);
@@ -1167,6 +1209,38 @@ export default function ObsOverlay() {
     candidates
       .filter((m) => m.status === 'live')
       .sort((a, b) => Date.parse(b.liveStartedAt ?? '') - Date.parse(a.liveStartedAt ?? '') || 0)[0] ?? null;
+
+  // --- Feldwechsel: Spiel von heute wurde auf ein anderes Feld verlegt --------
+  const [moved, setMoved] = useState<MoveInfo | null>(null);
+  const fieldSeen = useRef<Map<string, number> | null>(null);
+  const moveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => {
+    if (test) return;
+    const all = [...evAll, ...lgAll];
+    if (!all.length) return;
+    const seen = fieldSeen.current;
+    fieldSeen.current = new Map(all.map((m) => [m.key, m.field]));
+    if (!seen) return;
+    const today = todayKey();
+    for (const m of all) {
+      const was = seen.get(m.key);
+      if (was === undefined || was === m.field) continue;
+      if (m.status === 'beendet' || (m.date && m.date !== today)) continue;
+      if (was !== feld && m.field !== feld) continue;
+      setMoved({ key: m.key, home: m.home, away: m.away, from: was, to: m.field });
+      clearTimeout(moveTimer.current);
+      moveTimer.current = setTimeout(() => setMoved(null), 20_000);
+    }
+  }, [test, evAll, lgAll, feld]);
+  useEffect(() => () => clearTimeout(moveTimer.current), []);
+  const moveShown: MoveInfo | null = test
+    ? movedPreview
+      ? (() => {
+          const m = testMatch ?? nextOwn;
+          return m ? { key: 'test-move', home: m.home, away: m.away, from: feld === 1 ? 2 : 1, to: feld } : null;
+        })()
+      : null
+    : moved;
 
   // --- Ereignisse: Tor, Anpfiff (Aufstellung), Abpfiff (Endstand) -------------
   const [flash, setFlash] = useState<GoalInfo | null>(null);
@@ -1425,6 +1499,8 @@ export default function ObsOverlay() {
                 idlePanel
               )}
             </AnimatePresence>
+            {/* Hinweis: Spiel wurde auf ein anderes Feld verlegt */}
+            <AnimatePresence>{moveShown && <FieldMoveNotice key={`mv-${moveShown.key}-${moveShown.to}`} mv={moveShown} here={feld} vis={vis} />}</AnimatePresence>
             {/* Live-Stand des anderen Feldes (klein, ohne Tor-Animation) */}
             <AnimatePresence>
               {otherLive.map((m) => (

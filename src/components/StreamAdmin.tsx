@@ -184,6 +184,7 @@ export function ObsLinks() {
             { label: 'Tor + Replay', url: `${pv}&replay=1&gap=14` },
             { label: 'Nächstes Spiel', url: `${pv}&idle=1` },
             { label: 'Nächster Spieltag', url: `${pv}&idle=1&nextday=1` },
+            { label: 'Feldwechsel', url: `${pv}&idle=1&moved=1` },
           ],
         },
         {
