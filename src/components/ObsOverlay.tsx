@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, animate, motion, useMotionValue, useTransform } from 'motion/react';
 import { Instagram } from 'lucide-react';
 import type { EventArchive, EventConfig, Match, Player, Team } from '../types';
 import { apiFetch } from '../lib/api';
@@ -12,33 +12,48 @@ import { GAME_MINUTES } from '../lib/matchTiming';
 // Eigenständige, transparente Seite (ohne Navbar/App-Logik) für den Livestream:
 // OBS legt sie als „Browser"-Quelle (1920×1080) über das Kamerabild. Zeigt
 //  • Scoreboard oben links: Wappen · Name · Spielstand · Uhr (8:00 → 0:00,
-//    danach Nachspielzeit +0:01 … in Gold) – exakt die Uhr des Schiedsrichters
-//  • „TOR!"-Einblendung, sobald der Spielstand steigt (mit Torschütze + Foto,
-//    sobald er getrackt ist)
-//  • Aufstellung als Laufband beim Anpfiff, Endstand nach dem Abpfiff
-// Datenquelle: die öffentlichen Endpunkte (Testspiel-Archiv bzw. Liga-Spiele),
-// alle paar Sekunden neu geladen. Kein neuer API-Endpunkt.
+//    danach Nachspielzeit +0:01 … in Gold) – exakt die Uhr des Schiedsrichters,
+//    darunter dauerhaft „Spieltag 4 · Feld 1" bzw. „Final Night · Spieltag 5"
+//  • Tor: ruhige Animation direkt im Scoreboard (Teamfarbe wischt drüber,
+//    Spielstand rollt um, darunter eine Tor-Leiste mit Team/Torschütze)
+//  • Aufstellung als Laufband beim Anpfiff (läuft, bis beide Kader durch sind),
+//    Endstand nach dem Abpfiff
+//  • ohne Live-Spiel „Nächstes Spiel" (ohne Uhrzeit – Zeiten verschieben sich),
+//    nach dem Spieltag „Nächster Spieltag" mit Datum
+//  • Auto-Replay (replay=1): steuert OBS über obs-websocket – Logo-Übergang
+//    durchs „O", Wiederholung, „REPLAY" blinkt, Tore während eines Replays
+//    werden hinten angestellt (siehe Abschnitt „Auto-Replay")
+// Datenquelle: die öffentlichen Endpunkte; laufende Spiele jede Sekunde.
 //
 // URL-Parameter:
 //   feld=1|2        welches Feld (Standard 1)
+//   cam=schiri      Schiri-Cam-Variante: gleiche Anzeige + „Schiri-Cam · Live" oben rechts
 //   scale=1.2       alles größer/kleiner (Standard 1)
 //   pos=tl|tr       Scoreboard oben links (Standard) oder oben rechts
 //   brand=0         Hero-League-Logo + Instagram ausblenden
 //   partner=0       Partner-Leiste ausblenden
 //   test=1          Vorschau mit Beispielspiel (zum Positionieren in OBS)
+//   bg=1            Vorschau im Browser: Stadionbild als Hintergrund
+//   gap=25          (nur mit test=1) alle X Sekunden ein Tor
 //   sec=470         (nur mit test=1) Uhr vorspulen, z. B. um die Nachspielzeit zu sehen
-//   idle=1          (nur mit test=1) Vorschau ohne Live-Spiel → „Als Nächstes"-Tafel
-//   next=0          „Als Nächstes" komplett ausblenden
-//   every=45        während eines Spiels: alle X Sekunden kurz „Als Nächstes" (Standard 45)
-//
-// „Als Nächstes": Ohne Live-Spiel steht oben links groß das nächste Spiel
-// DIESES Feldes (Wappen, Namen, Anstoß), darunter klein das des anderen Feldes.
-// Während eines Spiels kommt alle `every` Sekunden für 10 s neben der
-// Toranzeige eine kleine Einblendung mit dem nächsten Spiel beider Felder.
+//   idle=1          (nur mit test=1) Vorschau ohne Live-Spiel → „Nächstes Spiel"
+//   nextday=1       (nur mit test=1, idle=1) Vorschau „Nächster Spieltag"
+//   next=0          „Nächstes Spiel" komplett ausblenden
+//   every=45        während eines Spiels: alle X Sekunden kurz „Nächstes Spiel" (Standard 45)
+//   replay=1        Auto-Replay an (nur EINE Quelle pro OBS damit ausstatten!)
+//   obs=4455        Port von obs-websocket dieses OBS (Feld 1: 4455, Feld 2: 4456)
+//   pw=…            Passwort von obs-websocket (nur lokal in OBS eintragen)
+//   rdur=9          Länge der Wiederholung in Sekunden (Standard 9)
+//   rpre=1.5        so lange läuft nach dem Tor noch live (Jubel), Standard 1,5
+//   rscene=Replay   Szenen „Replay 1" und „Replay 2"
+//   rsrc=Replay-Quelle   Quellen „Replay-Quelle 1" und „Replay-Quelle 2"
+//   rhk=ReplaySource.Replay   Hotkey-Name „Wiederholung laden" des Plugins
 // ===========================================================================
 
 const GOLD = '#FFC53D';
 const ACCENT = '#22DFC9';
+const EASE = [0.22, 1, 0.36, 1] as const;
+const NEXT_GOLD = '#E9C46A';
 
 interface OverlayMatch {
   key: string; // eindeutig über Event/Liga hinweg
@@ -52,8 +67,11 @@ interface OverlayMatch {
   pausedAt?: string | null;
   scorers: { player: string; team: string }[];
   field: number; // Feld/Platz (1, 2 …)
-  time: string; // Anstoß 'HH:MM'
+  time: string; // Anstoß 'HH:MM' (nur zum Sortieren – wird nicht angezeigt)
   date: string; // 'YYYY-MM-DD' (leer = heute/unbekannt)
+  round: string; // „Spieltag 4" · „Final Night · Spieltag 5" · Event-Titel
+  roundBig?: string; // groß auf „Nächster Spieltag": „Final Night" bzw. „Spieltag 5"
+  venue?: string | null;
 }
 
 interface Visual {
@@ -64,22 +82,41 @@ interface Visual {
 }
 
 const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 function params() {
   const q = new URLSearchParams(window.location.search);
+  const num = (k: string, d: number, min: number, max: number) => Math.max(min, Math.min(max, Number(q.get(k) ?? d) || d));
   const feld = Math.max(1, Math.min(9, Number(q.get('feld') || q.get('field') || 1) || 1));
-  const scale = Math.max(0.4, Math.min(3, Number(q.get('scale') || 1) || 1));
-  const pos = q.get('pos') === 'tr' ? 'tr' : 'tl';
-  const test = q.get('test') === '1';
-  // Nur Vorschau: so viele Sekunden sind schon gespielt (z. B. sec=470 → Nachspielzeit gleich sichtbar).
-  const sec = Math.max(0, Number(q.get('sec') || 0) || 0);
-  const brand = q.get('brand') !== '0';
-  const partner = q.get('partner') !== '0';
-  const idle = q.get('idle') === '1';
-  const next = q.get('next') !== '0';
-  const every = Math.max(15, Math.min(600, Number(q.get('every') || 45) || 45));
-  return { feld, scale, pos, test, sec, brand, partner, idle, next, every } as const;
+  const cam = q.get('cam') === 'schiri' ? 'schiri' : '';
+  const obsPort = Number(q.get('obs') || 0) || 0;
+  return {
+    feld,
+    cam,
+    scale: num('scale', 1, 0.4, 3),
+    pos: q.get('pos') === 'tr' ? ('tr' as const) : ('tl' as const),
+    test: q.get('test') === '1',
+    bg: q.get('bg') === '1',
+    sec: Math.max(0, Number(q.get('sec') || 0) || 0),
+    gap: num('gap', 25, 6, 600),
+    brand: q.get('brand') !== '0',
+    partner: q.get('partner') !== '0',
+    idle: q.get('idle') === '1',
+    nextday: q.get('nextday') === '1',
+    next: q.get('next') !== '0',
+    every: num('every', 45, 15, 600),
+    // Schiri-Cam steuert OBS nie – sonst liefe das Replay doppelt.
+    replay: q.get('replay') === '1' && cam !== 'schiri',
+    obsPort: obsPort > 0 && obsPort < 65536 ? obsPort : 0,
+    pw: q.get('pw') || '',
+    rdur: num('rdur', 9, 2, 40),
+    rpre: num('rpre', 1.5, 0, 10),
+    rscene: q.get('rscene') || 'Replay',
+    rsrc: q.get('rsrc') || 'Replay-Quelle',
+    rhk: q.get('rhk') || 'ReplaySource.Replay',
+  };
 }
+type Params = ReturnType<typeof params>;
 
 function activeEventOf(a: EventArchive | null): EventConfig | null {
   if (!a) return null;
@@ -87,31 +124,35 @@ function activeEventOf(a: EventArchive | null): EventConfig | null {
   return (id && a.events.find((e) => e.id === id)) || null;
 }
 
-// Neuestes Spiel eines Feldes in einem Status (live bevorzugt vor Endstand).
 function pickEventMatch(ev: EventConfig | null): OverlayMatch[] {
   if (!ev) return [];
-  return ev.matches
-    .map((m) => ({
-      key: `e:${ev.id}:${m.id}`,
-      home: m.home,
-      away: m.away,
-      homeScore: m.homeScore ?? 0,
-      awayScore: m.awayScore ?? 0,
-      status: m.status ?? (m.homeScore !== null && m.awayScore !== null ? 'beendet' : 'geplant'),
-      liveStartedAt: m.liveStartedAt,
-      durationMinutes: m.durationMinutes,
-      pausedAt: m.pausedAt,
-      scorers: (m.scorers ?? []).map((s) => ({ player: s.player, team: s.team })),
-      field: m.field || 1,
-      time: m.start || '',
-      date: ev.date || '',
-    }));
+  return ev.matches.map((m) => ({
+    key: `e:${ev.id}:${m.id}`,
+    home: m.home,
+    away: m.away,
+    homeScore: m.homeScore ?? 0,
+    awayScore: m.awayScore ?? 0,
+    status: m.status ?? (m.homeScore !== null && m.awayScore !== null ? 'beendet' : 'geplant'),
+    liveStartedAt: m.liveStartedAt,
+    durationMinutes: m.durationMinutes,
+    pausedAt: m.pausedAt,
+    scorers: (m.scorers ?? []).map((s) => ({ player: s.player, team: s.team })),
+    field: m.field || 1,
+    time: m.start || '',
+    date: ev.date || '',
+    round: ev.title || 'Testspiel',
+    roundBig: ev.title || 'Testspiel',
+  }));
 }
 
+// Final Night = letzter Spieltag der Saison (wie im Aufgaben-Kalender).
 function pickLeagueMatches(matches: Match[], teams: Team[]): OverlayMatch[] {
   const nameById = new Map(teams.map((t) => [t.id, t.name]));
-  return matches
-    .map((m) => ({
+  const lastMd = new Map<string, number>();
+  for (const m of matches) lastMd.set(m.seasonId, Math.max(lastMd.get(m.seasonId) ?? 0, m.matchday || 0));
+  return matches.map((m) => {
+    const final = m.matchday > 1 && m.matchday === lastMd.get(m.seasonId);
+    return {
       key: `l:${m.id}`,
       home: nameById.get(m.homeTeamId) ?? '?',
       away: nameById.get(m.awayTeamId) ?? '?',
@@ -125,7 +166,11 @@ function pickLeagueMatches(matches: Match[], teams: Team[]): OverlayMatch[] {
       field: m.field || 1,
       time: m.time || '',
       date: m.date || '',
-    }));
+      round: final ? `Final Night · Spieltag ${m.matchday}` : `Spieltag ${m.matchday}`,
+      roundBig: final ? 'Final Night' : `Spieltag ${m.matchday}`,
+      venue: m.venue,
+    };
+  });
 }
 
 // Heutiges Datum 'YYYY-MM-DD' (lokale Zeit).
@@ -144,58 +189,114 @@ function nextOnField(list: OverlayMatch[], field: number): OverlayMatch | null {
   );
 }
 
-// Anstoß als Text: heute nur „19:11", an einem anderen Tag mit Datum.
-function kickoffLabel(m: OverlayMatch): string {
-  if (!m.date || m.date === todayKey()) return m.time;
-  const d = new Date(`${m.date}T12:00:00`);
-  const day = Number.isNaN(d.getTime()) ? m.date : d.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' });
-  return m.time ? `${day} · ${m.time}` : day;
+const isLaterDay = (m: OverlayMatch) => !!m.date && m.date > todayKey();
+
+function longDate(date: string): string {
+  const d = new Date(`${date}T12:00:00`);
+  return Number.isNaN(d.getTime()) ? date : d.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
 }
 
 // ---------------------------------------------------------------------------
 // Daten laden – bewusst OHNE Sichtbarkeits-Pause (OBS meldet die Quelle je
 // nach Einstellung als „versteckt"; die Einblendung muss trotzdem aktuell sein).
+// Laufende Liga-Spiele kommen jede Sekunde (leichter Endpunkt ?live=1), der
+// komplette Spielplan alle 5 s. Das Testspiel-Archiv: bei Live-Spiel jede
+// Sekunde, sonst alle 3 s.
 // ---------------------------------------------------------------------------
 function useOverlayData(enabled: boolean) {
   const [archive, setArchive] = useState<EventArchive | null>(null);
   const [matches, setMatches] = useState<Match[]>([]);
+  const [live, setLive] = useState<Match[]>([]);
   const [teams, setTeams] = useState<Team[]>([]);
 
   useEffect(() => {
     if (!enabled) return;
     let alive = true;
+    let tick = 0;
+    let eventLive = false;
+    let liveIds = new Set<string>();
     const loadEvent = () =>
-      apiFetch<EventArchive>('/api/twitch?resource=event').then((d) => alive && setArchive(d)).catch(() => {});
+      apiFetch<EventArchive>('/api/twitch?resource=event')
+        .then((d) => {
+          if (!alive) return;
+          eventLive = !!activeEventOf(d)?.matches.some((m) => m.status === 'live');
+          setArchive(d);
+        })
+        .catch(() => {});
     const loadMatches = () =>
       apiFetch<Match[]>('/api/matches').then((d) => alive && setMatches(Array.isArray(d) ? d : [])).catch(() => {});
+    const loadLive = () =>
+      apiFetch<Match[]>('/api/matches?live=1')
+        .then((d) => {
+          if (!alive || !Array.isArray(d)) return;
+          const ids = new Set(d.map((m) => m.id));
+          // Ein Spiel ist nicht mehr live (Abpfiff/zurückgesetzt) → Spielplan sofort neu.
+          if ([...liveIds].some((id) => !ids.has(id))) loadMatches();
+          liveIds = ids;
+          setLive(d);
+        })
+        .catch(() => {});
     const loadTeams = () =>
       apiFetch<Team[]>('/api/teams').then((d) => alive && setTeams(Array.isArray(d) ? d : [])).catch(() => {});
     loadEvent();
     loadMatches();
+    loadLive();
     loadTeams();
-    const a = setInterval(loadEvent, 3000);
-    const b = setInterval(loadMatches, 4000);
-    const c = setInterval(loadTeams, 5 * 60_000);
+    const fast = setInterval(() => {
+      tick++;
+      loadLive();
+      if (eventLive || tick % 3 === 0) loadEvent();
+      if (tick % 5 === 0) loadMatches();
+    }, 1000);
+    const slow = setInterval(loadTeams, 5 * 60_000);
     return () => {
       alive = false;
-      clearInterval(a);
-      clearInterval(b);
-      clearInterval(c);
+      clearInterval(fast);
+      clearInterval(slow);
     };
   }, [enabled]);
 
-  return { archive, matches, teams };
+  // Laufende Spiele (sekündlich) haben Vorrang vor dem Spielplan-Stand.
+  const merged = useMemo(() => {
+    if (!live.length) return matches;
+    const byId = new Map(live.map((m) => [m.id, m]));
+    const out = matches.map((m) => (byId.has(m.id) ? { ...m, ...byId.get(m.id)! } : m));
+    for (const m of live) if (!matches.some((x) => x.id === m.id)) out.push(m);
+    return out;
+  }, [matches, live]);
+
+  return { archive, matches: merged, teams };
 }
 
-// Beispielspiel für ?test=1: Uhr läuft ab Seitenaufruf, alle 25 s fällt ein Tor.
-function useTestMatch(enabled: boolean, sec: number): OverlayMatch | null {
+// Notschalter aus dem Admin (Auto-Replay an/aus) – alle 5 s.
+function useReplaySwitch(enabled: boolean): boolean {
+  const [on, setOn] = useState(true);
+  useEffect(() => {
+    if (!enabled) return;
+    let alive = true;
+    const load = () =>
+      apiFetch<{ enabled?: boolean }>('/api/twitch?resource=replay')
+        .then((d) => alive && setOn(d?.enabled !== false))
+        .catch(() => {});
+    load();
+    const id = setInterval(load, 5000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
+  }, [enabled]);
+  return on;
+}
+
+// Beispielspiel für ?test=1: Uhr läuft ab Seitenaufruf, alle `gap` s fällt ein Tor.
+function useTestMatch(enabled: boolean, sec: number, gap: number): OverlayMatch | null {
   const [startedAt] = useState(() => new Date(Date.now() - sec * 1000).toISOString());
   const [tick, setTick] = useState(0);
   useEffect(() => {
     if (!enabled) return;
-    const id = setInterval(() => setTick((t) => t + 1), 25_000);
+    const id = setInterval(() => setTick((t) => t + 1), gap * 1000);
     return () => clearInterval(id);
-  }, [enabled]);
+  }, [enabled, gap]);
   if (!enabled) return null;
   const goals = tick;
   const scorers = Array.from({ length: goals }, (_, i) => ({
@@ -216,6 +317,7 @@ function useTestMatch(enabled: boolean, sec: number): OverlayMatch | null {
     field: 1,
     time: '19:00',
     date: '',
+    round: 'Spieltag 4',
   };
 }
 
@@ -223,14 +325,113 @@ function useTestMatch(enabled: boolean, sec: number): OverlayMatch | null {
 const TEST_OTHER_LIVE = (field: number): OverlayMatch => ({
   key: 'tol', home: 'Ninetys F.C.', away: 'Phalanx United', homeScore: 2, awayScore: 1, status: 'live',
   liveStartedAt: new Date(Date.now() - 3 * 60_000).toISOString(), durationMinutes: GAME_MINUTES, pausedAt: null,
-  scorers: [], field, time: '19:00', date: '',
+  scorers: [], field, time: '19:00', date: '', round: 'Spieltag 4',
 });
 
-// Beispiel-Paarungen für die Vorschau (?test=1) der „Als Nächstes"-Anzeige.
-const TEST_NEXT: OverlayMatch[] = [
-  { key: 'tn1', home: 'Phönix Leverkusen', away: 'Royale Five', homeScore: 0, awayScore: 0, status: 'geplant', scorers: [], field: 1, time: '19:11', date: '' },
-  { key: 'tn2', home: 'Westside United', away: 'FC Kickers Halle', homeScore: 0, awayScore: 0, status: 'geplant', scorers: [], field: 2, time: '19:11', date: '' },
-];
+// Beispiel-Paarungen für die Vorschau (?test=1) von „Nächstes Spiel" / „Nächster Spieltag".
+function testNext(nextday: boolean): OverlayMatch[] {
+  const d = new Date(Date.now() + 37 * 86_400_000);
+  const date = nextday ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : '';
+  const round = nextday ? 'Final Night · Spieltag 5' : 'Spieltag 4';
+  const roundBig = nextday ? 'Final Night' : 'Spieltag 4';
+  return [
+    { key: 'tn1', home: 'Phönix Leverkusen', away: 'Royale Five', homeScore: 0, awayScore: 0, status: 'geplant', scorers: [], field: 1, time: '19:11', date, round, roundBig },
+    { key: 'tn2', home: 'Westside United', away: 'FC Kickers Halle', homeScore: 0, awayScore: 0, status: 'geplant', scorers: [], field: 2, time: '19:11', date, round, roundBig },
+  ];
+}
+
+// ---------------------------------------------------------------------------
+// obs-websocket (v5) – nur mit replay=1&obs=PORT. Läuft im Browser von OBS
+// selbst (Browser-Quelle) und spricht das OBS auf demselben Rechner an.
+// ---------------------------------------------------------------------------
+async function sha256b64(s: string): Promise<string> {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+  let bin = '';
+  for (const b of new Uint8Array(buf)) bin += String.fromCharCode(b);
+  return btoa(bin);
+}
+
+interface ObsClient {
+  ready: () => boolean;
+  call: (requestType: string, requestData?: Record<string, unknown>) => Promise<Record<string, unknown>>;
+}
+
+function useObs(port: number, pw: string): { client: ObsClient | null; connected: boolean } {
+  const [connected, setConnected] = useState(false);
+  const clientRef = useRef<ObsClient | null>(null);
+  useEffect(() => {
+    if (!port) return;
+    let ws: WebSocket | null = null;
+    let ready = false;
+    let stopped = false;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let seq = 0;
+    const pending = new Map<string, { ok: (d: Record<string, unknown>) => void; fail: (e: Error) => void }>();
+
+    const connect = () => {
+      if (stopped) return;
+      try {
+        ws = new WebSocket(`ws://127.0.0.1:${port}`);
+      } catch {
+        retry = setTimeout(connect, 3000);
+        return;
+      }
+      ws.onmessage = async (ev) => {
+        let msg: { op: number; d: Record<string, unknown> };
+        try {
+          msg = JSON.parse(String(ev.data));
+        } catch {
+          return;
+        }
+        if (msg.op === 0) {
+          const auth = msg.d.authentication as { challenge: string; salt: string } | undefined;
+          const d: Record<string, unknown> = { rpcVersion: 1, eventSubscriptions: 0 };
+          if (auth) d.authentication = await sha256b64((await sha256b64(pw + auth.salt)) + auth.challenge);
+          ws?.send(JSON.stringify({ op: 1, d }));
+        } else if (msg.op === 2) {
+          ready = true;
+          setConnected(true);
+        } else if (msg.op === 7) {
+          const p = pending.get(String(msg.d.requestId));
+          if (!p) return;
+          pending.delete(String(msg.d.requestId));
+          const st = msg.d.requestStatus as { result?: boolean; comment?: string } | undefined;
+          if (st?.result) p.ok((msg.d.responseData as Record<string, unknown>) ?? {});
+          else p.fail(new Error(st?.comment || 'OBS-Fehler'));
+        }
+      };
+      ws.onclose = () => {
+        ready = false;
+        setConnected(false);
+        for (const p of pending.values()) p.fail(new Error('OBS getrennt'));
+        pending.clear();
+        if (!stopped) retry = setTimeout(connect, 3000);
+      };
+    };
+    connect();
+
+    clientRef.current = {
+      ready: () => ready,
+      call: (requestType, requestData) =>
+        new Promise((ok, fail) => {
+          if (!ws || !ready) return fail(new Error('OBS nicht verbunden'));
+          const requestId = `hl${++seq}`;
+          pending.set(requestId, { ok, fail });
+          ws.send(JSON.stringify({ op: 6, d: { requestType, requestId, requestData } }));
+          setTimeout(() => {
+            if (pending.delete(requestId)) fail(new Error('OBS antwortet nicht'));
+          }, 3000);
+        }),
+    };
+    return () => {
+      stopped = true;
+      clearTimeout(retry);
+      clientRef.current = null;
+      ws?.close();
+    };
+  }, [port, pw]);
+  return { client: port ? clientRef.current : null, connected };
+}
 
 // ---------------------------------------------------------------------------
 // Bausteine
@@ -255,31 +456,98 @@ function Clock({ m }: { m: OverlayMatch }) {
   );
 }
 
-function Scorebug({ m, vis, label, final }: { m: OverlayMatch; vis: (n: string) => Visual | undefined; label: string; final?: boolean }) {
+interface GoalInfo {
+  id: number;
+  team: string;
+  home: number;
+  away: number;
+  player?: string;
+}
+
+// Tor im Scoreboard: Teamfarbe wischt einmal ruhig von links drüber („TOR" +
+// Wappen + Team), dann gibt sie den neuen Spielstand frei. Kein Gehüpfe.
+function GoalFlash({ g, vis }: { g: GoalInfo; vis: (n: string) => Visual | undefined }) {
+  const base = vis(g.team)?.color || ACCENT;
+  return (
+    <motion.div
+      initial={{ clipPath: 'inset(0 100% 0 0)' }}
+      animate={{ clipPath: 'inset(0 0% 0 0)' }}
+      exit={{ clipPath: 'inset(0 0 0 100%)', transition: { duration: 0.5, ease: [0.65, 0, 0.35, 1] } }}
+      transition={{ duration: 0.5, ease: [0.65, 0, 0.35, 1] }}
+      className="absolute inset-0 z-10 flex items-center gap-4 px-5 overflow-hidden"
+      style={{ background: `linear-gradient(100deg, ${base} 0%, ${base} 45%, rgba(6,14,15,.96) 100%)` }}
+    >
+      {/* feine Lichtkante, die einmal mitläuft */}
+      <motion.span
+        initial={{ x: '-30%' }}
+        animate={{ x: '360%' }}
+        transition={{ duration: 1.2, delay: 0.25, ease: [0.4, 0, 0.2, 1] }}
+        className="absolute inset-y-0 w-1/4"
+        style={{ background: 'linear-gradient(100deg, transparent, rgba(255,255,255,.35), transparent)' }}
+      />
+      <motion.div initial={{ opacity: 0, x: -14 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.45, delay: 0.3, ease: EASE }} className="relative shrink-0">
+        <Crest name={g.team} v={vis(g.team)} />
+      </motion.div>
+      <motion.span
+        initial={{ opacity: 0, letterSpacing: '0.05em' }}
+        animate={{ opacity: 1, letterSpacing: '0.32em' }}
+        transition={{ duration: 0.9, delay: 0.3, ease: EASE }}
+        className="relative font-display font-black uppercase text-white text-[40px] leading-none"
+        style={{ textShadow: '0 2px 12px rgba(0,0,0,.35)' }}
+      >
+        Tor
+      </motion.span>
+      <motion.span
+        initial={{ opacity: 0, x: 16 }}
+        animate={{ opacity: 1, x: 0 }}
+        transition={{ duration: 0.45, delay: 0.5, ease: EASE }}
+        className="relative ml-auto min-w-0 truncate font-display font-black uppercase tracking-tight text-white text-[26px] leading-none"
+      >
+        {g.team}
+      </motion.span>
+    </motion.div>
+  );
+}
+
+function Scorebug({
+  m,
+  vis,
+  label,
+  final,
+  score,
+  flash,
+}: {
+  m: OverlayMatch;
+  vis: (n: string) => Visual | undefined;
+  label: string;
+  final?: boolean;
+  score: { home: number; away: number };
+  flash: GoalInfo | null;
+}) {
   return (
     <motion.div
       initial={{ opacity: 0, y: -24, filter: 'blur(6px)' }}
       animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
       exit={{ opacity: 0, y: -30, scale: 0.96, filter: 'blur(8px)' }}
-      transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+      transition={{ duration: 0.6, ease: EASE }}
       className="inline-flex flex-col"
     >
-      <div className="inline-flex items-stretch rounded-2xl overflow-hidden border border-white/15 bg-[rgba(6,14,15,.88)] shadow-[0_18px_50px_-12px_rgba(0,0,0,.9)]">
+      <div className="relative inline-flex items-stretch rounded-2xl overflow-hidden border border-white/15 bg-[rgba(6,14,15,.88)] shadow-[0_18px_50px_-12px_rgba(0,0,0,.9)]">
         <div className="flex items-center gap-3 pl-4 pr-3 py-3">
           <Crest name={m.home} v={vis(m.home)} />
           <span className="font-display font-black uppercase tracking-tight text-white text-[26px] leading-none truncate max-w-[300px]">{m.home}</span>
         </div>
-        <div className="flex items-center justify-center px-4 min-w-[112px]" style={{ background: `linear-gradient(180deg, ${ACCENT}, #14A594)` }}>
+        <div className="relative flex items-center justify-center px-4 min-w-[112px] overflow-hidden" style={{ background: `linear-gradient(180deg, ${ACCENT}, #14A594)` }}>
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.span
-              key={`${m.homeScore}-${m.awayScore}`}
-              initial={{ scale: 0.4, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.4, opacity: 0 }}
-              transition={{ type: 'spring', stiffness: 480, damping: 22 }}
+              key={`${score.home}-${score.away}`}
+              initial={{ y: '110%', opacity: 0 }}
+              animate={{ y: '0%', opacity: 1 }}
+              exit={{ y: '-110%', opacity: 0 }}
+              transition={{ duration: 0.45, ease: [0.65, 0, 0.35, 1] }}
               className="font-display font-black tabular-nums text-[#04120d] text-[40px] leading-none"
             >
-              {m.homeScore}<span className="mx-1.5 opacity-60">:</span>{m.awayScore}
+              {score.home}<span className="mx-1.5 opacity-60">:</span>{score.away}
             </motion.span>
           </AnimatePresence>
         </div>
@@ -294,23 +562,54 @@ function Scorebug({ m, vis, label, final }: { m: OverlayMatch; vis: (n: string) 
         ) : (
           <Clock m={m} />
         )}
+        <AnimatePresence>{flash && <GoalFlash key={flash.id} g={flash} vis={vis} />}</AnimatePresence>
       </div>
-      <div className="mt-2 self-start inline-flex items-center gap-2 rounded-lg bg-[rgba(6,14,15,.8)] border border-white/10 px-3 py-1.5">
-        <img src="/assets/hero-league-logo.png" alt="" className="h-4 w-auto" />
-        <span className="text-[12px] font-sans font-black uppercase tracking-[2px] text-white/75">{label}</span>
-      </div>
+      <RoundLabel text={label} />
+    </motion.div>
+  );
+}
+
+function RoundLabel({ text }: { text: string }) {
+  return (
+    <div className="mt-2 self-start inline-flex items-center gap-2 rounded-lg bg-[rgba(6,14,15,.8)] border border-white/10 px-3 py-1.5">
+      <img src="/assets/hero-league-logo.png" alt="" className="h-4 w-auto" />
+      <span className="text-[12px] font-sans font-black uppercase tracking-[2px] text-white/75">{text}</span>
+    </div>
+  );
+}
+
+// Tor-Leiste unter dem Scoreboard: fährt ruhig heraus, steht ein paar Sekunden.
+function GoalStrip({ g, vis }: { g: GoalInfo; vis: (n: string) => Visual | undefined }) {
+  const base = vis(g.team)?.color || ACCENT;
+  const glow = readable(base);
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: -10, clipPath: 'inset(0 0 100% 0 round 12px)' }}
+      animate={{ opacity: 1, y: 0, clipPath: 'inset(0 0 0% 0 round 12px)' }}
+      exit={{ opacity: 0, y: -10, clipPath: 'inset(0 0 100% 0 round 12px)' }}
+      transition={{ duration: 0.5, ease: EASE }}
+      className="inline-flex items-stretch rounded-xl overflow-hidden border border-white/12 bg-[rgba(6,14,15,.9)] shadow-[0_12px_30px_-12px_rgba(0,0,0,.9)]"
+    >
+      <span className="w-1.5 shrink-0" style={{ background: base }} />
+      <span className="flex items-center gap-3 px-4 py-2">
+        <span className="text-[12px] font-sans font-black uppercase tracking-[3px]" style={{ color: glow }}>Tor</span>
+        <Crest name={g.team} v={vis(g.team)} />
+        <span className="font-display font-black uppercase tracking-tight text-white text-[20px] leading-none">{g.team}</span>
+        {g.player && <span className="text-[17px] font-sans font-bold text-white/80 whitespace-nowrap">· {g.player}</span>}
+        <span className="ml-1 font-display font-black tabular-nums text-[20px] leading-none px-2.5 py-1 rounded-lg text-[#04120d]" style={{ background: `linear-gradient(180deg, ${ACCENT}, #14A594)` }}>
+          {g.home}<span className="mx-1 opacity-60">:</span>{g.away}
+        </span>
+      </span>
     </motion.div>
   );
 }
 
 // ---------------------------------------------------------------------------
-// „Als Nächstes"
+// „Nächstes Spiel" / „Nächster Spieltag"
 // ---------------------------------------------------------------------------
-const EASE = [0.22, 1, 0.36, 1] as const;
-const NEXT_GOLD = '#E9C46A';
 
 // Große Tafel, solange auf diesem Feld kein Spiel läuft: eigenes Feld groß,
-// das andere Feld klein darunter. Kommt mit einem Wisch von links herein.
+// das andere Feld klein darunter. Bewusst OHNE Uhrzeit (Spiele verschieben sich).
 function NextUpPanel({ main, others, vis }: { main: OverlayMatch | null; others: OverlayMatch[]; vis: (n: string) => Visual | undefined }) {
   const big = main ?? others[0] ?? null;
   const small = main ? others : others.slice(1);
@@ -329,7 +628,6 @@ function NextUpPanel({ main, others, vis }: { main: OverlayMatch | null; others:
         transition={{ duration: 0.9, ease: EASE, delay: 0.1 }}
         className="relative rounded-[18px] overflow-hidden border border-white/15 bg-[rgba(6,14,15,.9)] shadow-[0_18px_50px_-12px_rgba(0,0,0,.9)]"
       >
-        {/* Glanz-Streifen, der einmal drüberläuft */}
         <motion.div
           initial={{ x: '-120%' }}
           animate={{ x: '420%' }}
@@ -339,9 +637,9 @@ function NextUpPanel({ main, others, vis }: { main: OverlayMatch | null; others:
         />
         <div className="flex items-center gap-3 px-5 pt-3">
           <span className="inline-flex items-center gap-2 rounded-full px-3 py-1 text-[12px] font-sans font-black uppercase tracking-[2.5px] text-[#04120d]" style={{ background: `linear-gradient(90deg, ${NEXT_GOLD}, #C9A24B)` }}>
-            Als Nächstes
+            Nächstes Spiel
           </span>
-          <span className="text-[13px] font-sans font-black uppercase tracking-[2.5px] text-white/70">Feld {big.field}</span>
+          <span className="text-[13px] font-sans font-black uppercase tracking-[2.5px] text-white/70">{big.round} · Feld {big.field}</span>
         </div>
         <div className="flex items-stretch">
           <motion.div initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.5, ease: EASE, delay: 0.45 }} className="flex items-center gap-3 pl-5 pr-4 py-4">
@@ -349,14 +647,13 @@ function NextUpPanel({ main, others, vis }: { main: OverlayMatch | null; others:
             <span className="font-display font-black uppercase tracking-tight text-white text-[30px] leading-none max-w-[340px]">{big.home}</span>
           </motion.div>
           <motion.div
-            initial={{ opacity: 0, scale: 0.6 }}
+            initial={{ opacity: 0, scale: 0.85 }}
             animate={{ opacity: 1, scale: 1 }}
-            transition={{ type: 'spring', stiffness: 320, damping: 20, delay: 0.6 }}
-            className="flex flex-col items-center justify-center px-5 my-3 rounded-xl"
+            transition={{ duration: 0.5, ease: EASE, delay: 0.6 }}
+            className="flex items-center justify-center px-5 my-4 rounded-xl"
             style={{ background: 'rgba(233,196,106,.12)', border: '1px solid rgba(233,196,106,.35)' }}
           >
-            <span className="font-display font-black tabular-nums leading-none text-[36px]" style={{ color: NEXT_GOLD }}>{kickoffLabel(big) || 'vs'}</span>
-            <span className="mt-1 text-[11px] font-sans font-black uppercase tracking-[2px] text-white/60">Anstoß</span>
+            <span className="font-display font-black uppercase leading-none text-[30px]" style={{ color: NEXT_GOLD }}>vs</span>
           </motion.div>
           <motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.5, ease: EASE, delay: 0.55 }} className="flex items-center gap-3 pl-4 pr-5 py-4">
             <span className="font-display font-black uppercase tracking-tight text-white text-[30px] leading-none max-w-[340px] text-right">{big.away}</span>
@@ -379,18 +676,56 @@ function NextUpPanel({ main, others, vis }: { main: OverlayMatch | null; others:
           <span className="text-[13px] font-sans font-black text-white/40">vs</span>
           <span className="font-display font-black uppercase text-white text-[19px] leading-none">{m.away}</span>
           <Crest name={m.away} v={vis(m.away)} />
-          <span className="ml-1 font-display font-black tabular-nums text-[19px]" style={{ color: NEXT_GOLD }}>{kickoffLabel(m)}</span>
         </motion.div>
       ))}
     </motion.div>
   );
 }
 
-// Kleine Einblendung NEBEN der Toranzeige (während eines Spiels): nächstes Spiel
-// beider Felder, gleich groß. Fährt seitlich aus der Toranzeige heraus.
-// Live-Stand des ANDEREN Feldes – klein, ohne Animation bei Toren: Spielstand,
-// Uhr (Pause / Nachspielzeit) und „Feld X · Live". Steht unter der Toranzeige
-// bzw. unter „Als Nächstes", solange dort ein Spiel läuft.
+// Nach dem Spieltag: „Nächster Spieltag" mit Datum (Final Night hervorgehoben).
+function NextDayPanel({ m }: { m: OverlayMatch }) {
+  const isFinal = /final night/i.test(m.round);
+  const sub = isFinal ? m.round.replace(/^Final Night · /i, '') : '';
+  return (
+    <motion.div
+      initial={{ opacity: 0, x: -60, filter: 'blur(8px)' }}
+      animate={{ opacity: 1, x: 0, filter: 'blur(0px)' }}
+      exit={{ opacity: 0, x: -60, filter: 'blur(8px)' }}
+      transition={{ duration: 0.7, ease: EASE }}
+      className="relative inline-flex flex-col rounded-[18px] overflow-hidden border border-white/15 bg-[rgba(6,14,15,.9)] shadow-[0_18px_50px_-12px_rgba(0,0,0,.9)] px-6 pt-4 pb-5"
+    >
+      <motion.div
+        initial={{ x: '-120%' }}
+        animate={{ x: '420%' }}
+        transition={{ duration: 1.4, ease: 'easeInOut', delay: 0.7 }}
+        className="absolute inset-y-0 w-1/3 pointer-events-none"
+        style={{ background: 'linear-gradient(100deg, transparent, rgba(255,255,255,.12), transparent)' }}
+      />
+      <span className="self-start inline-flex items-center gap-2 rounded-full px-3 py-1 text-[12px] font-sans font-black uppercase tracking-[2.5px] text-[#04120d]" style={{ background: `linear-gradient(90deg, ${NEXT_GOLD}, #C9A24B)` }}>
+        Nächster Spieltag
+      </span>
+      <motion.span
+        initial={{ opacity: 0, letterSpacing: '0em' }}
+        animate={{ opacity: 1, letterSpacing: '0.02em' }}
+        transition={{ duration: 0.9, ease: EASE, delay: 0.35 }}
+        className="mt-3 font-display font-black uppercase leading-none text-[64px]"
+        style={{ color: isFinal ? NEXT_GOLD : '#fff', textShadow: isFinal ? '0 0 30px rgba(233,196,106,.35)' : undefined }}
+      >
+        {m.roundBig || m.round}
+      </motion.span>
+      <motion.span initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, ease: EASE, delay: 0.6 }} className="mt-2 font-display font-black uppercase tracking-tight text-white text-[28px] leading-none">
+        {longDate(m.date)}
+      </motion.span>
+      {(sub || m.venue) && (
+        <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.5, delay: 0.8 }} className="mt-2 text-[14px] font-sans font-black uppercase tracking-[2.5px] text-white/60">
+          {[sub, m.venue].filter(Boolean).join(' · ')}
+        </motion.span>
+      )}
+    </motion.div>
+  );
+}
+
+// Live-Stand des ANDEREN Feldes – klein, ohne Animation bei Toren.
 function OtherFieldLive({ m, vis }: { m: OverlayMatch; vis: (n: string) => Visual | undefined }) {
   const clock = useMatchClock(m.liveStartedAt, m.durationMinutes, m.pausedAt);
   const state = !clock ? 'Live' : clock.paused ? 'Pause' : clock.overtime ? 'Nachspielzeit' : 'Live';
@@ -439,7 +774,7 @@ function NextTicker({ items, vis, side }: { items: OverlayMatch[]; vis: (n: stri
       transition={{ duration: 0.65, ease: EASE }}
       className="rounded-[14px] border border-white/15 bg-[rgba(6,14,15,.88)] shadow-[0_18px_50px_-12px_rgba(0,0,0,.9)] px-4 py-2.5"
     >
-      <div className="text-[11px] font-sans font-black uppercase tracking-[2.5px]" style={{ color: NEXT_GOLD }}>Als Nächstes</div>
+      <div className="text-[11px] font-sans font-black uppercase tracking-[2.5px]" style={{ color: NEXT_GOLD }}>Nächstes Spiel</div>
       <div className="mt-1.5 flex flex-col gap-1.5">
         {items.map((m, i) => (
           <motion.div
@@ -455,7 +790,6 @@ function NextTicker({ items, vis, side }: { items: OverlayMatch[]; vis: (n: stri
             <span className="text-[12px] font-sans font-black text-white/40">vs</span>
             <span className="font-display font-black uppercase text-white text-[17px] leading-none max-w-[210px] truncate">{m.away}</span>
             <Crest name={m.away} v={vis(m.away)} size="lg" />
-            <span className="ml-1 font-display font-black tabular-nums text-[17px]" style={{ color: NEXT_GOLD }}>{kickoffLabel(m)}</span>
           </motion.div>
         ))}
       </div>
@@ -478,187 +812,216 @@ function Photo({ name, url, size }: { name: string; url?: string; size: number }
   );
 }
 
-interface GoalInfo {
-  id: number;
-  team: string;
-  score: string;
-  player?: string;
-  photo?: string;
-}
+// Aufstellung beim Anpfiff: läuft EINMAL komplett von rechts nach links durch –
+// so lange, bis beide Kader vollständig zu sehen waren – dann `onDone`.
+const LINEUP_SPEED = 170; // px pro Sekunde
 
-// TOR-Einblendung: breites Band in Teamfarbe, „TOOOOOR!" springt Buchstabe für
-// Buchstabe rein, die O's wippen als Welle, Wappen mit pulsierendem Ring und
-// Funken, ein Lichtblitz fährt einmal quer drüber. Nur die Mannschaft ist
-// nötig (der Schiri trägt keinen Torschützen ein) – kommt doch einer aus dem
-// Tracking, steht er klein darunter.
-const GOAL_WORD = ['T', 'O', 'O', 'O', 'O', 'O', 'R', '!'];
-
-function GoalBanner({ g, vis }: { g: GoalInfo; vis: (n: string) => Visual | undefined }) {
-  const v = vis(g.team);
-  const base = v?.color || ACCENT;
-  const glow = readable(base);
-  const sparks = Array.from({ length: 14 }, (_, i) => {
-    const a = (i / 14) * Math.PI * 2;
-    const r = 120 + (i % 3) * 38;
-    return { x: Math.cos(a) * r, y: Math.sin(a) * r, d: 0.35 + (i % 4) * 0.05 };
-  });
-  return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0, y: 30, transition: { duration: 0.35 } }}
-      className="relative w-[1400px] h-[200px]"
-      style={{ filter: 'drop-shadow(0 24px 40px rgba(0,0,0,.75))' }}
-    >
-      {/* Band – fährt von links auf, schräg angeschnitten */}
-      <motion.div
-        initial={{ scaleX: 0 }}
-        animate={{ scaleX: 1 }}
-        transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-        className="absolute inset-0 origin-left overflow-hidden"
-        style={{
-          background: `linear-gradient(100deg, ${base} 0%, ${base}CC 22%, rgba(6,14,15,.94) 58%, rgba(6,14,15,.96) 100%)`,
-          clipPath: 'polygon(3% 0, 100% 0, 97% 100%, 0 100%)',
-        }}
-      >
-        {/* Lichtblitz quer drüber */}
-        <motion.div
-          initial={{ x: '-40%' }}
-          animate={{ x: '140%' }}
-          transition={{ duration: 1.1, delay: 0.35, ease: [0.4, 0, 0.2, 1] }}
-          className="absolute inset-y-0 w-[30%]"
-          style={{ background: 'linear-gradient(100deg, transparent, rgba(255,255,255,.55), transparent)', filter: 'blur(6px)' }}
-        />
-        {/* dezente Streifen */}
-        <div
-          className="absolute inset-0 opacity-[.12]"
-          style={{ backgroundImage: 'repeating-linear-gradient(100deg, #fff 0 2px, transparent 2px 26px)' }}
-        />
-      </motion.div>
-
-      <div className="relative h-full flex items-center gap-8 pl-[70px] pr-[80px]">
-        {/* Wappen mit Ring-Puls + Funken */}
-        <div className="relative shrink-0 grid place-items-center w-[130px] h-[130px]">
-          {[0, 0.5, 1].map((d) => (
-            <motion.span
-              key={d}
-              className="absolute inset-0 rounded-full border-4"
-              style={{ borderColor: glow }}
-              initial={{ scale: 0.7, opacity: 0.8 }}
-              animate={{ scale: 1.9, opacity: 0 }}
-              transition={{ duration: 1.6, delay: 0.3 + d, repeat: Infinity, repeatDelay: 0.4, ease: 'easeOut' }}
-            />
-          ))}
-          {sparks.map((sp, i) => (
-            <motion.span
-              key={i}
-              className="absolute w-2.5 h-2.5 rounded-full"
-              style={{ background: i % 2 ? '#fff' : glow, boxShadow: `0 0 12px ${glow}` }}
-              initial={{ x: 0, y: 0, opacity: 1, scale: 1 }}
-              animate={{ x: sp.x, y: sp.y, opacity: 0, scale: 0.3 }}
-              transition={{ duration: 0.9, delay: sp.d, ease: 'easeOut' }}
-            />
-          ))}
-          <motion.div
-            initial={{ scale: 0, rotate: -200 }}
-            animate={{ scale: 1.35, rotate: 0 }}
-            transition={{ type: 'spring', stiffness: 260, damping: 14, delay: 0.2 }}
-            className="drop-shadow-[0_8px_24px_rgba(0,0,0,.7)]"
-          >
-            <Crest name={g.team} v={v} size="hero" />
-          </motion.div>
-        </div>
-
-        {/* TOOOOOR! */}
-        <div className="flex items-end leading-none" aria-label="Tor!">
-          {GOAL_WORD.map((ch, i) => {
-            const isO = ch === 'O';
-            return (
-              <motion.span
-                key={i}
-                initial={{ y: 120, opacity: 0, scale: 0.3, rotate: -14 }}
-                animate={{ y: 0, opacity: 1, scale: 1, rotate: 0 }}
-                transition={{ type: 'spring', stiffness: 520, damping: 16, delay: 0.3 + i * 0.07 }}
-                className="inline-block"
-              >
-                <motion.span
-                  className="inline-block font-display font-black uppercase text-white text-[150px] tracking-[-4px]"
-                  style={{ textShadow: `0 0 28px ${glow}, 0 6px 0 rgba(0,0,0,.35)` }}
-                  animate={isO ? { y: [0, -18, 0], scaleY: [1, 1.08, 1] } : undefined}
-                  transition={isO ? { duration: 0.9, delay: 1.1 + i * 0.09, repeat: Infinity, repeatDelay: 0.5, ease: 'easeInOut' } : undefined}
-                >
-                  {ch}
-                </motion.span>
-              </motion.span>
-            );
-          })}
-        </div>
-
-        {/* Team + Spielstand */}
-        <motion.div
-          initial={{ opacity: 0, x: 40 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.5, delay: 1.0, ease: [0.22, 1, 0.36, 1] }}
-          className="ml-auto min-w-0 text-right"
-        >
-          <div className="text-[15px] font-sans font-black uppercase tracking-[3px]" style={{ color: glow }}>Tor für</div>
-          <div className="font-display font-black uppercase tracking-tight text-white text-[44px] leading-none truncate max-w-[420px]">{g.team}</div>
-          {g.player && <div className="mt-1 text-[18px] font-sans font-bold text-white/80 truncate max-w-[420px]">⚽ {g.player}</div>}
-          <motion.div
-            initial={{ scale: 0.4, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 15, delay: 1.35 }}
-            className="mt-2 inline-block rounded-xl px-4 py-1 font-display font-black tabular-nums text-[40px] leading-none text-[#04120d]"
-            style={{ background: `linear-gradient(180deg, ${ACCENT}, #14A594)` }}
-          >
-            {g.score}
-          </motion.div>
-        </motion.div>
-      </div>
-    </motion.div>
-  );
-}
-
-function LineupBar({ m, vis }: { m: OverlayMatch; vis: (n: string) => Visual | undefined }) {
+function LineupBar({ m, vis, onDone }: { m: OverlayMatch; vis: (n: string) => Visual | undefined; onDone: () => void }) {
+  const rowRef = useRef<HTMLDivElement>(null);
+  const [run, setRun] = useState<{ from: number; to: number; dur: number } | null>(null);
   const groups = [
     { team: m.home, players: vis(m.home)?.players ?? [] },
     { team: m.away, players: vis(m.away)?.players ?? [] },
   ].filter((g) => g.players.length);
-  if (!groups.length) return null;
-  const Row = () => (
-    <div className="inline-flex items-center gap-3 pr-3">
-      {groups.map((g, gi) => (
-        <span key={gi} className="inline-flex items-center gap-3 pr-4">
-          <span className="inline-flex items-center gap-2 rounded-lg bg-white/15 px-3 py-1.5 shrink-0">
-            <Crest name={g.team} v={vis(g.team)} size="lg" />
-            <span className="font-display font-black uppercase tracking-tight text-white text-[20px]">{g.team}</span>
-          </span>
-          {g.players.map((p, i) => (
-            <span key={i} className="inline-flex items-center gap-2 rounded-full bg-black/55 border border-white/10 pl-1 pr-4 py-1 shrink-0">
-              <Photo name={p.name} url={p.imageUrl} size={38} />
-              <span className="text-[18px] font-sans font-bold text-white whitespace-nowrap">{p.number ? `${p.number} ` : ''}{p.name}</span>
-            </span>
-          ))}
-        </span>
-      ))}
-    </div>
-  );
+  const empty = !groups.length;
+
+  useLayoutEffect(() => {
+    if (empty) return;
+    const w = rowRef.current?.scrollWidth ?? 0;
+    const vw = window.innerWidth;
+    if (!w) return;
+    setRun({ from: vw, to: -w, dur: (vw + w) / LINEUP_SPEED });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [empty]);
+
+  useEffect(() => {
+    if (empty) onDone();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [empty]);
+
+  if (empty) return null;
   return (
     <motion.div
       initial={{ opacity: 0, y: 30 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: 30 }}
-      transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+      transition={{ duration: 0.4, ease: EASE }}
       className="absolute bottom-0 inset-x-0 pb-6 pt-10 overflow-hidden"
       style={{ background: 'linear-gradient(0deg, rgba(0,0,0,.7), transparent)' }}
     >
-      <div className="hl-marquee-track" style={{ animationDuration: '30s' }}>
-        <Row />
-        <Row />
-      </div>
+      <motion.div
+        ref={rowRef}
+        className="inline-flex items-center gap-3 whitespace-nowrap"
+        style={{ x: run ? undefined : '100vw' }}
+        initial={false}
+        animate={run ? { x: [run.from, run.to] } : undefined}
+        transition={run ? { duration: run.dur, ease: 'linear' } : undefined}
+        onAnimationComplete={() => run && onDone()}
+      >
+        {groups.map((g, gi) => (
+          <span key={gi} className="inline-flex items-center gap-3 pr-10">
+            <span className="inline-flex items-center gap-2 rounded-lg bg-white/15 px-3 py-1.5 shrink-0">
+              <Crest name={g.team} v={vis(g.team)} size="lg" />
+              <span className="font-display font-black uppercase tracking-tight text-white text-[20px]">{g.team}</span>
+            </span>
+            {g.players.map((p, i) => (
+              <span key={i} className="inline-flex items-center gap-2 rounded-full bg-black/55 border border-white/10 pl-1 pr-4 py-1 shrink-0">
+                <Photo name={p.name} url={p.imageUrl} size={38} />
+                <span className="text-[18px] font-sans font-bold text-white whitespace-nowrap">{p.number ? `${p.number} ` : ''}{p.name}</span>
+              </span>
+            ))}
+          </span>
+        ))}
+      </motion.div>
     </motion.div>
   );
 }
+
+// „Schiri-Cam · Live" oben rechts (cam=schiri) – roter Punkt pulsiert leicht.
+function SchiriCamBadge() {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: -16 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.5, ease: EASE }}
+      className="inline-flex items-center gap-3 rounded-full bg-[rgba(6,14,15,.88)] border border-white/15 pl-4 pr-5 py-2.5 shadow-[0_12px_30px_-10px_rgba(0,0,0,.9)]"
+    >
+      <span className="relative grid place-items-center w-4 h-4">
+        <motion.span
+          className="absolute inset-0 rounded-full"
+          style={{ background: '#FF3B30' }}
+          animate={{ scale: [1, 2.2], opacity: [0.55, 0] }}
+          transition={{ duration: 1.6, repeat: Infinity, ease: 'easeOut' }}
+        />
+        <motion.span
+          className="relative w-3.5 h-3.5 rounded-full"
+          style={{ background: '#FF3B30', boxShadow: '0 0 12px rgba(255,59,48,.8)' }}
+          animate={{ opacity: [1, 0.45, 1] }}
+          transition={{ duration: 1.6, repeat: Infinity, ease: 'easeInOut' }}
+        />
+      </span>
+      <span className="font-display font-black uppercase tracking-[2px] text-white text-[22px] leading-none">Schiri-Cam</span>
+      <span className="text-[13px] font-sans font-black uppercase tracking-[2.5px] leading-none" style={{ color: '#FF6B61' }}>Live</span>
+    </motion.div>
+  );
+}
+
+// Während der Wiederholung: groß „REPLAY", blinkend.
+function ReplayBadge({ team, vis }: { team?: string; vis: (n: string) => Visual | undefined }) {
+  const base = (team && vis(team)?.color) || ACCENT;
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: -20 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -20 }}
+      transition={{ duration: 0.4, ease: EASE }}
+      className="flex flex-col items-center gap-2"
+    >
+      <motion.div
+        animate={{ opacity: [1, 1, 0.25, 1] }}
+        transition={{ duration: 1.1, times: [0, 0.45, 0.7, 1], repeat: Infinity }}
+        className="inline-flex items-center gap-4 rounded-2xl bg-[rgba(6,14,15,.9)] border border-white/15 px-7 py-3 shadow-[0_18px_50px_-12px_rgba(0,0,0,.9)]"
+      >
+        <span className="w-4 h-4 rounded-full" style={{ background: '#FF3B30', boxShadow: '0 0 16px rgba(255,59,48,.9)' }} />
+        <span className="font-display font-black uppercase text-white text-[64px] leading-none tracking-[0.18em]">Replay</span>
+      </motion.div>
+      {team && (
+        <span className="inline-flex items-center gap-2 rounded-lg bg-[rgba(6,14,15,.85)] px-3 py-1.5">
+          <span className="w-1.5 h-4 rounded-sm" style={{ background: base }} />
+          <span className="text-[14px] font-sans font-black uppercase tracking-[2.5px] text-white/85">Tor {team}</span>
+        </span>
+      )}
+    </motion.div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Replay-Übergang: Hero-League-Logo fliegt auf einer Tafel herein, dann wird
+// durch das „O" hindurchgezoomt (das „O" ist ein Loch in der Tafel → dahinter
+// erscheint schon die Wiederholung). Raus genau rückwärts.
+// Koordinaten: 1920×1080 (OBS-Browserquelle). Das Loch ist die Innenform des
+// „O" aus /assets/hero-league-logo.png (718×411), passend skaliert.
+// ---------------------------------------------------------------------------
+const LOGO_W = 900;
+const LOGO_K = LOGO_W / 718;
+const LOGO_H = 411 * LOGO_K;
+const LOGO_X = (1920 - LOGO_W) / 2;
+const LOGO_Y = (1080 - LOGO_H) / 2;
+const O_CX = 597.9 * LOGO_K + LOGO_X;
+const O_CY = 153 * LOGO_K + LOGO_Y;
+const O_RAW =
+  '631,153 629,155 627,157 627,159 625,160 624,162 623,164 623,165 622,167 620,168 619,169 619,171 617,172 616,174 615,176 614,177 612,178 611,179 610,181 608,183 606,184 605,187 603,188 600,190 598,194 595,196 592,199 588,204 583,208 578,211 572,216 564,223 556,226 545,232 540,229 543,216 544,207 546,198 550,190 552,184 553,179 555,174 558,170 559,166 561,163 561,160 564,158 565,155 565,153 567,151 568,149 568,147 569,145 571,144 572,142 572,140 573,139 575,138 575,136 577,134 578,133 579,132 580,130 581,128 582,126 584,125 585,122 587,120 589,118 590,115 593,113 595,111 598,108 601,104 605,100 609,96 614,92 620,87 625,88 630,88 636,88 641,89 646,91 651,92 654,97 655,103 655,109 653,116 651,122 648,128 645,134 641,138 639,142 637,145 634,148 632,151';
+const O_HOLE =
+  'M' +
+  O_RAW.split(' ')
+    .map((p) => {
+      const [x, y] = p.split(',').map(Number);
+      return `${(x * LOGO_K + LOGO_X).toFixed(1)} ${(y * LOGO_K + LOGO_Y).toFixed(1)}`;
+    })
+    .join(' L') +
+  ' Z';
+const PLATE = 'M-120 -400 L2240 -400 L2040 1480 L-320 1480 Z';
+const EDGE_R = 'M2240 -400 L2300 -400 L2100 1480 L2040 1480 Z';
+const EDGE_L = 'M-180 -400 L-120 -400 L-320 1480 L-380 1480 Z';
+const ZOOM = 70;
+
+export interface ReplayWipeHandle {
+  run: (kind: 'in' | 'out', onCovered: () => Promise<void> | void) => Promise<void>;
+}
+
+const ReplayWipe = forwardRef<ReplayWipeHandle>(function ReplayWipe(_props, ref) {
+  const [shown, setShown] = useState(false);
+  const x = useMotionValue(-2500);
+  const s = useMotionValue(1);
+  const transform = useTransform([x, s], ([tx, ts]) => `translate(${tx} 0) translate(${O_CX} ${O_CY}) scale(${ts}) translate(${-O_CX} ${-O_CY})`);
+
+  useImperativeHandle(ref, () => ({
+    run: async (kind, onCovered) => {
+      if (kind === 'in') {
+        x.set(-2500);
+        s.set(1);
+        setShown(true);
+        await animate(x, 0, { duration: 0.42, ease: [0.16, 1, 0.3, 1] });
+        await onCovered();
+        await sleep(140);
+        await animate(s, ZOOM, { duration: 0.55, ease: [0.7, 0, 0.84, 0] });
+        setShown(false);
+      } else {
+        x.set(0);
+        s.set(ZOOM);
+        setShown(true);
+        await animate(s, 1, { duration: 0.5, ease: [0.16, 1, 0.3, 1] });
+        await onCovered();
+        await sleep(140);
+        await animate(x, 2500, { duration: 0.4, ease: [0.7, 0, 0.84, 0] });
+        setShown(false);
+      }
+    },
+  }));
+
+  return (
+    <svg
+      className="absolute inset-0 w-full h-full z-50"
+      viewBox="0 0 1920 1080"
+      preserveAspectRatio="xMidYMid slice"
+      style={{ visibility: shown ? 'visible' : 'hidden' }}
+    >
+      <defs>
+        <linearGradient id="hl-plate" x1="0" y1="0" x2="1920" y2="1080" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#0B2A2C" />
+          <stop offset="0.55" stopColor="#061214" />
+          <stop offset="1" stopColor="#03090A" />
+        </linearGradient>
+      </defs>
+      <motion.g transform={transform}>
+        <path d={`${PLATE} ${O_HOLE}`} fill="url(#hl-plate)" fillRule="evenodd" />
+        <path d={EDGE_R} fill={ACCENT} />
+        <path d={EDGE_L} fill={ACCENT} />
+        <image href="/assets/hero-league-logo.png" x={LOGO_X} y={LOGO_Y} width={LOGO_W} height={LOGO_H} />
+      </motion.g>
+    </svg>
+  );
+});
 
 // ---------------------------------------------------------------------------
 // Dauer-Einblendungen: Hero-League-Logo + Instagram, Partner-Leiste
@@ -760,17 +1123,25 @@ export function PartnerBar() {
 // ---------------------------------------------------------------------------
 // Seite
 // ---------------------------------------------------------------------------
+type QueuedGoal = GoalInfo & { slot: 1 | 2 | null; load: Promise<boolean> };
+
 export default function ObsOverlay() {
-  const { feld, scale, pos, test, sec, brand, partner, idle, next: showNext, every } = useMemo(params, []);
+  const P: Params = useMemo(params, []);
+  const { feld, cam, scale, pos, test, sec, gap, brand, partner, idle, nextday, next: showNext, every } = P;
   const instagram = useInstagramHandle(brand);
   const { archive, matches, teams } = useOverlayData(!test);
-  const testMatch = useTestMatch(test && !idle, sec);
+  const testMatch = useTestMatch(test && !idle, sec, gap);
+  const replaySwitch = useReplaySwitch(P.replay);
+  const { client: obs, connected: obsConnected } = useObs(P.replay ? P.obsPort : 0, P.pw);
+  // Auto-Replay läuft nur mit replay=1, Notschalter an und verbundenem OBS
+  // (in der Vorschau ohne obs=… rein optisch, ohne OBS zu steuern).
+  const replayMode = P.replay && replaySwitch && (P.obsPort ? obsConnected : test);
 
   // Transparenter Hintergrund für OBS.
   useEffect(() => {
     document.documentElement.classList.add('hl-obs');
-    document.title = `Hero League · OBS Feld ${feld}`;
-  }, [feld]);
+    document.title = `Hero League · OBS Feld ${feld}${cam === 'schiri' ? ' · Schiri-Cam' : ''}`;
+  }, [feld, cam]);
 
   const event = activeEventOf(archive);
   const teamByName = useMemo(() => new Map(teams.map((t) => [norm(t.name), t])), [teams]);
@@ -789,9 +1160,8 @@ export default function ObsOverlay() {
     };
   }, [teamByName, event]);
 
-  // Kandidaten: Testspiel zuerst (wenn aktiv), sonst Liga.
   // Alle Spiele (alle Felder) – Testspiel-Event und Liga getrennt, damit
-  // „Als Nächstes" das Event bevorzugen kann.
+  // „Nächstes Spiel" das Event bevorzugen kann.
   const evAll = useMemo(() => (test ? [] : pickEventMatch(event)), [test, event]);
   const lgAll = useMemo(() => (test ? [] : pickLeagueMatches(matches, teams)), [test, matches, teams]);
   const candidates = useMemo(() => {
@@ -804,19 +1174,20 @@ export default function ObsOverlay() {
   const nextByField = useMemo(() => {
     const fields = [1, 2].includes(feld) ? [1, 2] : [feld];
     const res = new Map<number, OverlayMatch>();
+    const tn = testNext(nextday);
     for (const f of fields) {
-      const m = test ? TEST_NEXT.find((x) => x.field === f) ?? null : nextOnField(evAll, f) ?? nextOnField(lgAll, f);
+      const m = test ? tn.find((x) => x.field === f) ?? null : nextOnField(evAll, f) ?? nextOnField(lgAll, f);
       if (m) res.set(f, m);
     }
     return res;
-  }, [test, evAll, lgAll, feld]);
+  }, [test, nextday, evAll, lgAll, feld]);
   // Laufende Spiele der ANDEREN Felder (für die kleine Live-Zeile).
   const otherLive = useMemo(() => {
     const fields = ([1, 2].includes(feld) ? [1, 2] : []).filter((f) => f !== feld);
     const res: OverlayMatch[] = [];
     for (const f of fields) {
       if (test) {
-        res.push(TEST_OTHER_LIVE(f));
+        if (!idle) res.push(TEST_OTHER_LIVE(f));
         continue;
       }
       const m = [...evAll, ...lgAll]
@@ -825,13 +1196,12 @@ export default function ObsOverlay() {
       if (m) res.push(m);
     }
     return res;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [test, evAll, lgAll, feld]);
+  }, [test, idle, evAll, lgAll, feld]);
   const otherLiveFields = new Set(otherLive.map((m) => m.field));
   const nextOwn = nextByField.get(feld) ?? null;
-  // Läuft auf dem anderen Feld gerade ein Spiel, zeigt die Live-Zeile das statt „Als Nächstes".
+  // Läuft auf dem anderen Feld gerade ein Spiel, zeigt die Live-Zeile das statt „Nächstes Spiel".
   const nextOthers = [...nextByField.entries()].filter(([f]) => f !== feld && !otherLiveFields.has(f)).map(([, m]) => m);
-  const nextAll = [...nextByField.entries()].sort(([a], [b]) => a - b).map(([, m]) => m);
+  const nextToday = [...nextByField.entries()].sort(([a], [b]) => a - b).map(([, m]) => m).filter((m) => !isLaterDay(m));
 
   // Das zuletzt angepfiffene Live-Spiel DIESES Feldes (falls aus Versehen zwei
   // gleichzeitig live sind, gewinnt das neuere – das alte wurde nur nicht abgepfiffen).
@@ -839,21 +1209,137 @@ export default function ObsOverlay() {
     candidates
       .filter((m) => m.status === 'live')
       .sort((a, b) => Date.parse(b.liveStartedAt ?? '') - Date.parse(a.liveStartedAt ?? '') || 0)[0] ?? null;
-  const label = testMatch
-    ? `Vorschau · Feld ${feld}`
-    : live?.key.startsWith('e:') && event
-      ? `${event.title} · Feld ${feld}`
-      : `Feld ${feld}`;
 
   // --- Ereignisse: Tor, Anpfiff (Aufstellung), Abpfiff (Endstand) -------------
-  const [goal, setGoal] = useState<GoalInfo | null>(null);
+  const [flash, setFlash] = useState<GoalInfo | null>(null);
+  const [strip, setStrip] = useState<GoalInfo | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [shownScore, setShownScore] = useState<{ home: number; away: number } | null>(null);
+  const [replayTeam, setReplayTeam] = useState<string | null>(null);
   const [lineup, setLineup] = useState(false);
   const [finalMatch, setFinalMatch] = useState<OverlayMatch | null>(null);
   const prev = useRef<{ key: string; home: number; away: number; scorers: number } | null>(null);
-  const goalTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const flashTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const stripTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const lineupTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const finalTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const goalSeq = useRef(0);
+  const wipeRef = useRef<ReplayWipeHandle>(null);
+  const queue = useRef<QueuedGoal[]>([]);
+  const busyRef = useRef(false);
+  const slotBusy = useRef<Record<1 | 2, boolean>>({ 1: false, 2: false });
+  const lastLiveScene = useRef<string | null>(null);
+  const ctx = useRef({ P, obs, replayMode });
+  ctx.current = { P, obs, replayMode };
+
+  const showGoal = useCallback((g: GoalInfo) => {
+    setShownScore({ home: g.home, away: g.away });
+    setFlash(g);
+    clearTimeout(flashTimer.current);
+    flashTimer.current = setTimeout(() => setFlash(null), 2600);
+    setStrip(g);
+    clearTimeout(stripTimer.current);
+    stripTimer.current = setTimeout(() => setStrip(null), 8000);
+  }, []);
+
+  // ---- Auto-Replay ---------------------------------------------------------
+  // Ablauf je Tor: Spielstand + Tor-Animation → `rpre` s live (Jubel) →
+  // Logo-Tafel fliegt rein → OBS schaltet auf „Replay 1|2" → Zoom durchs „O"
+  // → REPLAY blinkt `rdur` s → Zoom zurück → OBS zurück auf die vorige Szene.
+  // Die Wiederholung wird SOFORT beim Tor in die freie Replay-Quelle geladen
+  // (Puffer direkt an der Kamera) – fällt währenddessen das nächste Tor, landet
+  // es in der zweiten Quelle und läuft direkt danach (mit neuem Spielstand).
+  const runReplay = useCallback(async (team: string, slot: 1 | 2) => {
+    const { P: p, obs: o } = ctx.current;
+    const wipe = wipeRef.current;
+    if (!wipe) return;
+    let back: string | null = null;
+    if (o) {
+      try {
+        const r = await o.call('GetCurrentProgramScene');
+        const cur = String(r.currentProgramSceneName ?? r.sceneName ?? '');
+        back = cur.startsWith(p.rscene) ? lastLiveScene.current : cur;
+        if (back) lastLiveScene.current = back;
+      } catch {
+        return;
+      }
+      if (!back) return;
+    }
+    let switched = !o;
+    await wipe.run('in', async () => {
+      if (!o) return;
+      try {
+        await o.call('SetCurrentProgramScene', { sceneName: `${p.rscene} ${slot}` });
+        switched = true;
+      } catch {
+        switched = false;
+      }
+    });
+    if (switched) {
+      setLineup(false);
+      setFlash(null);
+      setReplayTeam(team);
+      await sleep(p.rdur * 1000);
+      setReplayTeam(null);
+    }
+    await wipe.run('out', async () => {
+      if (!o || !switched || !back) return;
+      try {
+        await o.call('SetCurrentProgramScene', { sceneName: back });
+      } catch {
+        /* OBS bleibt notfalls auf der Replay-Szene – Regie schaltet von Hand */
+      }
+    });
+  }, []);
+
+  const pump = useCallback(async () => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      while (queue.current.length) {
+        const ev = queue.current.shift()!;
+        showGoal(ev);
+        if (ev.slot) {
+          await sleep(ctx.current.P.rpre * 1000);
+          const loaded = await ev.load;
+          if (loaded && ctx.current.replayMode) await runReplay(ev.team, ev.slot);
+          slotBusy.current[ev.slot] = false;
+        }
+      }
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }, [showGoal, runReplay]);
+
+  const queueGoal = useCallback(
+    (g: GoalInfo) => {
+      const { P: p, obs: o, replayMode: rm } = ctx.current;
+      let slot: 1 | 2 | null = null;
+      let load: Promise<boolean> = Promise.resolve(false);
+      if (rm) {
+        slot = !slotBusy.current[1] ? 1 : !slotBusy.current[2] ? 2 : null;
+        if (slot) {
+          slotBusy.current[slot] = true;
+          load = o
+            ? o.call('TriggerHotkeyByName', { hotkeyName: p.rhk, contextName: `${p.rsrc} ${slot}` }).then(
+                () => true,
+                () => false
+              )
+            : Promise.resolve(true);
+        }
+      }
+      queue.current.push({ ...g, slot, load });
+      void pump();
+    },
+    [pump]
+  );
+
+  const dropQueued = () => {
+    for (const e of queue.current) if (e.slot) slotBusy.current[e.slot] = false;
+    queue.current = [];
+  };
 
   useEffect(() => {
     const p = prev.current;
@@ -869,46 +1355,47 @@ export default function ObsOverlay() {
       }
       prev.current = null;
       setLineup(false);
+      dropQueued();
       return;
     }
     if (!p || p.key !== live.key) {
       // Neues Live-Spiel → Aufstellung einblenden, kein altes Tor feiern.
       prev.current = { key: live.key, home: live.homeScore, away: live.awayScore, scorers: live.scorers.length };
       setFinalMatch(null);
-      setGoal(null);
+      setFlash(null);
+      setStrip(null);
+      dropQueued();
       setLineup(true);
       clearTimeout(lineupTimer.current);
-      lineupTimer.current = setTimeout(() => setLineup(false), 14_000);
+      lineupTimer.current = setTimeout(() => setLineup(false), 150_000); // Sicherheitsnetz
       return;
     }
-    const showGoal = (g: Omit<GoalInfo, 'id'>) => {
-      setGoal({ ...g, id: ++goalSeq.current });
-      clearTimeout(goalTimer.current);
-      goalTimer.current = setTimeout(() => setGoal(null), 8000);
-    };
-    const score = `${live.homeScore}:${live.awayScore}`;
     const newScorer = live.scorers.length > p.scorers ? live.scorers[live.scorers.length - 1] : null;
-    const photoOf = (s: { player: string; team: string }) =>
-      vis(s.team)?.players.find((pl) => norm(pl.name) === norm(s.player))?.imageUrl;
+    const total = live.homeScore + live.awayScore;
 
     if (live.homeScore > p.home || live.awayScore > p.away) {
       const team = live.homeScore > p.home ? live.home : live.away;
       const s = newScorer && norm(newScorer.team) === norm(team) ? newScorer : null;
-      showGoal({ team, score, player: s?.player, photo: s ? photoOf(s) : undefined });
+      queueGoal({ id: ++goalSeq.current, team, home: live.homeScore, away: live.awayScore, player: s?.player });
+    } else if (total < p.home + p.away) {
+      // Tor zurückgenommen → noch nicht gezeigte Tore verwerfen.
+      queue.current = queue.current.filter((e) => {
+        const keep = e.home + e.away <= total;
+        if (!keep && e.slot) slotBusy.current[e.slot] = false;
+        return keep;
+      });
     } else if (newScorer) {
-      // Torschütze kommt nach (Tracking) → Einblendung mit Namen ergänzen/zeigen.
-      setGoal((g) =>
-        g && norm(g.team) === norm(newScorer.team)
-          ? { ...g, player: newScorer.player, photo: photoOf(newScorer) }
-          : g
-      );
+      // Torschütze kommt nach (Tracking) → Tor-Leiste mit Namen ergänzen.
+      setStrip((g) => (g && norm(g.team) === norm(newScorer.team) ? { ...g, player: newScorer.player } : g));
     }
     prev.current = { key: live.key, home: live.homeScore, away: live.awayScore, scorers: live.scorers.length };
-  }, [live, candidates, vis]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live, candidates, queueGoal]);
 
   useEffect(
     () => () => {
-      clearTimeout(goalTimer.current);
+      clearTimeout(flashTimer.current);
+      clearTimeout(stripTimer.current);
       clearTimeout(lineupTimer.current);
       clearTimeout(finalTimer.current);
     },
@@ -916,8 +1403,16 @@ export default function ObsOverlay() {
   );
 
   const shown = live ?? finalMatch;
+  // Während eines Replays (und davor angestellter Tore) zeigt das Scoreboard den
+  // Stand des gerade gezeigten Tores – der neue kommt erst nach dem Replay.
+  const score = live
+    ? busy && shownScore
+      ? shownScore
+      : { home: live.homeScore, away: live.awayScore }
+    : { home: shown?.homeScore ?? 0, away: shown?.awayScore ?? 0 };
+  const label = testMatch ? `Vorschau · Spieltag 4 · Feld ${feld}` : shown ? `${shown.round} · Feld ${feld}` : `Feld ${feld}`;
 
-  // Während eines Spiels alle `every` Sekunden für 10 s „Als Nächstes" neben der
+  // Während eines Spiels alle `every` Sekunden für 10 s „Nächstes Spiel" neben der
   // Toranzeige (erstmals 20 s nach dem Anpfiff, nicht während eines Tores).
   const [tickerOn, setTickerOn] = useState(false);
   const liveKey = live?.key ?? null;
@@ -925,6 +1420,7 @@ export default function ObsOverlay() {
     setTickerOn(false);
     if (!liveKey || !showNext) return;
     let hide: ReturnType<typeof setTimeout> | undefined;
+    let iv: ReturnType<typeof setInterval> | undefined;
     const show = () => {
       setTickerOn(true);
       clearTimeout(hide);
@@ -934,7 +1430,6 @@ export default function ObsOverlay() {
       show();
       iv = setInterval(show, every * 1000);
     }, 20_000);
-    let iv: ReturnType<typeof setInterval> | undefined;
     return () => {
       clearTimeout(first);
       clearTimeout(hide);
@@ -942,22 +1437,33 @@ export default function ObsOverlay() {
     };
   }, [liveKey, showNext, every]);
 
+  // Ohne Live-Spiel: heute noch ein Spiel → „Nächstes Spiel", sonst „Nächster Spieltag".
+  const idlePanel = (() => {
+    if (!showNext) return null;
+    const ownToday = nextOwn && !isLaterDay(nextOwn) ? nextOwn : null;
+    const othersToday = nextOthers.filter((m) => !isLaterDay(m));
+    if (ownToday || othersToday.length) return <NextUpPanel key="next-up" main={ownToday} others={othersToday} vis={vis} />;
+    const later = nextOwn ?? nextOthers[0] ?? null;
+    return later ? <NextDayPanel key="next-day" m={later} /> : null;
+  })();
+
+  const sc = (origin: string) => ({ transform: scale !== 1 ? `scale(${scale})` : undefined, transformOrigin: origin });
+
   return (
     <div className="fixed inset-0 overflow-hidden pointer-events-none select-none text-white font-sans">
-      <div
-        className="absolute inset-0"
-        style={{ transform: scale !== 1 ? `scale(${scale})` : undefined, transformOrigin: pos === 'tr' ? 'top right' : 'top left' }}
-      >
+      {P.bg && <img src="/assets/hero-stadium.webp" alt="" className="absolute inset-0 w-full h-full object-cover" />}
+      <div className="absolute inset-0" style={sc(pos === 'tr' ? 'top right' : 'top left')}>
         <div className={`absolute top-10 ${pos === 'tr' ? 'right-10 flex-row-reverse' : 'left-10'} flex items-start gap-3`}>
           <div className={`flex flex-col ${pos === 'tr' ? 'items-end' : 'items-start'} gap-2.5`}>
-            {/* Toranzeige ODER (ohne Spiel) die „Als Nächstes"-Tafel – weich nacheinander */}
+            {/* Toranzeige ODER (ohne Spiel) „Nächstes Spiel" / „Nächster Spieltag" */}
             <AnimatePresence mode="wait">
               {shown ? (
-                <Scorebug key={shown.key} m={shown} vis={vis} label={label} final={!live} />
-              ) : showNext && (nextOwn || nextOthers.length) ? (
-                <NextUpPanel key="next-up" main={nextOwn} others={nextOthers} vis={vis} />
-              ) : null}
+                <Scorebug key={shown.key} m={shown} vis={vis} label={label} final={!live} score={score} flash={live ? flash : null} />
+              ) : (
+                idlePanel
+              )}
             </AnimatePresence>
+            <AnimatePresence>{strip && live && !replayTeam && <GoalStrip key={`gs-${strip.id}`} g={strip} vis={vis} />}</AnimatePresence>
             {/* Live-Stand des anderen Feldes (klein, ohne Tor-Animation) */}
             <AnimatePresence>
               {otherLive.map((m) => (
@@ -966,30 +1472,40 @@ export default function ObsOverlay() {
             </AnimatePresence>
           </div>
           <AnimatePresence>
-            {live && showNext && tickerOn && !goal && nextAll.length > 0 && <NextTicker key="next-ticker" items={nextAll} vis={vis} side={pos} />}
+            {live && showNext && tickerOn && !flash && !strip && !replayTeam && nextToday.length > 0 && (
+              <NextTicker key="next-ticker" items={nextToday} vis={vis} side={pos} />
+            )}
           </AnimatePresence>
         </div>
       </div>
 
-      {brand && (
-        <div
-          className={`absolute top-10 ${pos === 'tr' ? 'left-10' : 'right-10'}`}
-          style={{ transform: scale !== 1 ? `scale(${scale})` : undefined, transformOrigin: pos === 'tr' ? 'top left' : 'top right' }}
-        >
-          <BrandCorner instagram={instagram} />
+      {(brand || cam === 'schiri') && (
+        <div className={`absolute top-10 ${pos === 'tr' ? 'left-10 items-start' : 'right-10 items-end'} flex flex-col gap-3`} style={sc(pos === 'tr' ? 'top left' : 'top right')}>
+          {cam === 'schiri' && <SchiriCamBadge />}
+          {brand && <BrandCorner instagram={instagram} />}
         </div>
       )}
 
+      {/* REPLAY – oben mittig, blinkend */}
+      <div className="absolute top-10 inset-x-0 flex justify-center" style={sc('top center')}>
+        <AnimatePresence>{replayTeam && <ReplayBadge key="replay" team={replayTeam} vis={vis} />}</AnimatePresence>
+      </div>
+
       {/* Partner unten rechts – macht Platz, solange die Aufstellung durchläuft. */}
-      <div className="absolute bottom-10 right-10" style={{ transform: scale !== 1 ? `scale(${scale})` : undefined, transformOrigin: 'bottom right' }}>
-        <AnimatePresence>{partner && !(lineup && live && !goal) && <PartnerBar key="partners" />}</AnimatePresence>
+      <div className="absolute bottom-10 right-10" style={sc('bottom right')}>
+        <AnimatePresence>{partner && !(lineup && live) && <PartnerBar key="partners" />}</AnimatePresence>
       </div>
 
-      <div className="absolute inset-x-0 bottom-[160px] flex justify-center" style={{ transform: scale !== 1 ? `scale(${scale})` : undefined, transformOrigin: 'bottom center' }}>
-        <AnimatePresence>{goal && live && <GoalBanner key={goal.id} g={goal} vis={vis} />}</AnimatePresence>
-      </div>
+      <AnimatePresence>{lineup && live && <LineupBar key={`lu-${live.key}`} m={live} vis={vis} onDone={() => setLineup(false)} />}</AnimatePresence>
 
-      <AnimatePresence>{lineup && live && !goal && <LineupBar key={`lu-${live.key}`} m={live} vis={vis} />}</AnimatePresence>
+      {/* Vorschau: Status von Auto-Replay/OBS (nur mit test=1) */}
+      {test && P.replay && (
+        <div className="absolute bottom-4 left-4 rounded-lg bg-black/70 px-3 py-1.5 text-[13px] font-sans font-bold text-white/85">
+          Replay {replaySwitch ? 'an' : 'aus (Notschalter)'} · {P.obsPort ? (obsConnected ? `OBS verbunden (${P.obsPort})` : `OBS nicht verbunden (${P.obsPort})`) : 'nur Vorschau, ohne OBS'}
+        </div>
+      )}
+
+      <ReplayWipe ref={wipeRef} />
     </div>
   );
 }

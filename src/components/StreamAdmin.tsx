@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Loader2, Check, Twitch, Copy, ExternalLink } from 'lucide-react';
 import type { StreamsConfig } from '../types';
 import { fetchStreams, saveStreams, fetchLeagueStreams, saveLeagueStreams } from '../lib/streams';
+import { apiFetch } from '../lib/api';
 
 // Admin: die beiden Streams (Feld 1 / Feld 2) konfigurieren.
 // variant='event'  → Testspieltag-Kanäle (Settings-Key 'streams')
@@ -93,16 +94,68 @@ export default function StreamAdmin({ variant = 'event' }: { variant?: 'event' |
   );
 }
 
-// OBS-Einblendung: fertige Links für die „Browser"-Quelle in OBS (1920×1080).
-// Zeigt Scoreboard, Countdown, Tor-Einblendung und Aufstellung automatisch –
-// für Testspiel UND Liga, je nachdem, was auf dem Feld gerade live ist.
+// OBS-Einblendungen: fertige Links für die „Browser"-Quellen in OBS (1920×1080),
+// je Feld beschriftet, wohin sie gehören – plus Vorschauen, Auto-Replay-
+// Notschalter und Kurz-Anleitung für den Szenen-Aufbau.
+type ObsLink = { title: string; where: string; url: string; note?: string };
+
+function CopyRow({ link, copied, onCopy, previews }: { link: ObsLink; copied: boolean; onCopy: () => void; previews: { label: string; url: string }[] }) {
+  return (
+    <div className="rounded-xl border border-white/10 bg-black/20 p-3 min-w-0">
+      <div className="text-sm font-sans font-black text-white">{link.title}</div>
+      <div className="text-[12px] font-sans text-hl-mute">{link.where}</div>
+      <div className="mt-2 truncate font-mono text-[12px] text-hl-soft bg-black/30 border border-white/10 rounded-lg px-2 py-1.5">{link.url}</div>
+      {link.note && <div className="mt-1 text-[11px] font-sans text-hl-dim">{link.note}</div>}
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button
+          onClick={onCopy}
+          className="inline-flex items-center gap-1 rounded-lg bg-brand-accent-light px-3 py-1.5 text-[11px] font-sans font-black uppercase tracking-wider text-[#04120d] cursor-pointer active:scale-95 transition-transform"
+        >
+          {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+          {copied ? 'Kopiert' : 'Link kopieren'}
+        </button>
+        {previews.map((p) => (
+          <a
+            key={p.url}
+            href={p.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 rounded-lg border border-white/15 px-3 py-1.5 text-[11px] font-sans font-bold uppercase tracking-wider text-white hover:border-white/30"
+          >
+            <ExternalLink className="w-3.5 h-3.5" /> {p.label}
+          </a>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function ObsLinks() {
   const [copied, setCopied] = useState<string | null>(null);
+  const [replayOn, setReplayOn] = useState<boolean | null>(null);
+  const [savingReplay, setSavingReplay] = useState(false);
   const base = typeof window !== 'undefined' ? window.location.origin : '';
-  const links = [
-    { label: 'Feld 1', url: `${base}/overlay?feld=1` },
-    { label: 'Feld 2', url: `${base}/overlay?feld=2` },
-  ];
+
+  useEffect(() => {
+    apiFetch<{ enabled?: boolean }>('/api/twitch?resource=replay')
+      .then((d) => setReplayOn(d?.enabled !== false))
+      .catch(() => setReplayOn(true));
+  }, []);
+
+  const toggleReplay = async () => {
+    if (replayOn === null) return;
+    setSavingReplay(true);
+    try {
+      const d = await apiFetch<{ enabled: boolean }>('/api/twitch?resource=replay', {
+        method: 'POST',
+        body: JSON.stringify({ enabled: !replayOn }),
+      });
+      setReplayOn(d.enabled);
+    } finally {
+      setSavingReplay(false);
+    }
+  };
+
   const copy = async (url: string) => {
     try {
       await navigator.clipboard.writeText(url);
@@ -112,45 +165,91 @@ export function ObsLinks() {
       window.prompt('Link kopieren:', url);
     }
   };
+
+  const fields = [1, 2].map((f) => {
+    const port = 4454 + f;
+    const pv = `${base}/overlay?feld=${f}&bg=1&test=1`;
+    return {
+      field: f,
+      links: [
+        {
+          link: {
+            title: 'Spielfeld-Overlay (mit Auto-Replay)',
+            where: `Szenen „Spielfeld", „Live-Cam", „Replay 1" und „Replay 2" – überall DIESELBE Quelle (Kopie als Verweis)`,
+            url: `${base}/overlay?feld=${f}&replay=1&obs=${port}`,
+            note: `obs-websocket dieses OBS: Port ${port}. Mit Passwort in OBS hinten anhängen: &pw=…`,
+          },
+          previews: [
+            { label: 'Vorschau', url: pv },
+            { label: 'Tor + Replay', url: `${pv}&replay=1&gap=14` },
+            { label: 'Nächstes Spiel', url: `${pv}&idle=1` },
+            { label: 'Nächster Spieltag', url: `${pv}&idle=1&nextday=1` },
+          ],
+        },
+        {
+          link: {
+            title: 'Schiri-Cam',
+            where: 'Szene „Schiri-Cam"',
+            url: `${base}/overlay?feld=${f}&cam=schiri`,
+          },
+          previews: [{ label: 'Vorschau', url: `${base}/overlay?feld=${f}&cam=schiri&bg=1&test=1` }],
+        },
+      ],
+    };
+  });
+
   return (
     <div>
-      <p className="text-[13px] text-hl-mute font-sans leading-relaxed">
-        In OBS eine Quelle <b>„Browser"</b> hinzufügen, Link einfügen, Breite <b>1920</b> × Höhe <b>1080</b>, Quelle über die Kamera legen.
-        Der Hintergrund ist durchsichtig. Scoreboard, Uhr (8:00 → Nachspielzeit), TOR-Einblendung und Aufstellung erscheinen
-        automatisch, sobald der Schiedsrichter auf dem Feld anpfeift – für Testspiel und Liga.
-      </p>
-      <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-3">
-        {links.map((l, i) => (
-          <div key={l.url} className="rounded-xl border border-white/10 bg-black/25 p-3 min-w-0">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-display font-black uppercase tracking-tight text-white text-base">{l.label}</span>
-              <span className="text-[11px] font-sans font-bold uppercase tracking-wider text-hl-dim">für OBS {i + 1}</span>
+      <div className="flex items-center justify-between gap-3 hl-surf-soft border border-white/10 rounded-xl px-4 py-3 mb-4">
+        <div className="min-w-0">
+          <div className="text-sm font-sans font-bold text-white">Auto-Replay bei Toren</div>
+          <div className="text-[12px] text-hl-mute font-sans">Notschalter für beide Felder – wirkt in wenigen Sekunden.</div>
+        </div>
+        <button
+          onClick={toggleReplay}
+          disabled={savingReplay || replayOn === null}
+          className={`shrink-0 relative w-12 h-7 rounded-full transition-colors cursor-pointer disabled:opacity-60 ${replayOn ? 'bg-brand-accent-light' : 'bg-white/15'}`}
+          aria-pressed={!!replayOn}
+          aria-label="Auto-Replay an/aus"
+        >
+          <span className={`absolute top-0.5 left-0.5 w-6 h-6 rounded-full bg-white transition-transform ${replayOn ? 'translate-x-5' : ''}`} />
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+        {fields.map((f) => (
+          <div key={f.field} className="rounded-2xl border border-white/10 bg-white/[.02] p-3 min-w-0">
+            <div className="flex items-center justify-between gap-2 mb-2 px-1">
+              <span className="font-display font-black uppercase tracking-tight text-white text-lg">Feld {f.field}</span>
+              <span className="text-[11px] font-sans font-bold uppercase tracking-wider text-hl-dim">OBS „Feld {f.field}"</span>
             </div>
-            <div className="mt-2 truncate font-mono text-[12px] text-hl-soft bg-black/30 border border-white/10 rounded-lg px-2 py-1.5">{l.url}</div>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <button
-                onClick={() => copy(l.url)}
-                className="inline-flex items-center gap-1 rounded-lg bg-brand-accent-light px-3 py-1.5 text-[11px] font-sans font-black uppercase tracking-wider text-[#04120d] cursor-pointer active:scale-95 transition-transform"
-              >
-                {copied === l.url ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                {copied === l.url ? 'Kopiert' : 'Link kopieren'}
-              </button>
-              <a
-                href={`${l.url}&test=1`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 rounded-lg border border-white/15 px-3 py-1.5 text-[11px] font-sans font-bold uppercase tracking-wider text-white hover:border-white/30"
-              >
-                <ExternalLink className="w-3.5 h-3.5" /> Vorschau
-              </a>
+            <div className="grid grid-cols-1 gap-2.5">
+              {f.links.map((l) => (
+                <CopyRow key={l.link.url} link={l.link} copied={copied === l.link.url} onCopy={() => copy(l.link.url)} previews={l.previews} />
+              ))}
             </div>
           </div>
         ))}
       </div>
-      <p className="mt-3 text-[12px] text-hl-mute font-sans leading-relaxed">
-        Jeder Link zeigt <b>nur sein Feld</b>: Pfeift der Schiri ein Spiel auf Feld 2 an, erscheint es nur bei Feld 2. Welches Spiel auf
-        welchem Feld läuft, kommt aus dem Spielplan. Die Links bleiben <b>für jeden Spieltag gleich</b> – einmal in OBS einrichten, fertig.
-      </p>
+
+      <details className="mt-4 rounded-xl border border-white/10 bg-black/20 px-4 py-3 group">
+        <summary className="cursor-pointer text-sm font-sans font-bold text-white">Anleitung: OBS-Szenen je Feld</summary>
+        <div className="mt-3 space-y-3 text-[13px] text-hl-soft font-sans leading-relaxed">
+          <p>Zwei getrennte OBS (je eins pro Feld), jedes nur mit seiner eigenen Capture-Karte. Browser-Quelle immer <b>1920 × 1080</b>, ganz oben in der Szene.</p>
+          <ol className="list-decimal pl-5 space-y-1.5">
+            <li><b>Spielfeld</b>: Capture-Karte (GoPro, Bild + Ton) · Spielfeld-Overlay · optional DJI-Mikros.</li>
+            <li><b>Live-Cam</b>: Handykamera · DJI-Mikro · Spielfeld-Overlay.</li>
+            <li><b>Schiri-Cam</b>: Schiri-Kamera · DJI-Ton vom Schiri · Schiri-Cam-Overlay.</li>
+            <li><b>Replay 1</b> / <b>Replay 2</b>: Capture-Karte (ganz unten, für den Live-Ton) · „Replay-Quelle 1" bzw. „2" · Spielfeld-Overlay. Übergang: Schnitt.</li>
+          </ol>
+          <p>
+            Auto-Replay braucht das Plugin „Replay Source": Replay-Filter auf der Capture-Karte (Puffer direkt an der Kamera), zwei Replay-Quellen (Dauer 8 s,
+            Tempo 75 %, beim Einblenden neu starten, am Ende pausieren) und obs-websocket (Werkzeuge → WebSocket-Server, Port {4455} bzw. {4456}).
+            Das Overlay schaltet dann selbst auf „Replay 1/2" und zurück.
+          </p>
+          <p>Die Links bleiben für jeden Spieltag gleich. Welches Spiel wo läuft, kommt aus dem Spielplan – der Schiri kann ein Spiel in der Schiri-App auf das andere Feld verlegen.</p>
+        </div>
+      </details>
     </div>
   );
 }

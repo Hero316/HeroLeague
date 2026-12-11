@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { getCurrentSeason, getMatches, sql } from '../_lib/db.js';
+import { getCurrentSeason, getLiveMatches, getMatches, sql } from '../_lib/db.js';
 import { requirePermission } from '../_lib/auth.js';
 import { badRequest, isDateString, isNonEmptyString, isTimeString } from '../_lib/validate.js';
 
@@ -82,6 +82,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
     if (req.method === 'GET') {
       res.setHeader('Cache-Control', 'no-store');
+      if (req.query.live === '1') return res.json(await getLiveMatches());
       return res.json(await getMatches());
     }
     if (req.method === 'POST') {

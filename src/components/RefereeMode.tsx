@@ -547,6 +547,28 @@ function MatchScreen({
               </button>
             </div>
           )}
+          {/* Feld verlegen: Overlay & Stream folgen sofort dem neuen Feld. */}
+          <div className="flex items-center justify-center gap-2 flex-wrap">
+            <span className="text-[11px] font-sans font-semibold uppercase tracking-wider text-hl-dim">Feld</span>
+            {[...new Set([1, 2, match.field ?? 1])].sort((a, b) => a - b).map((f) => {
+              const cur = (match.field ?? 1) === f;
+              return (
+                <button
+                  key={f}
+                  type="button"
+                  disabled={busy || cur}
+                  onClick={() => {
+                    if (window.confirm(`Spiel auf Feld ${f} verlegen?`)) save({ field: f });
+                  }}
+                  className={`min-w-[64px] rounded-xl px-3 py-2 text-sm font-extrabold transition-all ${
+                    cur ? 'bg-brand-accent text-white' : 'bg-white/[.05] border border-white/10 text-hl-dim hover:bg-white/10 active:scale-95'
+                  }`}
+                >
+                  {cur ? `Feld ${f}` : `→ Feld ${f}`}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* MITTE (Lücke): der große Countdown. Läuft nach 0 rot ins Minus weiter –

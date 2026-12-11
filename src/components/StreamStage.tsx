@@ -30,8 +30,13 @@ function useWideScreen(query = '(min-width: 1280px)'): boolean {
   return wide;
 }
 
-function StreamCard({ field, channel, live, muted, onToggleAudio }: { field: number; channel: string; live: boolean; muted: boolean; onToggleAudio?: () => void }) {
+function StreamCard({ field, channel, live, muted, onToggleAudio, focus }: { field: number; channel: string; live: boolean; muted: boolean; onToggleAudio?: () => void; focus?: boolean }) {
   const wrapRef = useRef<HTMLDivElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  // Aus dem Spielplan „Live ansehen" → genau dieses Feld anspringen.
+  useEffect(() => {
+    if (focus) cardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [focus]);
 
   const goFullscreen = () => {
     const el = wrapRef.current;
@@ -41,7 +46,7 @@ function StreamCard({ field, channel, live, muted, onToggleAudio }: { field: num
   };
 
   return (
-    <div className="rounded-2xl overflow-hidden border border-white/10 bg-[#0b0710]">
+    <div ref={cardRef} className={`rounded-2xl overflow-hidden border bg-[#0b0710] scroll-mt-24 ${focus ? 'border-[#FF5442]/70 shadow-[0_0_0_3px_rgba(255,84,66,.25)]' : 'border-white/10'}`}>
       <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-white/8" style={{ background: `linear-gradient(90deg, ${PURPLE}22, transparent)` }}>
         <span className="inline-flex items-center gap-1.5 font-display font-black uppercase tracking-tight text-white text-sm">
           <Twitch className="w-4 h-4" style={{ color: PURPLE }} /> Feld {field}
@@ -95,13 +100,14 @@ function StreamCard({ field, channel, live, muted, onToggleAudio }: { field: num
 //    nebeneinander (Feld 2 wird nur bei breitem Screen wirklich geladen);
 //    dazu ein Knopf zur Stream-Seite, solange nicht beide zu sehen sind.
 //  • mode='page' → alle Felder untereinander, je eigener Ton-Schalter (nur einer an)
-function Stage({ streams, subtitle, isLive, mode = 'home', onOpenFull, fieldInfo }: {
+function Stage({ streams, subtitle, isLive, mode = 'home', onOpenFull, fieldInfo, focusField }: {
   streams: StreamsConfig | null;
   subtitle: string;
   isLive: (field: number) => boolean;
   mode?: 'home' | 'page';
   onOpenFull?: () => void;
   fieldInfo?: (field: number, sideBySide: boolean) => ReactNode; // Live-Infos direkt unter dem Stream eines Feldes
+  focusField?: number; // Stream-Seite: dieses Feld zuerst + anspringen
 }) {
   const allFields = useMemo(() => {
     const list: { field: number; channel: string }[] = [];
@@ -121,7 +127,8 @@ function Stage({ streams, subtitle, isLive, mode = 'home', onOpenFull, fieldInfo
   // Auf der Startseite bei schmalem Screen nur Feld 1 (Feld 2 wird gar nicht erst
   // geladen → spart am Handy Daten). Breiter Screen: beide nebeneinander.
   const bothOnHome = mode === 'home' && wide && allFields.length > 1;
-  const shownFields = mode === 'page' || bothOnHome ? allFields : allFields.slice(0, 1);
+  const ordered = mode === 'page' && focusField ? [...allFields].sort((a, b) => Number(b.field === focusField) - Number(a.field === focusField)) : allFields;
+  const shownFields = mode === 'page' || bothOnHome ? ordered : allFields.slice(0, 1);
   const showButton = mode === 'home' && allFields.length > 1 && !bothOnHome;
 
   const gridClass =
@@ -149,6 +156,7 @@ function Stage({ streams, subtitle, isLive, mode = 'home', onOpenFull, fieldInfo
                 live={isLive(f.field)}
                 muted={mode === 'page' ? audioField !== f.field : true}
                 onToggleAudio={mode === 'page' ? () => setAudioField((cur) => (cur === f.field ? null : f.field)) : undefined}
+                focus={mode === 'page' && focusField === f.field}
               />
               {fieldInfo?.(f.field, bothOnHome)}
             </div>
@@ -180,10 +188,10 @@ function Stage({ streams, subtitle, isLive, mode = 'home', onOpenFull, fieldInfo
 }
 
 // --- Adapter: Testspieltag (Event-Archiv) --------------------------------------
-export default function StreamStage({ streams, event, mode = 'home', onOpenFull }: { streams: StreamsConfig | null; event: EventConfig | null; mode?: 'home' | 'page'; onOpenFull?: () => void }) {
+export default function StreamStage({ streams, event, mode = 'home', onOpenFull, focusField }: { streams: StreamsConfig | null; event: EventConfig | null; mode?: 'home' | 'page'; onOpenFull?: () => void; focusField?: number }) {
   const isLive = (field: number) => !!event?.matches?.some((x) => x.field === field && x.status === 'live');
   const subtitle = mode === 'home' ? 'Feld 1 – beide Felder auf der Stream-Seite' : 'beide Felder gleichzeitig';
-  return <Stage streams={streams} subtitle={subtitle} isLive={isLive} mode={mode} onOpenFull={onOpenFull} />;
+  return <Stage streams={streams} subtitle={subtitle} isLive={isLive} mode={mode} onOpenFull={onOpenFull} focusField={focusField} />;
 }
 
 // --- Adapter: echte Liga (Liga-Spiele) ------------------------------------------
@@ -199,6 +207,7 @@ export function LeagueStreamStage({
   onOpenMatch,
   onSelectTeam,
   onOpenTable,
+  focusField,
 }: {
   streams: StreamsConfig | null;
   matches: Match[];
@@ -208,6 +217,7 @@ export function LeagueStreamStage({
   onOpenMatch?: (id: string) => void;
   onSelectTeam?: (teamId: string) => void;
   onOpenTable?: () => void;
+  focusField?: number;
 }) {
   const ctx = useLeagueLive(teams, matches);
   const isLive = (field: number) => matches.some((x) => (x.field || 1) === field && x.status === 'live');
@@ -234,6 +244,7 @@ export function LeagueStreamStage({
       mode={mode}
       onOpenFull={onOpenFull}
       fieldInfo={hasData ? fieldInfo : undefined}
+      focusField={focusField}
     />
   );
 }

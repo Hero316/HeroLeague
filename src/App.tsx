@@ -1194,6 +1194,7 @@ export default function App() {
 
   // ROUTE: /streams – beide Twitch-Felder untereinander, je eigener Ton-Schalter
   if (currentPath.startsWith('/streams')) {
+    const streamFocus = Number(new URLSearchParams(window.location.search).get('feld')) || undefined;
     const anyStreams = !!(streams?.active && (streams.field1?.trim() || streams.field2?.trim()))
       || !!(leagueStreams?.active && (leagueStreams.field1?.trim() || leagueStreams.field2?.trim()));
     return (
@@ -1232,11 +1233,12 @@ export default function App() {
               <ArrowLeft className="w-3.5 h-3.5" /> Zurück
             </button>
           </div>
-          <StreamStage streams={streams} event={activeEvent} mode="page" />
+          <StreamStage streams={streams} event={activeEvent} mode="page" focusField={streamFocus} />
           <LeagueStreamStage
             streams={leagueStreams}
             matches={currentSeasonMatches}
             teams={leagueTeams}
+            focusField={streamFocus}
             mode="page"
             onOpenMatch={(id) => navigateTo(`/spiel/${encodeURIComponent(id)}`)}
             onSelectTeam={openTeamDetail}
@@ -2025,8 +2027,8 @@ export default function App() {
                     <AccordionSection
                       id="obs-overlay"
                       category="livestream" order={2}
-                      title="OBS-Einblendung Feld 1 & 2"
-                      subtitle="Je ein Link für Feld 1 und Feld 2 – Scoreboard, Uhr & Tor-Einblendung direkt im Stream"
+                      title="OBS-Einblendungen Feld 1 & 2"
+                      subtitle="Spielfeld- & Schiri-Cam-Links je Feld, Auto-Replay, Vorschauen & Anleitung"
                       icon={<MonitorPlay className="w-5 h-5" />}
                       accent="#9147FF"
                     >
@@ -2416,6 +2418,11 @@ export default function App() {
               reportMatchIds={reportMatchIds}
               initialMatchday={spielplanMatchday}
               onInitialMatchdayConsumed={() => setSpielplanMatchday(null)}
+              onWatchLive={
+                leagueStreams?.active && (leagueStreams.field1?.trim() || leagueStreams.field2?.trim())
+                  ? (f) => navigateTo(`/streams?feld=${f}`)
+                  : undefined
+              }
             />
           </div>
         </>
