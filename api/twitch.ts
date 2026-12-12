@@ -148,7 +148,13 @@ const saveStreams = requirePermission('channels')(async (req: VercelRequest, res
 // Auto-Replay (OBS-Einblendung): Notschalter – ein Klick im Admin schaltet die
 // automatische Tor-Wiederholung auf beiden Feldern aus. Lesen öffentlich (Overlay).
 const saveReplay = requirePermission('channels')(async (req: VercelRequest, res: VercelResponse) => {
-  const cfg = { enabled: Boolean((req.body ?? {}).enabled) };
+  const b = req.body ?? {};
+  const sec = Number(b.seconds);
+  const cfg = {
+    enabled: Boolean(b.enabled),
+    // Wie viele Sekunden vor dem Tor das Replay zeigt (Dauer der Replay-Quelle in OBS).
+    seconds: Number.isFinite(sec) ? Math.min(15, Math.max(3, Math.round(sec * 2) / 2)) : 8,
+  };
   await sql`
     INSERT INTO settings (key, value) VALUES ('replay', ${JSON.stringify(cfg)}::jsonb)
     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
@@ -952,7 +958,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
       if (resource === 'replay') {
         const rows = await sql`SELECT value FROM settings WHERE key = 'replay'`;
-        return res.json(rows[0]?.value ?? { enabled: true });
+        return res.json({ enabled: true, seconds: 8, ...(rows[0]?.value ?? {}) });
       }
       if (resource === 'leagueStreams') {
         const rows = await sql`SELECT value FROM settings WHERE key = 'leagueStreams'`;

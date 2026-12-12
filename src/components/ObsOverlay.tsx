@@ -44,7 +44,12 @@ import { GAME_MINUTES } from '../lib/matchTiming';
 //   replay=1        Auto-Replay an (nur EINE Quelle pro OBS damit ausstatten!)
 //   obs=4455        Port von obs-websocket dieses OBS (Feld 1: 4455, Feld 2: 4456)
 //   pw=…            Passwort von obs-websocket (nur lokal in OBS eintragen)
-//   rdur=9          Länge der Wiederholung in Sekunden (Standard 9)
+//   rdur=…          Länge der Wiederholung auf dem Bildschirm in Sekunden. Ohne Angabe
+//                   automatisch: eingestellte Replay-Sekunden ÷ Tempo, damit der Ausschnitt
+//                   bis zum Ende läuft (das Tor liegt am ENDE des Ausschnitts).
+//   rspeed=0.75     Tempo der Replay-Quellen in OBS (nur für die automatische Länge)
+//   rdkey=duration  Name der Einstellung „Dauer" der Replay-Quelle (ms). Die Sekunden
+//                   stellt man im Website-Admin ein; das Overlay überträgt sie an OBS.
 //   rpre=4          so lange läuft nach dem Tor noch live (Jubel), Standard 4 s.
 //                   Der Replay-Ausschnitt wird trotzdem SOFORT beim Tor festgehalten.
 //   rscene=Replay   Szenen „Replay 1" und „Replay 2"
@@ -112,7 +117,9 @@ function params() {
     replay: q.get('replay') === '1' && cam !== 'schiri',
     obsPort: obsPort > 0 && obsPort < 65536 ? obsPort : 0,
     pw: q.get('pw') || '',
-    rdur: num('rdur', 9, 2, 40),
+    rdur: q.has('rdur') ? num('rdur', 9, 2, 40) : 0,
+    rspeed: num('rspeed', 0.75, 0.1, 2),
+    rdkey: q.get('rdkey') || 'duration',
     rpre: num('rpre', 4, 0, 10),
     rscene: q.get('rscene') || 'Replay',
     rsrc: q.get('rsrc') || 'Replay-Quelle',
@@ -271,15 +278,23 @@ function useOverlayData(enabled: boolean) {
   return { archive, matches: merged, teams };
 }
 
-// Notschalter aus dem Admin (Auto-Replay an/aus) – alle 5 s.
-function useReplaySwitch(enabled: boolean): boolean {
+// Einstellungen aus dem Admin (Notschalter an/aus + wie viele Sekunden vor dem
+// Tor das Replay zeigt) – alle 5 s.
+const REPLAY_SECONDS_DEFAULT = 8;
+function useReplaySwitch(enabled: boolean): { on: boolean; seconds: number } {
   const [on, setOn] = useState(true);
+  const [seconds, setSeconds] = useState(REPLAY_SECONDS_DEFAULT);
   useEffect(() => {
     if (!enabled) return;
     let alive = true;
     const load = () =>
-      apiFetch<{ enabled?: boolean }>('/api/twitch?resource=replay')
-        .then((d) => alive && setOn(d?.enabled !== false))
+      apiFetch<{ enabled?: boolean; seconds?: number }>('/api/twitch?resource=replay')
+        .then((d) => {
+          if (!alive) return;
+          setOn(d?.enabled !== false);
+          const sec = Number(d?.seconds);
+          if (Number.isFinite(sec) && sec >= 2 && sec <= 20) setSeconds(sec);
+        })
         .catch(() => {});
     load();
     const id = setInterval(load, 5000);
@@ -288,7 +303,7 @@ function useReplaySwitch(enabled: boolean): boolean {
       clearInterval(id);
     };
   }, [enabled]);
-  return on;
+  return { on, seconds };
 }
 
 // Beispielspiel für ?test=1: Uhr läuft ab Seitenaufruf, alle `gap` s fällt ein Tor.
@@ -1139,8 +1154,29 @@ export default function ObsOverlay() {
   const instagram = useInstagramHandle(brand);
   const { archive, matches, teams } = useOverlayData(!test);
   const testMatch = useTestMatch(test && !idle, sec, gap);
-  const replaySwitch = useReplaySwitch(P.replay);
+  const { on: replaySwitch, seconds: replaySec } = useReplaySwitch(P.replay);
   const { client: obs, connected: obsConnected } = useObs(P.replay ? P.obsPort : 0, P.pw);
+  // Länge auf dem Bildschirm: so lange, bis der Ausschnitt (mit Tempo) zu Ende ist.
+  const replayDur = P.rdur || Math.min(40, replaySec / P.rspeed + 0.3);
+  // Die eingestellten Sekunden an beide Replay-Quellen in OBS übertragen (bei jeder
+  // Änderung und nach jedem (Neu-)Verbinden). Wirkt ab dem nächsten Tor.
+  const [replaySecApplied, setReplaySecApplied] = useState<number | null>(null);
+  useEffect(() => {
+    setReplaySecApplied(null);
+    if (!P.replay || !obs || !obsConnected) return;
+    let alive = true;
+    Promise.all(
+      [1, 2].map((n) =>
+        obs.call('SetInputSettings', { inputName: `${P.rsrc} ${n}`, inputSettings: { [P.rdkey]: Math.round(replaySec * 1000) }, overlay: true })
+      )
+    ).then(
+      () => alive && setReplaySecApplied(replaySec),
+      () => alive && setReplaySecApplied(-1)
+    );
+    return () => {
+      alive = false;
+    };
+  }, [P.replay, P.rsrc, P.rdkey, obs, obsConnected, replaySec]);
   // Auto-Replay läuft nur mit replay=1, Notschalter an und verbundenem OBS
   // (in der Vorschau ohne obs=… rein optisch, ohne OBS zu steuern).
   const replayMode = P.replay && replaySwitch && (P.obsPort ? obsConnected : test);
@@ -1269,8 +1305,8 @@ export default function ObsOverlay() {
   const busyRef = useRef(false);
   const slotBusy = useRef<Record<1 | 2, boolean>>({ 1: false, 2: false });
   const lastLiveScene = useRef<string | null>(null);
-  const ctx = useRef({ P, obs, replayMode });
-  ctx.current = { P, obs, replayMode };
+  const ctx = useRef({ P, obs, replayMode, replayDur });
+  ctx.current = { P, obs, replayMode, replayDur };
 
   // `holdMs`: Mit Replay bleibt die Tor-Tafel die ganze Jubelzeit stehen und geht
   // erst unter dem Logo-Wisch weg (Zeitlimit nur als Sicherheitsnetz).
@@ -1289,7 +1325,7 @@ export default function ObsOverlay() {
   // (Puffer direkt an der Kamera) – fällt währenddessen das nächste Tor, landet
   // es in der zweiten Quelle und läuft direkt danach (mit neuem Spielstand).
   const runReplay = useCallback(async (team: string, slot: 1 | 2) => {
-    const { P: p, obs: o } = ctx.current;
+    const { P: p, obs: o, replayDur: dur } = ctx.current;
     const wipe = wipeRef.current;
     if (!wipe) return;
     let back: string | null = null;
@@ -1318,7 +1354,7 @@ export default function ObsOverlay() {
     if (switched) {
       setLineup(false);
       setReplayTeam(team);
-      await sleep(p.rdur * 1000);
+      await sleep(dur * 1000);
       setReplayTeam(null);
     }
     await wipe.run('out', async () => {
@@ -1548,7 +1584,9 @@ export default function ObsOverlay() {
       {/* Vorschau: Status von Auto-Replay/OBS (nur mit test=1) */}
       {test && P.replay && (
         <div className="absolute bottom-4 left-4 rounded-lg bg-black/70 px-3 py-1.5 text-[13px] font-sans font-bold text-white/85">
-          Replay {replaySwitch ? 'an' : 'aus (Notschalter)'} · {P.obsPort ? (obsConnected ? `OBS verbunden (${P.obsPort})` : `OBS nicht verbunden (${P.obsPort})`) : 'nur Vorschau, ohne OBS'}
+          Replay {replaySwitch ? 'an' : 'aus (Notschalter)'} · {String(replaySec).replace('.', ',')} s zurück
+          {P.obsPort && obsConnected ? (replaySecApplied === -1 ? ' (in OBS NICHT gesetzt)' : replaySecApplied === replaySec ? ' (in OBS gesetzt)' : '') : ''} ·{' '}
+          {P.obsPort ? (obsConnected ? `OBS verbunden (${P.obsPort})` : `OBS nicht verbunden (${P.obsPort})`) : 'nur Vorschau, ohne OBS'}
         </div>
       )}
 
