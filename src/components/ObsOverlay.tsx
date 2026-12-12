@@ -838,6 +838,9 @@ function useStageFit(): { k: number; x: number; y: number } {
     const w = window.innerWidth;
     const h = window.innerHeight;
     const k = Math.min(w / STAGE_W, h / STAGE_H);
+    // In OBS (1920×1080) exakt 1:1 oben links – keine Mini-Skalierung durch ein
+    // paar Pixel Abweichung (z. B. Scrollleiste), sonst bliebe rechts ein Streifen.
+    if (Math.abs(k - 1) < 0.03) return { k: 1, x: 0, y: 0 };
     return { k, x: (w - STAGE_W * k) / 2, y: (h - STAGE_H * k) / 2 };
   };
   const [fit, setFit] = useState(calc);
@@ -978,7 +981,7 @@ export interface ReplayWipeHandle {
 const WIPE_EASE_IN = [0.7, 0, 0.84, 0] as const;
 const WIPE_EASE_OUT = [0.16, 1, 0.3, 1] as const;
 
-const ReplayWipe = forwardRef<ReplayWipeHandle>(function ReplayWipe(_props, ref) {
+const ReplayWipe = forwardRef<ReplayWipeHandle, { k: number }>(function ReplayWipe({ k }, ref) {
   const [shown, setShown] = useState(false);
   const [label, setLabel] = useState('');
   const [scope, run] = useAnimate();
@@ -1006,7 +1009,9 @@ const ReplayWipe = forwardRef<ReplayWipeHandle>(function ReplayWipe(_props, ref)
   }));
 
   return (
-    <div ref={scope} className="absolute inset-0 z-50 overflow-hidden" style={{ visibility: shown ? 'visible' : 'hidden' }}>
+    // Liegt AUSSERHALB der 1920×1080-Bühne und deckt das ganze Browserfenster plus
+    // 2 px Überstand ab – so bleibt nie ein Streifen vom Videobild sichtbar.
+    <div ref={scope} className="fixed -inset-[2px] z-50 overflow-hidden" style={{ visibility: shown ? 'visible' : 'hidden' }}>
       <div
         className="hl-w absolute -inset-y-[10%] -left-[25%] w-[150%]"
         style={{ background: 'linear-gradient(100deg, #0B2A2C 0%, #061214 55%, #03090A 100%)' }}
@@ -1016,9 +1021,11 @@ const ReplayWipe = forwardRef<ReplayWipeHandle>(function ReplayWipe(_props, ref)
         <span className="absolute inset-y-0 right-[46px] w-[8px] opacity-60" style={{ background: ACCENT }} />
         <span className="absolute inset-y-0 left-[46px] w-[8px] opacity-60" style={{ background: ACCENT }} />
       </div>
-      <div className="hl-w-logo absolute inset-0 flex flex-col items-center justify-center gap-5" style={{ opacity: 0 }}>
+      <div className="hl-w-logo absolute inset-0 flex items-center justify-center" style={{ opacity: 0 }}>
+        <div className="flex flex-col items-center justify-center gap-5" style={{ transform: k !== 1 ? `scale(${k})` : undefined }}>
         <img src="/assets/hero-league-logo.png" alt="" className="w-[560px] h-auto drop-shadow-[0_12px_40px_rgba(0,0,0,.6)]" />
         {label && <span className="font-display font-black uppercase text-white/90 text-[34px] leading-none tracking-[0.5em] pl-[0.5em]">{label}</span>}
+        </div>
       </div>
     </div>
   );
@@ -1545,8 +1552,8 @@ export default function ObsOverlay() {
         </div>
       )}
 
-      <ReplayWipe ref={wipeRef} />
     </div>
+    <ReplayWipe ref={wipeRef} k={fit.k} />
     </div>
   );
 }
