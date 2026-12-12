@@ -41,6 +41,8 @@ export function fetchLiveState(): Promise<{ days: string[]; previewDays: string[
 
 // Website-Teile, die wie ein Spieltag freigeschaltet werden (Schlüssel in derselben Liste).
 export const FEATURE_STARTING_FIVE = 'feature:starting-five';
+// „Teams of the Season" oben auf der Statistik-Seite für alle (sonst nur Super-Admins, Maik 12.12.2026).
+export const FEATURE_TEAMS_OF_SEASON = 'feature:teams-of-the-season';
 
 // Ein einzelnes Spiel live schalten (unabhängig vom ganzen Tag/Event).
 export function publishMatch(matchId: string, live: boolean): Promise<{ days: string[] }> {
