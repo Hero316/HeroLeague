@@ -53,13 +53,14 @@ Fällt während eines Replays das nächste Tor, läuft das erste zu Ende, dann k
 1. Plugin **„Replay Source“** (Exeldro) installieren. Es gibt Berichte über Abstürze, also gründlich testen.
 2. Auf die **Capture-Karte** (nicht auf den fertigen Stream!) den **Replay-Filter** (Video + Audio) legen, Puffer **15 s**. Der Puffer muss an der Kamera sitzen, sonst fehlt beim zweiten Tor das Bild.
 3. Zwei Quellen **„Replay-Quelle 1“** und **„Replay-Quelle 2“** (Typ Replay Source), beide mit dieser Capture-Karte als Quelle:
-   - Dauer **8 s** (Schiri drückt 1–3 s nach dem Tor; 8 s decken die ~4 s vor dem Tor sicher ab)
+   - Dauer **8 s** als Startwert. **Die Dauer stellt ab jetzt das Overlay selbst ein:** Im Website-Admin (OBS-Bereich) gibt es den Regler „Replay-Länge: Sekunden vor dem Tor“ (3–15 s). Das Overlay schreibt den Wert per `SetInputSettings` in beide Replay-Quellen (Einstellung `duration` in ms). **Bitte mit `GetInputSettings` auf „Replay-Quelle 1“ prüfen, dass die Einstellung wirklich `duration` heißt** – sonst im Overlay-Link `&rdkey=RICHTIGER_NAME` anhängen. Prüfen in der Vorschau mit `&test=1`: Der Statuschip unten links zeigt „(in OBS gesetzt)“ bzw. „(in OBS NICHT gesetzt)“.
+   - Wichtig: Der Puffer des Replay-Filters auf der Capture-Karte muss mindestens so lang sein wie der größte Reglerwert (15 s).
    - Geschwindigkeit **75 %**
    - Beim Sichtbarwerden: **neu starten**
    - Am Ende: **pausieren** (letztes Bild stehen lassen)
 4. Szenen-Übergang für Replay 1/2 und zurück: **Schnitt**. Den Übergang zeichnet das Overlay selbst.
 5. Das Overlay löst beim Tor sofort den Plugin-Hotkey „Wiederholung laden“ für die freie Replay-Quelle aus: `TriggerHotkeyByName` mit `hotkeyName` = `ReplaySource.Replay` und `contextName` = „Replay-Quelle 1“ bzw. „2“. **Bitte mit `GetHotkeyList` prüfen, wie der Hotkey wirklich heißt.** Weicht er ab, im Overlay-Link `&rhk=RICHTIGER_NAME` anhängen.
-6. Länge der Wiederholung auf dem Bildschirm: Standard 9 s (8 s ÷ 0,75 ≈ 10,7 s, gekürzt). Anpassbar mit `&rdur=…`, die Jubelzeit vor dem Übergang mit `&rpre=…` (Standard 4 s). Der Ausschnitt wird trotzdem schon beim Tor-Drücken festgehalten (Hotkey sofort, max. ~1 s nach dem Drücken), abgespielt wird er erst nach dem Übergang – dafür muss die Replay-Quelle „beim Einblenden neu starten“ und vorher nicht sichtbar sein.
+6. Länge der Wiederholung auf dem Bildschirm: automatisch Regler-Sekunden ÷ Tempo (8 s ÷ 0,75 ≈ 10,9 s), damit der Ausschnitt bis zum Ende läuft – das Tor liegt am Ende. Tempo anders als 75 %? Dann `&rspeed=…` (z. B. 0.5) anhängen. Fest überschreiben mit `&rdur=…`, die Jubelzeit vor dem Übergang mit `&rpre=…` (Standard 4 s). Der Ausschnitt wird trotzdem schon beim Tor-Drücken festgehalten (Hotkey sofort, max. ~1 s nach dem Drücken), abgespielt wird er erst nach dem Übergang – dafür muss die Replay-Quelle „beim Einblenden neu starten“ und vorher nicht sichtbar sein.
 
 **Notschalter:** Im Website-Admin (gleicher Bereich) gibt es den Schalter „Auto-Replay bei Toren“. Er wirkt in ~5 s auf beiden Feldern. Ist OBS nicht verbunden, läuft das Overlay ganz normal ohne Replay weiter.
 

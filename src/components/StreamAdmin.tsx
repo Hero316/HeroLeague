@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Loader2, Check, Twitch, Copy, ExternalLink } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Loader2, Check, Twitch, Copy, ExternalLink, Minus, Plus } from 'lucide-react';
 import type { StreamsConfig } from '../types';
 import { fetchStreams, saveStreams, fetchLeagueStreams, saveLeagueStreams } from '../lib/streams';
 import { apiFetch } from '../lib/api';
@@ -134,12 +134,23 @@ export function ObsLinks() {
   const [copied, setCopied] = useState<string | null>(null);
   const [replayOn, setReplayOn] = useState<boolean | null>(null);
   const [savingReplay, setSavingReplay] = useState(false);
+  // Wie viele Sekunden vor dem Tor das Replay zeigt (wird live an OBS übertragen).
+  const [replaySec, setReplaySec] = useState<number | null>(null);
+  const [secState, setSecState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const secTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const base = typeof window !== 'undefined' ? window.location.origin : '';
 
   useEffect(() => {
-    apiFetch<{ enabled?: boolean }>('/api/twitch?resource=replay')
-      .then((d) => setReplayOn(d?.enabled !== false))
-      .catch(() => setReplayOn(true));
+    apiFetch<{ enabled?: boolean; seconds?: number }>('/api/twitch?resource=replay')
+      .then((d) => {
+        setReplayOn(d?.enabled !== false);
+        setReplaySec(Number(d?.seconds) || 8);
+      })
+      .catch(() => {
+        setReplayOn(true);
+        setReplaySec(8);
+      });
+    return () => clearTimeout(secTimer.current);
   }, []);
 
   const toggleReplay = async () => {
@@ -148,12 +159,30 @@ export function ObsLinks() {
     try {
       const d = await apiFetch<{ enabled: boolean }>('/api/twitch?resource=replay', {
         method: 'POST',
-        body: JSON.stringify({ enabled: !replayOn }),
+        body: JSON.stringify({ enabled: !replayOn, seconds: replaySec ?? 8 }),
       });
       setReplayOn(d.enabled);
     } finally {
       setSavingReplay(false);
     }
+  };
+
+  const changeSec = (v: number) => {
+    const next = Math.min(15, Math.max(3, Math.round(v * 2) / 2));
+    setReplaySec(next);
+    setSecState('saving');
+    clearTimeout(secTimer.current);
+    secTimer.current = setTimeout(async () => {
+      try {
+        await apiFetch('/api/twitch?resource=replay', {
+          method: 'POST',
+          body: JSON.stringify({ enabled: replayOn !== false, seconds: next }),
+        });
+        setSecState('saved');
+      } catch {
+        setSecState('error');
+      }
+    }, 500);
   };
 
   const copy = async (url: string) => {
@@ -217,6 +246,51 @@ export function ObsLinks() {
         </button>
       </div>
 
+      {replaySec !== null && (
+        <div className="hl-surf-soft border border-white/10 rounded-xl px-4 py-3 mb-4">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div className="min-w-0">
+              <div className="text-sm font-sans font-bold text-white">Replay-Länge: Sekunden vor dem Tor</div>
+              <div className="text-[12px] text-hl-mute font-sans">
+                Beide Felder · gilt ab dem nächsten Tor
+                {secState === 'saving' ? ' · speichert …' : secState === 'saved' ? ' · gespeichert' : secState === 'error' ? ' · Fehler beim Speichern' : ''}
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => changeSec(replaySec - 0.5)}
+                disabled={replaySec <= 3}
+                aria-label="Weniger Sekunden"
+                className="w-10 h-10 rounded-lg bg-white/[.06] border border-white/10 text-white flex items-center justify-center disabled:opacity-40 active:scale-95 cursor-pointer"
+              >
+                <Minus className="w-4 h-4" />
+              </button>
+              <span className="w-16 text-center font-display font-black text-2xl text-white tabular-nums">{String(replaySec).replace('.', ',')} s</span>
+              <button
+                type="button"
+                onClick={() => changeSec(replaySec + 0.5)}
+                disabled={replaySec >= 15}
+                aria-label="Mehr Sekunden"
+                className="w-10 h-10 rounded-lg bg-white/[.06] border border-white/10 text-white flex items-center justify-center disabled:opacity-40 active:scale-95 cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+          <input
+            type="range"
+            min={3}
+            max={15}
+            step={0.5}
+            value={replaySec}
+            onChange={(e) => changeSec(Number(e.target.value))}
+            className="mt-3 w-full accent-[#22DFC9] cursor-pointer"
+            aria-label="Sekunden vor dem Tor"
+          />
+        </div>
+      )}
+
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
         {fields.map((f) => (
           <div key={f.field} className="rounded-2xl border border-white/10 bg-white/[.02] p-3 min-w-0">
@@ -244,8 +318,8 @@ export function ObsLinks() {
             <li><b>Replay 1</b> / <b>Replay 2</b>: Capture-Karte (ganz unten, für den Live-Ton) · „Replay-Quelle 1" bzw. „2" · Spielfeld-Overlay. Übergang: Schnitt.</li>
           </ol>
           <p>
-            Auto-Replay braucht das Plugin „Replay Source": Replay-Filter auf der Capture-Karte (Puffer direkt an der Kamera), zwei Replay-Quellen (Dauer 8 s,
-            Tempo 75 %, beim Einblenden neu starten, am Ende pausieren) und obs-websocket (Werkzeuge → WebSocket-Server, Port {4455} bzw. {4456}).
+            Auto-Replay braucht das Plugin „Replay Source": Replay-Filter auf der Capture-Karte (Puffer direkt an der Kamera), zwei Replay-Quellen (Dauer setzt das Overlay
+            aus dem Regler oben, Tempo 75 %, beim Einblenden neu starten, am Ende pausieren) und obs-websocket (Werkzeuge → WebSocket-Server, Port {4455} bzw. {4456}).
             Das Overlay schaltet dann selbst auf „Replay 1/2" und zurück.
           </p>
           <p>Die Links bleiben für jeden Spieltag gleich. Welches Spiel wo läuft, kommt aus dem Spielplan – der Schiri kann ein Spiel in der Schiri-App auf das andere Feld verlegen.</p>
