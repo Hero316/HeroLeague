@@ -115,6 +115,11 @@ html.hl-obs body {
   background: transparent !important;
   overflow: hidden;
 }
+/* Kein freigehaltener Scrollleisten-Platz im Overlay (siehe scrollbar-gutter
+   oben): sonst bleibt rechts ein Streifen, den keine Einblendung abdeckt. */
+html.hl-obs {
+  scrollbar-gutter: auto;
+}
 
 /* Wiederverwendbare, starke Easing-Kurven (Design-Engineering-Standard):
    Ein-/Austritte fühlen sich mit einem kräftigen Ease-Out sofort responsiv an –
