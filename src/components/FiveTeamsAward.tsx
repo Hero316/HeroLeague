@@ -1,4 +1,5 @@
 import type React from 'react';
+import { useState } from 'react';
 import { Star } from 'lucide-react';
 import type { MatchPlayerStat, Partner, PlayerCard, ScoringConfig, Team } from '../types';
 import { fmtGlove, fmtNote } from '../lib/awards';
@@ -10,7 +11,7 @@ import FiveShareButton from './FiveShare';
 
 // ===========================================================================
 // Startseite „Auszeichnungen des Spieltages": First Team und Second Team des
-// Spieltages nebeneinander (Handy: untereinander), je 2 Offensive, 2 Defensive,
+// Spieltages per Schalter (Start: First Team), je 2 Offensive, 2 Defensive,
 // 1 Torwart auf einem kleinen Spielfeld. Karte = normale Saisonkarte, darunter
 // die Spieltagsnote. Im First Team sind Spieler und Torwart des Spieltages
 // markiert (goldener Rahmen mit Stern bzw. Hinweis).
@@ -105,21 +106,20 @@ function Line({ players, ctx, first, season }: { players: FivePlayer[]; ctx: Fiv
   );
 }
 
-function Pitch({ title, color, five, ctx, first, sponsor }: { title: string; color: string; five: StartingFive; ctx: FiveCtx; first: boolean; sponsor?: Partner }) {
+// Schalter First / Second Team statt beide Teams untereinander (spart am Handy
+// eine ganze Bildschirmhöhe). Aussehen wie der Schalter bei „Teams of the
+// Season" auf der Statistik-Seite (SeasonFiveSection). Maik, 12.12.2026.
+const TIERS = [
+  { title: 'First Team', color: GOLD },
+  { title: 'Second Team', color: SILVER },
+];
+
+function Pitch({ five, ctx, first }: { five: StartingFive; ctx: FiveCtx; first: boolean }) {
   const team = first ? five.starters : five.bench;
   return (
     <div className="min-w-0 flex flex-col">
-      <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2">
-        <h3
-          className="text-center font-display font-black uppercase leading-none tracking-tight text-[24px] sm:text-[30px] xl:text-[34px]"
-          style={{ color, textShadow: `0 0 30px ${color}44` }}
-        >
-          {title}
-        </h3>
-        {!five.season && <FiveShareButton first={first} title={title} color={color} five={five} sponsor={sponsor} teams={ctx.teams} trackingRows={ctx.trackingRows} scoring={ctx.scoring} />}
-      </div>
       <div
-        className="relative mt-4 flex-1 rounded-[28px] border border-white/10 overflow-hidden px-2 sm:px-5 pt-6 pb-6"
+        className="relative flex-1 rounded-[28px] border border-white/10 overflow-hidden px-2 sm:px-5 pt-6 pb-6"
         style={{ background: 'linear-gradient(180deg, rgba(34,223,201,.10), rgba(8,26,22,.55) 55%, rgba(6,14,15,.9))' }}
       >
         <div className="absolute inset-3 sm:inset-4 rounded-[20px] border border-white/[.08] pointer-events-none" aria-hidden="true" />
@@ -150,12 +150,37 @@ export default function FiveTeamsAward({
   scoring: ScoringConfig;
   onSelectTeam?: (teamId: string, playerName?: string) => void;
 }) {
+  const [tier, setTier] = useState(0);
   const ctx: FiveCtx = { teams, trackingRows, scoring, onSelectTeam };
+  const first = tier === 0;
+  const { title, color } = TIERS[tier];
   return (
     <div className="flex flex-col gap-6">
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-6 xl:gap-10 items-stretch">
-        <Pitch title="First Team" color={GOLD} five={five} ctx={ctx} first sponsor={sponsor} />
-        <Pitch title="Second Team" color={SILVER} five={five} ctx={ctx} first={false} sponsor={sponsor} />
+      <div className="w-full max-w-[760px] mx-auto min-w-0">
+        <div className="flex items-center gap-2 mb-4">
+          <div className="flex-1 min-w-0 grid grid-cols-2 gap-1 rounded-full border border-white/10 bg-white/[.03] p-1" role="tablist" aria-label="Team wählen">
+            {TIERS.map((t, i) => {
+              const on = i === tier;
+              return (
+                <button
+                  key={t.title}
+                  type="button"
+                  role="tab"
+                  aria-selected={on}
+                  onClick={() => setTier(i)}
+                  className={`min-w-0 truncate rounded-full px-2 py-2 sm:py-2.5 font-display font-black uppercase tracking-tight leading-none text-[15px] sm:text-[19px] transition-colors cursor-pointer ${on ? '' : 'text-white/45 hover:text-white/80'}`}
+                  style={on ? { color: '#0b1414', background: t.color, boxShadow: `0 0 24px ${t.color}44` } : undefined}
+                >
+                  {t.title}
+                </button>
+              );
+            })}
+          </div>
+          {!five.season && (
+            <FiveShareButton first={first} title={title} color={color} five={five} sponsor={sponsor} teams={teams} trackingRows={trackingRows} scoring={scoring} />
+          )}
+        </div>
+        <Pitch five={five} ctx={ctx} first={first} />
       </div>
       <FiveExplain byGlove={five.keeperByGlove} season={!!five.season} />
     </div>

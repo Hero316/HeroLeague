@@ -51,7 +51,8 @@ interface StatistikenProps {
   pom?: PlayerOfMonth | null; // gespeicherte Auszeichnungen (Spieler/Torwart des Spieltages)
   showFive?: boolean; // Reiter „Starting Five" in den Bestenlisten (Super-Admins, oder für alle freigeschaltet)
   fivePublic?: boolean; // für alle freigeschaltet (Statistik-Center) → ohne Vorschau-Hinweis
-  showSeasonFive?: boolean; // „Teams of the Season" ganz oben (vorerst nur Super-Admins)
+  showSeasonFive?: boolean; // „Teams of the Season" ganz oben (Super-Admins oder per Schalter für alle)
+  seasonFivePublic?: boolean; // Teams of the Season für alle freigeschaltet → ohne Vorschau-Hinweis
 }
 
 // Torhüter-Zeile: PlayerStat (fürs Wappen) + der getrackte Torwart-Score.
@@ -213,6 +214,7 @@ export default function Statistiken({
   showFive = false,
   fivePublic = false,
   showSeasonFive = false,
+  seasonFivePublic = false,
 }: StatistikenProps) {
   const [compareOpen, setCompareOpen] = React.useState(false);
   const [gloveInfo, setGloveInfo] = React.useState(false);
@@ -733,7 +735,7 @@ export default function Statistiken({
       {/* Teams of the Season – ganz oben, immer die ganze Saison (unabhängig vom Spieltag-Filter) */}
       {showSeasonFive && allRows.length > 0 && (
         <React.Suspense fallback={null}>
-          <SeasonFiveSection trackingRows={allRows} scoring={cfg} teams={teams} onSelectTeam={onSelectTeam} />
+          <SeasonFiveSection trackingRows={allRows} scoring={cfg} teams={teams} onSelectTeam={onSelectTeam} previewBadge={!seasonFivePublic} />
         </React.Suspense>
       )}
 

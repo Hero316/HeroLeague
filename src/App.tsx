@@ -3,7 +3,7 @@ import { usePolling } from './lib/usePolling';
 import { fetchTicketConfig } from './lib/register';
 import { Absence, BestPlayer, Goalkeeper, Match, PlayerStat, Scorer, Season, SessionUser, Team, ActiveTab, EventArchive, HighlightsConfig, HeroImages, CountdownConfig, NewsItem, RosterMap, EveningRoster, PlayerOfMonth, MatchPlayerStat, ScoringConfig, StreamsConfig } from './types';
 import { apiFetch, setUnauthorizedHandler } from './lib/api';
-import { fetchPublicStats, fetchEventStats, fetchScoring, saveEventMatch, saveEventAttendance, FEATURE_STARTING_FIVE } from './lib/stats';
+import { fetchPublicStats, fetchEventStats, fetchScoring, saveEventMatch, saveEventAttendance, FEATURE_STARTING_FIVE, FEATURE_TEAMS_OF_SEASON } from './lib/stats';
 import { eventTeamsAsTeams, eventMatchesAsMatches, eventPlayers } from './lib/eventView';
 import { DEFAULT_SCORING } from './lib/scoring';
 import { startPresence } from './lib/presence';
@@ -2469,7 +2469,7 @@ export default function App() {
             title="Statistiken"
           />
           {seasonSwitcher}
-          <Statistiken players={players} matches={seasonMatches} teams={leagueTeams} trackingRows={trackingRows} scoringConfig={scoring} seasonNumber={selectedSeasonNumber} seasonLabel={selectedSeasonName} onSelectTeam={openTeamDetail} seasonId={selectedSeason?.id} pom={pom} showFive={isSuperadmin || statsFeatures.includes(FEATURE_STARTING_FIVE)} fivePublic={statsFeatures.includes(FEATURE_STARTING_FIVE)} showSeasonFive={isSuperadmin} />
+          <Statistiken players={players} matches={seasonMatches} teams={leagueTeams} trackingRows={trackingRows} scoringConfig={scoring} seasonNumber={selectedSeasonNumber} seasonLabel={selectedSeasonName} onSelectTeam={openTeamDetail} seasonId={selectedSeason?.id} pom={pom} showFive={isSuperadmin || statsFeatures.includes(FEATURE_STARTING_FIVE)} fivePublic={statsFeatures.includes(FEATURE_STARTING_FIVE)} showSeasonFive={isSuperadmin || statsFeatures.includes(FEATURE_TEAMS_OF_SEASON)} seasonFivePublic={statsFeatures.includes(FEATURE_TEAMS_OF_SEASON)} />
         </>
       )}
       </div>
