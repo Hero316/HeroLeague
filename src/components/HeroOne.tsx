@@ -184,7 +184,7 @@ function NomineeCard({
         { label: 'Spiele', value: String(p.games) },
         { label: 'Tore', value: String(goals) },
         { label: 'Vorlagen', value: String(t.assist) },
-        { label: 'Torschüsse', value: String(t.goal + t.shot_on) },
+        { label: 'Schüsse aufs Tor', value: String(t.goal + t.shot_on) },
         { label: 'Schussquote', value: pct(t.goal + t.shot_on, shots) },
         { label: 'Passquote', value: pct(t.pass_ok, t.pass_ok + t.pass_fail) },
         { label: 'Schlüsselpässe', value: String(t.key_pass) },

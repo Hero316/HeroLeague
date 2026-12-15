@@ -573,7 +573,7 @@ export function playerPlacements(
     add('Beste Passquote', passLeaders(rows, cfg), (r) => pctOf(r.quote));
     add('Beste Zweikampfquote', duelLeaders(rows, cfg), (r) => pctOf(r.quote));
     add('Beste Dribbler', dribbleLeaders(rows, cfg), (r) => `${r.value} · ${pctOf(r.quote)}`);
-    add('Meiste Torschüsse', shotLeaders(rows, cfg), (r) => `${r.value}`);
+    add('Meiste Schüsse aufs Tor', shotLeaders(rows, cfg), (r) => `${r.value}`);
     add('Balleroberer', ballWinnerLeaders(rows, cfg), (r) => `${r.value}`);
     add('Schlüsselpässe', keyPassLeaders(rows, cfg), (r) => `${r.value}`);
   }
