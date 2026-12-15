@@ -460,7 +460,7 @@ export default function Statistiken({
       note: string;
     }[] = [
       {
-        id: 'shots', title: 'Torschüsse', label: 'Schüsse', accent: '#F0559E', icon: <Target className="w-4 h-4" />, rows: shotRows, defaultSort: 'value',
+        id: 'shots', title: 'Schüsse', label: 'Schüsse', accent: '#F0559E', icon: <Target className="w-4 h-4" />, rows: shotRows, defaultSort: 'value',
         cols: [{ key: 'all', label: 'Gesamt' }, { key: 'on', label: 'Aufs Tor' }, { key: 'quote', label: 'Quote', fmt: pctFmt }, { key: 'value', label: 'Wert', fmt: (v) => v.toFixed(1) }],
         note: `Quote = Schüsse aufs Tor (inkl. Tore) ÷ alle Schüsse · Wert = aufs Tor × Quote · ab ${SHOT_MIN} Schüssen`,
       },

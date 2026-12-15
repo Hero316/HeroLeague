@@ -288,10 +288,10 @@ function PlayerMatchDetail({
   const isKeeper = entry.role === 'keeper';
   const chips = useMemo(() => {
     const c = entry.counts as ActionCounts;
+    // Öffentliche Ansicht ohne Emojis; „Torschuss" heißt hier eindeutig „Schuss aufs Tor".
     return ACTION_META.filter((a) => (c[a.key] || 0) > 0).map((a) => ({
       key: a.key,
-      icon: a.icon,
-      label: a.label,
+      label: a.key === 'shot_on' ? 'Schuss aufs Tor' : a.label,
       value: c[a.key] || 0,
       color: toneColor(a.tone),
     }));
@@ -345,7 +345,6 @@ function PlayerMatchDetail({
         <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 gap-2 hl-cascade-soft">
           {chips.map((c) => (
             <div key={c.key} className="rounded-xl border border-white/10 bg-white/[.03] px-3 py-2 flex items-center gap-2 min-w-0">
-              <span className="text-base leading-none shrink-0">{c.icon}</span>
               <span className="flex-1 min-w-0 text-[11px] text-hl-soft leading-tight">{c.label}</span>
               <span className="font-display font-black tabular-nums text-base lg:text-lg shrink-0" style={{ color: c.color }}>
                 {c.value}
@@ -433,20 +432,22 @@ const HOME_COLOR = '#CDD3CF'; // Logo-Weiß („HERO", #F2F5F1), leicht abgegrau
 const AWAY_COLOR = '#AAD147'; // Logo-Neongrün („LEAGUE", #C6FF3A), gedämpft
 
 function TeamCompare({ homeAgg, awayAgg }: { homeAgg: TeamAgg; awayAgg: TeamAgg }) {
-  type Metric = { label: string; icon: string; h: number | null; a: number | null; pct?: boolean; decimal?: boolean };
+  // Bewusst ohne Emojis (Maik, 15.12.2026: „maximal hässlich"). „Schüsse" = alle
+  // Schüsse, „Schüsse aufs Tor" = davon aufs Tor – nie „Torschüsse" (doppeldeutig).
+  type Metric = { label: string; h: number | null; a: number | null; pct?: boolean; decimal?: boolean };
   const metrics: Metric[] = [
-    { label: 'Torschüsse', icon: '⚽', h: homeAgg.shots, a: awayAgg.shots },
-    { label: 'Schüsse aufs Tor', icon: '🎯', h: homeAgg.shotsOn, a: awayAgg.shotsOn },
-    { label: 'Vorlagen', icon: '🅰️', h: homeAgg.assists, a: awayAgg.assists },
-    { label: 'Passquote', icon: '✅', h: homeAgg.passPct, a: awayAgg.passPct, pct: true },
-    { label: 'Zweikämpfe gewonnen', icon: '🛡️', h: homeAgg.duelWon, a: awayAgg.duelWon },
-    { label: 'Dribblings', icon: '✨', h: homeAgg.dribbles, a: awayAgg.dribbles },
-    { label: 'Balleroberungen', icon: '🧲', h: homeAgg.interceptions, a: awayAgg.interceptions },
-    { label: 'Ballverluste', icon: '⚠️', h: homeAgg.turnovers, a: awayAgg.turnovers },
+    { label: 'Schüsse', h: homeAgg.shots, a: awayAgg.shots },
+    { label: 'Schüsse aufs Tor', h: homeAgg.shotsOn, a: awayAgg.shotsOn },
+    { label: 'Vorlagen', h: homeAgg.assists, a: awayAgg.assists },
+    { label: 'Passquote', h: homeAgg.passPct, a: awayAgg.passPct, pct: true },
+    { label: 'Zweikämpfe gewonnen', h: homeAgg.duelWon, a: awayAgg.duelWon },
+    { label: 'Dribblings', h: homeAgg.dribbles, a: awayAgg.dribbles },
+    { label: 'Balleroberungen', h: homeAgg.interceptions, a: awayAgg.interceptions },
+    { label: 'Ballverluste', h: homeAgg.turnovers, a: awayAgg.turnovers },
     // Gekreuzt: unter jedem Team die Paraden des gegnerischen Torwarts – so passt
     // die Zahl direkt zu „Schüsse aufs Tor" darüber (Schüsse aufs Tor = Paraden + Tore).
-    { label: 'Paraden des Gegners', icon: '🧤', h: awayAgg.saves, a: homeAgg.saves },
-    { label: 'Ø Note', icon: '⭐', h: homeAgg.avgNote, a: awayAgg.avgNote, decimal: true },
+    { label: 'Paraden des Gegners', h: awayAgg.saves, a: homeAgg.saves },
+    { label: 'Ø Note', h: homeAgg.avgNote, a: awayAgg.avgNote, decimal: true },
   ].filter((m) => (m.h ?? 0) + (m.a ?? 0) > 0);
 
   const fmt = (v: number | null, m: Metric) => (v === null ? '–' : m.pct ? `${v}%` : m.decimal ? v.toFixed(1) : `${v}`);
@@ -467,9 +468,8 @@ function TeamCompare({ homeAgg, awayAgg }: { homeAgg: TeamAgg; awayAgg: TeamAgg 
                 >
                   {fmt(m.h, m)}
                 </span>
-                <span className="flex items-center gap-1.5 text-[10px] sm:text-[11px] lg:text-[13px] uppercase tracking-wider text-hl-dim text-center whitespace-nowrap min-w-0">
-                  <span aria-hidden className="hidden sm:inline">{m.icon}</span>
-                  <span className="truncate">{m.label}</span>
+                <span className="text-[10px] sm:text-[11px] lg:text-[13px] uppercase tracking-wider text-hl-dim text-center whitespace-nowrap min-w-0 truncate">
+                  {m.label}
                 </span>
                 <span
                   className="font-display font-black tabular-nums text-xl sm:text-2xl lg:text-[30px] leading-none shrink-0 w-14 lg:w-20 text-right"
