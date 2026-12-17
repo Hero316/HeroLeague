@@ -89,7 +89,9 @@ export default function MatchVideo({ matchId, className = '' }: { matchId: strin
           <a
             href={downloadUrl}
             target="_blank"
-            rel="noopener noreferrer"
+            /* Kein „noreferrer“: Bunny liefert Dateien nur mit Referer aus (ohne → 403/401). */
+            rel="noopener"
+            referrerPolicy="strict-origin-when-cross-origin"
             download
             className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/15 bg-white/[.06] px-3.5 py-2 text-xs font-bold uppercase tracking-wider text-white transition hover:bg-white/[.12] active:scale-[0.97]"
           >

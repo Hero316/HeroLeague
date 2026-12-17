@@ -228,6 +228,8 @@ export default function Hero({ teams, matches, players, seasonLabel, seasonNumbe
                       const isL = m.status === 'live';
                       const isF = m.status === 'beendet';
                       const canOpen = !!(onOpenMatch && reportMatchIds?.has(m.id));
+                      // Mit Spielbericht führt auch der Tipp auf Logo/Teamname dorthin (Maik 17.12.).
+                      const teamLinks = !!onSelectTeam && !canOpen;
                       return (
                         <div
                           key={m.id}
@@ -238,9 +240,9 @@ export default function Hero({ teams, matches, players, seasonLabel, seasonNumbe
                           className={`flex items-center gap-1.5 py-2 border-b border-white/[.06] last:border-0 rounded-md ${canOpen ? 'cursor-pointer hover:bg-white/[.04]' : ''}`}
                         >
                           <div className="flex items-center gap-1 flex-1 min-w-0 justify-end">
-                            {onSelectTeam ? (
+                            {teamLinks ? (
                               <button
-                                onClick={(e) => { e.stopPropagation(); onSelectTeam(h.id); }}
+                                onClick={(e) => { e.stopPropagation(); onSelectTeam!(h.id); }}
                                 title={`${h.name} – Vereinsseite öffnen`}
                                 className="font-sans font-bold text-[11px] text-hl-text truncate hover:text-brand-accent-light transition-colors cursor-pointer"
                               >
@@ -249,7 +251,7 @@ export default function Hero({ teams, matches, players, seasonLabel, seasonNumbe
                             ) : (
                               <span title={h.name} className="font-sans font-bold text-[11px] text-hl-text truncate">{h.name}</span>
                             )}
-                            <TeamCrest name={h.name} shortName={h.shortName} color={h.logoColor} logoUrl={h.logoUrl} size="sm" onSelect={onSelectTeam ? () => onSelectTeam(h.id) : undefined} />
+                            <TeamCrest name={h.name} shortName={h.shortName} color={h.logoColor} logoUrl={h.logoUrl} size="sm" onSelect={teamLinks ? () => onSelectTeam!(h.id) : undefined} />
                           </div>
                           <div className="w-[46px] shrink-0 flex flex-col items-center">
                             {isL || isF ? (
@@ -268,10 +270,10 @@ export default function Hero({ teams, matches, players, seasonLabel, seasonNumbe
                             ) : null}
                           </div>
                           <div className="flex items-center gap-1 flex-1 min-w-0">
-                            <TeamCrest name={a.name} shortName={a.shortName} color={a.logoColor} logoUrl={a.logoUrl} size="sm" onSelect={onSelectTeam ? () => onSelectTeam(a.id) : undefined} />
-                            {onSelectTeam ? (
+                            <TeamCrest name={a.name} shortName={a.shortName} color={a.logoColor} logoUrl={a.logoUrl} size="sm" onSelect={teamLinks ? () => onSelectTeam!(a.id) : undefined} />
+                            {teamLinks ? (
                               <button
-                                onClick={(e) => { e.stopPropagation(); onSelectTeam(a.id); }}
+                                onClick={(e) => { e.stopPropagation(); onSelectTeam!(a.id); }}
                                 title={`${a.name} – Vereinsseite öffnen`}
                                 className="font-sans font-bold text-[11px] text-hl-text truncate hover:text-brand-accent-light transition-colors cursor-pointer text-left"
                               >

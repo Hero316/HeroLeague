@@ -1030,6 +1030,10 @@ export default function Spielplan({
               const tracked = !!reportMatchIds?.has(match.id);
               const hasScorers = (isCompleted || isLive) && (match.scorers ?? []).some((s) => s.playerName && s.playerName !== 'Unbekannt');
               const canOpenReport = !!onOpenReport && (tracked || hasScorers);
+              // Gibt es einen Spielbericht, führt jeder Tipp auf die Karte (auch auf
+              // Logo oder Teamname) erst dorthin – Teamseite erst im Spielbericht
+              // (Maik 17.12.: am Handy landete man durch Vertippen auf der Teamseite).
+              const teamLinks = !!onSelectTeam && !canOpenReport;
 
               return (
                 <FadeIn key={match.id} className="h-full" delay={Math.min(mIdx, 5) * 0.05}>
@@ -1064,10 +1068,10 @@ export default function Spielplan({
                   {/* Teams + Ergebnis */}
                   <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 sm:gap-3.5">
                     <div className="flex items-center gap-[11px] min-w-0">
-                      <TeamCrest name={home.name} shortName={home.shortName} color={home.logoColor} logoUrl={home.logoUrl} size="lg" onSelect={onSelectTeam ? () => onSelectTeam(home.id) : undefined} />
-                      {onSelectTeam ? (
+                      <TeamCrest name={home.name} shortName={home.shortName} color={home.logoColor} logoUrl={home.logoUrl} size="lg" onSelect={teamLinks ? () => onSelectTeam!(home.id) : undefined} />
+                      {teamLinks ? (
                         <button
-                          onClick={(e) => { e.stopPropagation(); onSelectTeam(home.id); }}
+                          onClick={(e) => { e.stopPropagation(); onSelectTeam!(home.id); }}
                           className="font-sans font-semibold text-sm sm:text-[15px] lg:text-[17px] text-hl-text leading-tight break-words min-w-0 hover:text-brand-accent-light transition-colors cursor-pointer text-left"
                           title={`${home.name} – Vereinsseite öffnen`}
                         >
@@ -1091,9 +1095,9 @@ export default function Spielplan({
                     )}
 
                     <div className="flex items-center gap-[11px] justify-end min-w-0">
-                      {onSelectTeam ? (
+                      {teamLinks ? (
                         <button
-                          onClick={(e) => { e.stopPropagation(); onSelectTeam(away.id); }}
+                          onClick={(e) => { e.stopPropagation(); onSelectTeam!(away.id); }}
                           className="font-sans font-semibold text-sm sm:text-[15px] lg:text-[17px] text-hl-text leading-tight break-words min-w-0 hover:text-brand-accent-light transition-colors cursor-pointer text-right"
                           title={`${away.name} – Vereinsseite öffnen`}
                         >
@@ -1102,7 +1106,7 @@ export default function Spielplan({
                       ) : (
                         <span className="font-sans font-semibold text-sm sm:text-[15px] lg:text-[17px] text-hl-text leading-tight break-words min-w-0 text-right">{away.name}</span>
                       )}
-                      <TeamCrest name={away.name} shortName={away.shortName} color={away.logoColor} logoUrl={away.logoUrl} size="lg" onSelect={onSelectTeam ? () => onSelectTeam(away.id) : undefined} />
+                      <TeamCrest name={away.name} shortName={away.shortName} color={away.logoColor} logoUrl={away.logoUrl} size="lg" onSelect={teamLinks ? () => onSelectTeam!(away.id) : undefined} />
                     </div>
                   </div>
 
