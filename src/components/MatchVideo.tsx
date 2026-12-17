@@ -1,21 +1,26 @@
 import { useEffect, useState } from 'react';
-import { Download } from 'lucide-react';
+import { Download, Play } from 'lucide-react';
+import VideoIntro from './VideoIntro';
 
 // Ganzes Spiel als Video (Bunny Stream) im Spielbericht – unter Ergebnis und
 // Torschützen, über der Team-Statistik. Die Zuordnung Spiel → Video kommt aus
 // /api/videos. Solange die Videos nicht öffentlich sind, liefert der Server sie
 // nur an Super-Admins aus – alle anderen bekommen nichts und sehen hier nichts.
 // Download: Originaldatei direkt vom Bunny-CDN (Teams schneiden daraus Highlights).
+// Abspielen: erst Vorschau mit Play-Knopf, dann die Intro (VideoIntro, nicht
+// überspringbar), danach lädt der Bunny-Player und das Spiel startet sofort.
 
 type Video = { libraryId: string; videoId: string; cdnHost?: string; quality?: string | null };
 
 export default function MatchVideo({ matchId, className = '' }: { matchId: string; className?: string }) {
   const [video, setVideo] = useState<Video | null>(null);
   const [isPublic, setIsPublic] = useState(true);
+  const [phase, setPhase] = useState<'vorschau' | 'intro' | 'spiel'>('vorschau');
 
   useEffect(() => {
     let alive = true;
     setVideo(null);
+    setPhase('vorschau');
     fetch(`/api/videos?matchId=${encodeURIComponent(matchId)}`, { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
       .then((d: { video?: Video | null; public?: boolean } | null) => {
@@ -35,7 +40,8 @@ export default function MatchVideo({ matchId, className = '' }: { matchId: strin
 
   const lib = encodeURIComponent(video.libraryId);
   const vid = encodeURIComponent(video.videoId);
-  const src = `https://iframe.mediadelivery.net/embed/${lib}/${vid}?autoplay=false&preload=false&responsive=true`;
+  const src = `https://iframe.mediadelivery.net/embed/${lib}/${vid}?autoplay=true&preload=true&responsive=true`;
+  const poster = video.cdnHost ? `https://${video.cdnHost}/${vid}/thumbnail.jpg` : '';
   const downloadUrl = video.cdnHost ? `https://${video.cdnHost}/${vid}/original` : '';
 
   return (
@@ -44,14 +50,39 @@ export default function MatchVideo({ matchId, className = '' }: { matchId: strin
         <div className="mb-2 text-[11px] font-bold text-[#E9C46A]">👑 Vorschau · nur Super-Admins sehen das Video</div>
       )}
       <div className="relative w-full aspect-video overflow-hidden rounded-[18px] bg-black">
-        <iframe
-          src={src}
-          title="Spiel-Video"
-          loading="lazy"
-          className="absolute inset-0 h-full w-full border-0"
-          allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture; fullscreen"
-          allowFullScreen
-        />
+        {phase === 'vorschau' && (
+          <button
+            type="button"
+            onClick={() => setPhase('intro')}
+            aria-label="Spiel abspielen"
+            className="group absolute inset-0 flex items-center justify-center bg-brand-dark cursor-pointer"
+          >
+            {poster && (
+              <img
+                src={poster}
+                alt=""
+                loading="lazy"
+                className="absolute inset-0 h-full w-full object-cover opacity-60"
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none';
+                }}
+              />
+            )}
+            <span className="relative flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-brand-accent-light text-brand-dark shadow-[0_8px_30px_rgba(34,223,201,0.35)] transition-transform duration-200 [transition-timing-function:var(--ease-out)] group-hover:scale-105 group-active:scale-[0.95]">
+              <Play className="ml-1 h-7 w-7 fill-current" />
+            </span>
+          </button>
+        )}
+        {phase === 'intro' && <VideoIntro onDone={() => setPhase('spiel')} />}
+        {phase === 'spiel' && (
+          <iframe
+            src={src}
+            title="Spiel-Video"
+            className="absolute inset-0 h-full w-full border-0"
+            allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture; fullscreen"
+            allowFullScreen
+          />
+        )}
       </div>
       {downloadUrl && (
         <div className="mt-3 flex flex-wrap justify-end">

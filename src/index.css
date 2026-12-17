@@ -55,6 +55,9 @@
 @keyframes hlHourglass { 0%, 40% { transform: rotate(0deg); } 50%, 90% { transform: rotate(180deg); } 100% { transform: rotate(360deg); } }
 .hl-hourglass { animation: hlHourglass 2.6s cubic-bezier(.65,0,.35,1) infinite; }
 @media (prefers-reduced-motion: reduce) { .hl-hourglass { animation-duration: 6s; } }
+/* Intro vor Spiel-Videos (VideoIntro): Logo weich ein, kurz stehen, wieder aus */
+@keyframes hlIntroLogo { 0% { opacity: 0; transform: scale(.9); } 28% { opacity: 1; transform: scale(1); } 74% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(1.03); } }
+@keyframes hlIntroFade { 0% { opacity: 0; } 25% { opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes hlMarquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 .hl-marquee-track { display: inline-flex; width: max-content; animation: hlMarquee 22s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .hl-marquee-track { animation: none; } }
