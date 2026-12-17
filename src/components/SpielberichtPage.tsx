@@ -7,6 +7,7 @@ import { ACTION_META, type ActionTone } from '../lib/scoring';
 import { sumCounts, gesamtschuesse, passversuche } from '../lib/rating';
 import { ImageZoom, TeamLogoImg, readable } from './ui';
 import { useBackClose, goBackLayer } from '../lib/backStack';
+import MatchVideo from './MatchVideo';
 
 // ===========================================================================
 // Spielbericht: Ergebnis + Einzelnoten aller Spieler beider Teams für EIN Spiel.
@@ -143,6 +144,8 @@ export default function SpielberichtPage({ match, teams, rows, cfg, onBack, onSe
       >
         <ArrowLeft className="w-4 h-4" /> Zurück
       </button>
+
+      <MatchVideo matchId={match.id} />
 
       {/* Ergebnis-Kopf UND Team-Statistiken in EINEM Block – die Wappen stehen nur
           einmal (außen), darunter direkt die Statistik. */}
