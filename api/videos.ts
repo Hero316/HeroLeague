@@ -15,10 +15,24 @@ import { badRequest } from './_lib/validate.js';
 //                                 { matchId, remove: true } entfernen,
 //                                 { public: true|false } Sichtbarkeit,
 //                                 { cdnHost: 'vz-….b-cdn.net' } Bunny-CDN für den Download (nur Super-Admins)
+//                                 { matchId, clips: Clip[] } Tor-/Aktions-Clips eines Spiels ersetzen (Download-Auswahl),
+//                                 { matchId, goalsVideoId: uuid | null } „Alle Tore" als eine Datei setzen/entfernen
+//
+// Clips: je Tor/Aktion ein eigenes kurzes Bunny-Video (gleiche Bibliothek, gleicher
+// CDN-Host). Sie bleiben erhalten, wenn das Spiel-Video neu zugeordnet wird.
 
 // quality: Auflösung der Originaldatei (Download-Knopf zeigt sie an), z. B. „4K“ oder „1080p“.
 type Quality = '4K' | '1440p' | '1080p' | '720p';
-type MatchVideo = { libraryId: string; videoId: string; addedAt: string; quality?: Quality };
+type ClipKind = 'goal' | 'action';
+type Clip = { id: string; kind: ClipKind; videoId: string; label: string; minute?: number; team?: 'home' | 'away' };
+type MatchVideo = {
+  libraryId: string;
+  videoId: string;
+  addedAt: string;
+  quality?: Quality;
+  clips?: Clip[];
+  goalsVideoId?: string;
+};
 type Store = { public: boolean; cdnHost: string; items: Record<string, MatchVideo> };
 
 const KEY = 'match-videos';
@@ -27,6 +41,41 @@ const VIDEO_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
 const MATCH_ID = /^[\w.:-]{1,120}$/;
 const CDN_HOST = /^vz-[a-z0-9-]{3,40}\.b-cdn\.net$/;
 const QUALITIES: readonly Quality[] = ['4K', '1440p', '1080p', '720p'];
+const CLIP_ID = /^[\w-]{1,40}$/;
+const MAX_CLIPS = 60;
+
+// Liefert die gültigen Clips oder null, wenn die Liste ungültig ist (strict) –
+// beim Lesen aus der Datenbank werden ungültige Einträge still übersprungen.
+function toClips(v: unknown, strict: boolean): Clip[] | null {
+  if (!Array.isArray(v)) return strict ? null : [];
+  if (v.length > MAX_CLIPS) return strict ? null : [];
+  const out: Clip[] = [];
+  const seen = new Set<string>();
+  for (const raw of v) {
+    const c = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+    const id = typeof c.id === 'string' ? c.id.trim() : '';
+    const videoId = typeof c.videoId === 'string' ? c.videoId.trim() : '';
+    const label = typeof c.label === 'string' ? c.label.trim() : '';
+    const kind: ClipKind | null = c.kind === undefined || c.kind === 'goal' ? 'goal' : c.kind === 'action' ? 'action' : null;
+    const minuteOk = c.minute === undefined || c.minute === null || (Number.isInteger(c.minute) && (c.minute as number) >= 0 && (c.minute as number) <= 200);
+    const teamOk = c.team === undefined || c.team === null || c.team === 'home' || c.team === 'away';
+    const ok = CLIP_ID.test(id) && !seen.has(id) && VIDEO_ID.test(videoId) && label.length > 0 && label.length <= 80 && kind && minuteOk && teamOk;
+    if (!ok) {
+      if (strict) return null;
+      continue;
+    }
+    seen.add(id);
+    out.push({
+      id,
+      kind: kind as ClipKind,
+      videoId,
+      label,
+      ...(typeof c.minute === 'number' ? { minute: c.minute } : {}),
+      ...(c.team === 'home' || c.team === 'away' ? { team: c.team } : {}),
+    });
+  }
+  return out;
+}
 
 function toQuality(v: unknown): Quality | undefined {
   return typeof v === 'string' && (QUALITIES as readonly string[]).includes(v) ? (v as Quality) : undefined;
@@ -38,10 +87,19 @@ function toStore(raw: unknown): Store {
   if (r.items && typeof r.items === 'object') {
     for (const [id, v] of Object.entries(r.items)) {
       if (!MATCH_ID.test(id) || !v || typeof v !== 'object') continue;
-      const { libraryId, videoId, addedAt, quality } = v as Partial<MatchVideo>;
+      const { libraryId, videoId, addedAt, quality, clips, goalsVideoId } = v as Partial<MatchVideo>;
       if (typeof libraryId === 'string' && LIBRARY_ID.test(libraryId) && typeof videoId === 'string' && VIDEO_ID.test(videoId)) {
         const q = toQuality(quality);
-        items[id] = { libraryId, videoId, addedAt: typeof addedAt === 'string' ? addedAt : '', ...(q ? { quality: q } : {}) };
+        const cl = toClips(clips, false) ?? [];
+        const gv = typeof goalsVideoId === 'string' && VIDEO_ID.test(goalsVideoId) ? goalsVideoId : '';
+        items[id] = {
+          libraryId,
+          videoId,
+          addedAt: typeof addedAt === 'string' ? addedAt : '',
+          ...(q ? { quality: q } : {}),
+          ...(cl.length ? { clips: cl } : {}),
+          ...(gv ? { goalsVideoId: gv } : {}),
+        };
       }
     }
   }
@@ -85,6 +143,27 @@ const save = requireSuperadmin(async (req: VercelRequest, res: VercelResponse) =
     return res.json(store);
   }
 
+  // Clips und/oder „Alle Tore"-Datei eines bestehenden Eintrags setzen.
+  if (b.clips !== undefined || b.goalsVideoId !== undefined) {
+    const existing = store.items[matchId];
+    if (!existing) return badRequest(res, 'Für dieses Spiel ist noch kein Video hinterlegt.');
+    const next: MatchVideo = { ...existing };
+    if (b.clips !== undefined) {
+      const clips = toClips(b.clips, true);
+      if (!clips) return badRequest(res, `Ungültige Clips (je Clip: id, videoId, label bis 80 Zeichen; kind goal|action; minute 0–200; team home|away; höchstens ${MAX_CLIPS}).`);
+      if (clips.length) next.clips = clips;
+      else delete next.clips;
+    }
+    if (b.goalsVideoId !== undefined) {
+      if (b.goalsVideoId === null || b.goalsVideoId === '') delete next.goalsVideoId;
+      else if (typeof b.goalsVideoId === 'string' && VIDEO_ID.test(b.goalsVideoId.trim())) next.goalsVideoId = b.goalsVideoId.trim();
+      else return badRequest(res, 'Ungültige Bunny-Video-ID für „Alle Tore".');
+    }
+    store.items[matchId] = next;
+    await writeStore(store);
+    return res.json(store);
+  }
+
   let quality: Quality | undefined;
   if (b.quality !== undefined && b.quality !== null && b.quality !== '') {
     quality = toQuality(b.quality);
@@ -106,7 +185,16 @@ const save = requireSuperadmin(async (req: VercelRequest, res: VercelResponse) =
   if (!LIBRARY_ID.test(libraryId)) return badRequest(res, 'Ungültige Bunny-Bibliothek.');
   if (!VIDEO_ID.test(videoId)) return badRequest(res, 'Ungültige Bunny-Video-ID.');
 
-  store.items[matchId] = { libraryId, videoId, addedAt: new Date().toISOString(), ...(quality ? { quality } : {}) };
+  // Clips und „Alle Tore" bleiben erhalten, wenn das Spiel-Video neu zugeordnet wird.
+  const prev = store.items[matchId];
+  store.items[matchId] = {
+    libraryId,
+    videoId,
+    addedAt: new Date().toISOString(),
+    ...(quality ? { quality } : {}),
+    ...(prev?.clips?.length ? { clips: prev.clips } : {}),
+    ...(prev?.goalsVideoId ? { goalsVideoId: prev.goalsVideoId } : {}),
+  };
   await writeStore(store);
   return res.json(store);
 });
@@ -126,7 +214,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
       const item = store.public || isSuperadmin ? store.items[matchId] ?? null : null;
       const video = item
-        ? { libraryId: item.libraryId, videoId: item.videoId, cdnHost: store.cdnHost, quality: item.quality ?? null }
+        ? {
+            libraryId: item.libraryId,
+            videoId: item.videoId,
+            cdnHost: store.cdnHost,
+            quality: item.quality ?? null,
+            clips: item.clips ?? [],
+            goalsVideoId: item.goalsVideoId ?? null,
+          }
         : null;
       return res.json({ video, public: store.public });
     }
