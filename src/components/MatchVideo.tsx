@@ -16,11 +16,11 @@ import { connectBunnyPlayer } from '../lib/bunnyPlayer';
 // Die Intro lässt sich zentral abschalten (/api/videos → intro: false, Super-Admin);
 // dann startet das Spiel direkt nach dem Tipp auf Play.
 // Tastatur (Desktop), solange das Spiel läuft und der Player sichtbar ist:
-// Leertaste Play/Pause, ←/→ 10 s zurück/vor (wie Bunnys eigene Tasten), ↑/↓ Lautstärke ±10 %.
+// Leertaste Play/Pause, ←/→ 5 s zurück/vor, ↑/↓ Lautstärke ±10 %.
 // Hat der Player selbst den Fokus (ins Video geklickt), greifen Bunnys eigene
 // Tasten (Leertaste/K, ←/→ 10 s, ↑/↓) – unsere Seite bekommt die Tasten dann nicht.
 
-const SEEK_S = 10;
+const SEEK_S = 5;
 const VOLUME_STEP = 10;
 
 // Bei mehreren Videos auf einer Seite steuert die Tastatur nur das zuletzt gestartete.
