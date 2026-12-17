@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Download, Play } from 'lucide-react';
 import VideoIntro from './VideoIntro';
 import MatchDownloadSheet, { type MatchClip } from './MatchDownloadSheet';
+import { connectBunnyPlayer } from '../lib/bunnyPlayer';
 
 // Ganzes Spiel als Video (Bunny Stream) im Spielbericht – unter Ergebnis und
 // Torschützen, über der Team-Statistik. Die Zuordnung Spiel → Video kommt aus
@@ -14,6 +15,22 @@ import MatchDownloadSheet, { type MatchClip } from './MatchDownloadSheet';
 // überspringbar), danach lädt der Bunny-Player und das Spiel startet sofort.
 // Die Intro lässt sich zentral abschalten (/api/videos → intro: false, Super-Admin);
 // dann startet das Spiel direkt nach dem Tipp auf Play.
+// Tastatur (Desktop), solange das Spiel läuft und der Player sichtbar ist:
+// Leertaste Play/Pause, ←/→ 5 s zurück/vor, ↑/↓ Lautstärke ±10 %.
+// Hat der Player selbst den Fokus (ins Video geklickt), greifen Bunnys eigene
+// Tasten (Leertaste/K, ←/→ 10 s, ↑/↓) – unsere Seite bekommt die Tasten dann nicht.
+
+const SEEK_S = 5;
+const VOLUME_STEP = 10;
+
+// Bei mehreren Videos auf einer Seite steuert die Tastatur nur das zuletzt gestartete.
+let activeVideo: object | null = null;
+
+function isTypingTarget(t: EventTarget | null): boolean {
+  if (!(t instanceof HTMLElement)) return false;
+  if (t.isContentEditable) return true;
+  return !!t.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
+}
 
 type Video = {
   libraryId: string;
@@ -30,6 +47,125 @@ export default function MatchVideo({ matchId, className = '' }: { matchId: strin
   const [introOn, setIntroOn] = useState(true);
   const [phase, setPhase] = useState<'vorschau' | 'intro' | 'spiel'>('vorschau');
   const [pickOpen, setPickOpen] = useState(false);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const frameRef = useRef<HTMLIFrameElement>(null);
+  const pickOpenRef = useRef(pickOpen);
+
+  useEffect(() => {
+    pickOpenRef.current = pickOpen;
+  }, [pickOpen]);
+
+  // Tastatursteuerung für den laufenden Bunny-Player.
+  useEffect(() => {
+    if (phase !== 'spiel') return;
+    const box = boxRef.current;
+    const iframe = frameRef.current;
+    if (!box || !iframe) return;
+
+    const player = connectBunnyPlayer(iframe);
+    const me = {};
+    activeVideo = me;
+
+    let visible = true;
+    const io =
+      typeof IntersectionObserver === 'undefined'
+        ? null
+        : new IntersectionObserver(([entry]) => {
+            visible = entry.isIntersecting;
+          }, { threshold: 0.25 });
+    io?.observe(box);
+
+    // Schnelles Mehrfach-Drücken: vom letzten Ziel weiterrechnen statt neu abzufragen.
+    let lastSeek: { to: number; at: number } | null = null;
+    let lastVolume: { to: number; at: number } | null = null;
+    let pausedGuess = false;
+
+    const togglePlay = async () => {
+      const paused = await player.get<boolean>('getPaused', 400);
+      const isPaused = typeof paused === 'boolean' ? paused : pausedGuess;
+      player.call(isPaused ? 'play' : 'pause');
+      pausedGuess = !isPaused;
+    };
+
+    const seek = async (delta: number) => {
+      const now = Date.now();
+      let base: number | undefined;
+      let duration: number | undefined;
+      if (lastSeek && now - lastSeek.at < 1200) {
+        base = lastSeek.to;
+      } else {
+        const [t, d] = await Promise.all([player.get<number>('getCurrentTime'), player.get<number>('getDuration')]);
+        if (typeof t !== 'number' || !Number.isFinite(t)) return;
+        base = t;
+        duration = typeof d === 'number' && Number.isFinite(d) && d > 0 ? d : undefined;
+      }
+      let to = Math.max(0, base + delta);
+      if (duration !== undefined) to = Math.min(to, Math.max(0, duration - 0.5));
+      lastSeek = { to, at: Date.now() };
+      player.call('setCurrentTime', to);
+    };
+
+    const changeVolume = async (delta: number) => {
+      const now = Date.now();
+      let base: number | undefined;
+      if (lastVolume && now - lastVolume.at < 1200) {
+        base = lastVolume.to;
+      } else {
+        const v = await player.get<number>('getVolume');
+        if (typeof v !== 'number' || !Number.isFinite(v)) return;
+        base = v;
+      }
+      const to = Math.max(0, Math.min(100, Math.round((base + delta) / VOLUME_STEP) * VOLUME_STEP));
+      lastVolume = { to, at: Date.now() };
+      player.call('setVolume', to);
+      if (delta > 0 && to > 0) {
+        const muted = await player.get<boolean>('getMuted', 400);
+        if (muted === true) player.call('unmute');
+      }
+    };
+
+    const onKey = (e: KeyboardEvent) => {
+      if (activeVideo !== me || !visible || document.visibilityState !== 'visible') return;
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (pickOpenRef.current || document.querySelector('[aria-modal="true"]')) return;
+      if (isTypingTarget(e.target)) return;
+      const t = e.target instanceof HTMLElement ? e.target : null;
+
+      switch (e.key) {
+        case ' ':
+        case 'Spacebar':
+          // Fokussierte Knöpfe/Links behalten ihre normale Leertasten-Funktion.
+          if (t?.closest('button, a, [role="button"], summary')) return;
+          e.preventDefault();
+          if (!e.repeat) void togglePlay();
+          break;
+        case 'ArrowLeft':
+          e.preventDefault();
+          void seek(-SEEK_S);
+          break;
+        case 'ArrowRight':
+          e.preventDefault();
+          void seek(SEEK_S);
+          break;
+        case 'ArrowUp':
+          e.preventDefault();
+          void changeVolume(VOLUME_STEP);
+          break;
+        case 'ArrowDown':
+          e.preventDefault();
+          void changeVolume(-VOLUME_STEP);
+          break;
+      }
+    };
+    window.addEventListener('keydown', onKey);
+
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      io?.disconnect();
+      player.dispose();
+      if (activeVideo === me) activeVideo = null;
+    };
+  }, [phase, video?.videoId]);
 
   useEffect(() => {
     let alive = true;
@@ -68,7 +204,7 @@ export default function MatchVideo({ matchId, className = '' }: { matchId: strin
       {!isPublic && (
         <div className="mb-2 text-[11px] font-bold text-[#E9C46A]">👑 Vorschau · nur Super-Admins sehen das Video</div>
       )}
-      <div className="relative w-full aspect-video overflow-hidden rounded-[18px] bg-black">
+      <div ref={boxRef} className="relative w-full aspect-video overflow-hidden rounded-[18px] bg-black">
         {phase === 'vorschau' && (
           <button
             type="button"
@@ -95,6 +231,7 @@ export default function MatchVideo({ matchId, className = '' }: { matchId: strin
         {phase === 'intro' && <VideoIntro onDone={() => setPhase('spiel')} />}
         {phase === 'spiel' && (
           <iframe
+            ref={frameRef}
             src={src}
             title="Spiel-Video"
             className="absolute inset-0 h-full w-full border-0"
