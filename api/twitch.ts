@@ -635,6 +635,26 @@ const saveEventMatch = requireMatchWrite(async (req: VercelRequest, res: VercelR
   return res.json(result.archive);
 });
 
+// EIN neues Testspiel ans Archiv ANHÄNGEN (statt das ganze Archiv zu ersetzen).
+// Bestehende Events, activeId und ein schon gesetztes previewId bleiben unberührt.
+// preview:true setzt das neue Event als Vorschau (nur Super-Admins), falls noch
+// keine Vorschau gesetzt ist.
+const addEvent = requirePermission('channels', 'tracking')(async (req: VercelRequest, res: VercelResponse) => {
+  const b = (req.body ?? {}) as { event?: unknown; preview?: unknown };
+  const ev = normalizeEvent(b.event, 0);
+  const id = str((b.event as Record<string, unknown> | undefined)?.id).trim();
+  if (!id) return res.status(400).json({ error: 'event.id ist Pflicht.' });
+  ev.id = id;
+  for (const m of ev.matches) m.protocol = [];
+  const result = await updateEventArchive((archive) => {
+    if (archive.events.some((e) => e.id === id)) return { status: 409, error: 'Ein Testspiel mit dieser ID gibt es schon.' };
+    archive.events.push(ev as unknown as EventArchive['events'][number]);
+    if (b.preview === true && !archive.previewId) archive.previewId = id;
+  });
+  if ('error' in result) return res.status(result.status).json({ error: result.error });
+  return res.json(result.archive);
+});
+
 // Anwesenheit (wer ist da) + Torwart für ein Testspiel setzen – schreibt die
 // Abwesenden (Kader minus Anwesende) und den Torwart je Team auf ALLE Spiele
 // des Events. requireMatchWrite (auch Schiedsrichter), wie bei den echten Spielen.
@@ -1127,6 +1147,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (resource === 'team-sponsors') return saveTeamSponsors(req, res);
       if (resource === 'event') return saveEvent(req, res);
       if (resource === 'event-match') return saveEventMatch(req, res);
+      if (resource === 'event-add') return addEvent(req, res);
       if (resource === 'event-attendance') return saveEventAttendance(req, res);
       if (resource === 'event-demo') return eventDemo(req, res);
       if (resource === 'highlights') return saveHighlights(req, res);
