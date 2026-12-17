@@ -998,7 +998,10 @@ export default function TeamDetail({
                       <div className="flex items-center gap-2 text-sm lg:text-[15px]">
                         <span className="text-[10px] lg:text-[11px] font-sans font-bold text-hl-faint shrink-0">{m.matchday}. Sp.</span>
                         <span className="text-[10px] lg:text-[11px] font-sans font-bold text-hl-faint shrink-0 uppercase">{isHome ? 'H' : 'A'}</span>
-                        {opp ? (
+                        {opp && canOpen ? (
+                          // Mit Spielbericht führt der Tipp auf den Gegner erst dorthin (Maik 17.12.).
+                          <span className="font-sans font-semibold text-hl-text truncate">{opp.name}</span>
+                        ) : opp ? (
                           <button
                             onClick={(e) => { e.stopPropagation(); onSelectTeam(opp.id); }}
                             className="font-sans font-semibold text-hl-text truncate hover:text-white transition-colors cursor-pointer"

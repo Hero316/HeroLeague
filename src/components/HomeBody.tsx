@@ -157,6 +157,7 @@ export default function HomeBody({ teams, matches, players, seasonLabel, onNavig
                 const isLive = m.status === 'live';
                 const upcoming = m.status === 'geplant';
                 // Klick öffnet den Spielbericht, wenn Einzelnoten vorliegen – sonst der Spielplan.
+                // Auch Logo und Teamname führen dorthin, nicht auf die Teamseite (Maik 17.12.).
                 const openMatch = () =>
                   onOpenMatch && reportMatchIds?.has(m.id) ? onOpenMatch(m.id) : onNavigate('spielplan');
                 return (
@@ -186,14 +187,10 @@ export default function HomeBody({ teams, matches, players, seasonLabel, onNavig
                     </div>
                     <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2.5">
                       <div className="flex items-center gap-2 min-w-0">
-                        <TeamCrest name={home.name} shortName={home.shortName} color={home.logoColor} logoUrl={home.logoUrl} size="sm" onSelect={onSelectTeam ? () => onSelectTeam(home.id) : undefined} />
-                        <button
-                          onClick={(e) => { e.stopPropagation(); onSelectTeam(home.id); }}
-                          title={`${home.name} – Vereinsseite öffnen`}
-                          className="font-sans font-semibold text-[13px] sm:text-[13.5px] text-hl-text leading-tight break-words min-w-0 hover:text-brand-accent-light transition-colors cursor-pointer text-left"
-                        >
+                        <TeamCrest name={home.name} shortName={home.shortName} color={home.logoColor} logoUrl={home.logoUrl} size="sm" />
+                        <span className="font-sans font-semibold text-[13px] sm:text-[13.5px] text-hl-text leading-tight break-words min-w-0 text-left">
                           {home.name}
-                        </button>
+                        </span>
                       </div>
                       {upcoming ? (
                         <div className="min-w-[60px] text-center font-sans font-extrabold text-sm tracking-[2px] text-hl-faint">VS</div>
@@ -207,14 +204,10 @@ export default function HomeBody({ teams, matches, players, seasonLabel, onNavig
                         </div>
                       )}
                       <div className="flex items-center gap-2 justify-end min-w-0">
-                        <button
-                          onClick={(e) => { e.stopPropagation(); onSelectTeam(away.id); }}
-                          title={`${away.name} – Vereinsseite öffnen`}
-                          className="font-sans font-semibold text-[13px] sm:text-[13.5px] text-hl-text leading-tight break-words min-w-0 text-right hover:text-brand-accent-light transition-colors cursor-pointer"
-                        >
+                        <span className="font-sans font-semibold text-[13px] sm:text-[13.5px] text-hl-text leading-tight break-words min-w-0 text-right">
                           {away.name}
-                        </button>
-                        <TeamCrest name={away.name} shortName={away.shortName} color={away.logoColor} logoUrl={away.logoUrl} size="sm" onSelect={onSelectTeam ? () => onSelectTeam(away.id) : undefined} />
+                        </span>
+                        <TeamCrest name={away.name} shortName={away.shortName} color={away.logoColor} logoUrl={away.logoUrl} size="sm" />
                       </div>
                     </div>
                   </div>
