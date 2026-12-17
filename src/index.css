@@ -59,9 +59,9 @@
 @keyframes hlIntroLogo { 0% { opacity: 0; transform: scale(.9); } 28% { opacity: 1; transform: scale(1); } 74% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(1.03); } }
 @keyframes hlIntroFade { 0% { opacity: 0; } 25% { opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; } }
 /* Intro vor Spiel-Videos (VideoIntro): Szene 1 Logo wischt weg, Szene 2 Partner, Laufzeit-Balken. */
-@keyframes hlIntroS1 { 0% { opacity: 0; transform: scale(.9); clip-path: inset(0 0 0 0); } 10% { opacity: 1; transform: scale(1); } 36% { opacity: 1; transform: scale(1.02); clip-path: inset(0 0 0 0); } 46%, 100% { opacity: 1; transform: scale(1.02); clip-path: inset(0 0 0 100%); } }
-@keyframes hlIntroWipe { 0%, 34% { transform: translateX(-110%); } 48%, 100% { transform: translateX(370%); } }
-@keyframes hlIntroS2 { 0%, 46% { opacity: 0; transform: translateY(10px); } 58% { opacity: 1; transform: none; } 88% { opacity: 1; transform: none; } 100% { opacity: 0; transform: none; } }
+@keyframes hlIntroS1 { 0% { opacity: 0; transform: scale(.9); clip-path: inset(0 0 0 0); } 12% { opacity: 1; transform: scale(1); } 40% { opacity: 1; transform: scale(1.03); clip-path: inset(0 0 0 0); } 52%, 100% { opacity: 1; transform: scale(1.03); clip-path: inset(0 0 0 100%); } }
+@keyframes hlIntroWipe { 0%, 38% { transform: translateX(-110%); } 54%, 100% { transform: translateX(370%); } }
+@keyframes hlIntroS2 { 0%, 50% { opacity: 0; transform: translateY(10px); } 62% { opacity: 1; transform: none; } 92% { opacity: 1; transform: none; } 100% { opacity: 0; transform: none; } }
 @keyframes hlIntroR1 { 0% { opacity: 0; } 8% { opacity: 1; } 40% { opacity: 1; } 48%, 100% { opacity: 0; } }
 @keyframes hlIntroR2 { 0%, 48% { opacity: 0; } 58% { opacity: 1; } 90% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes hlIntroProgress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
