@@ -12,15 +12,17 @@ import { badRequest } from './_lib/validate.js';
 // GET  /api/videos             → ganze Liste (nur Super-Admins)
 // POST /api/videos             → { matchId, libraryId, videoId } setzen,
 //                                 { matchId, remove: true } entfernen,
-//                                 { public: true|false } Sichtbarkeit (nur Super-Admins)
+//                                 { public: true|false } Sichtbarkeit,
+//                                 { cdnHost: 'vz-….b-cdn.net' } Bunny-CDN für den Download (nur Super-Admins)
 
 type MatchVideo = { libraryId: string; videoId: string; addedAt: string };
-type Store = { public: boolean; items: Record<string, MatchVideo> };
+type Store = { public: boolean; cdnHost: string; items: Record<string, MatchVideo> };
 
 const KEY = 'match-videos';
 const LIBRARY_ID = /^\d{1,12}$/;
 const VIDEO_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MATCH_ID = /^[\w.:-]{1,120}$/;
+const CDN_HOST = /^vz-[a-z0-9-]{3,40}\.b-cdn\.net$/;
 
 function toStore(raw: unknown): Store {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<Store>;
@@ -34,7 +36,8 @@ function toStore(raw: unknown): Store {
       }
     }
   }
-  return { public: r.public === true, items };
+  const cdnHost = typeof r.cdnHost === 'string' && CDN_HOST.test(r.cdnHost) ? r.cdnHost : '';
+  return { public: r.public === true, cdnHost, items };
 }
 
 async function readStore(): Promise<Store> {
@@ -53,8 +56,13 @@ const save = requireSuperadmin(async (req: VercelRequest, res: VercelResponse) =
   const b = (req.body ?? {}) as Record<string, unknown>;
   const store = await readStore();
 
-  if (typeof b.public === 'boolean' && b.matchId === undefined) {
-    store.public = b.public;
+  if (b.matchId === undefined && (typeof b.public === 'boolean' || typeof b.cdnHost === 'string')) {
+    if (typeof b.cdnHost === 'string') {
+      const host = b.cdnHost.trim().toLowerCase();
+      if (host && !CDN_HOST.test(host)) return badRequest(res, 'Ungültiger Bunny-CDN-Host.');
+      store.cdnHost = host;
+    }
+    if (typeof b.public === 'boolean') store.public = b.public;
     await writeStore(store);
     return res.json(store);
   }
@@ -91,7 +99,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (!isSuperadmin) return res.status(403).json({ error: 'Keine Berechtigung für diese Aktion.' });
         return res.json(store);
       }
-      const video = store.public || isSuperadmin ? store.items[matchId] ?? null : null;
+      const item = store.public || isSuperadmin ? store.items[matchId] ?? null : null;
+      const video = item ? { libraryId: item.libraryId, videoId: item.videoId, cdnHost: store.cdnHost } : null;
       return res.json({ video, public: store.public });
     }
     if (req.method === 'POST') return save(req, res);
