@@ -145,8 +145,6 @@ export default function SpielberichtPage({ match, teams, rows, cfg, onBack, onSe
         <ArrowLeft className="w-4 h-4" /> Zurück
       </button>
 
-      <MatchVideo matchId={match.id} />
-
       {/* Ergebnis-Kopf UND Team-Statistiken in EINEM Block – die Wappen stehen nur
           einmal (außen), darunter direkt die Statistik. */}
       <div className="hl-card p-4 sm:p-6 lg:p-8 mb-6">
@@ -191,6 +189,10 @@ export default function SpielberichtPage({ match, teams, rows, cfg, onBack, onSe
             ))}
           </div>
         )}
+        <MatchVideo
+          matchId={match.id}
+          className={hasData ? 'pb-5 lg:pb-7 mb-5 lg:mb-7 border-b border-white/[.07]' : 'mt-5'}
+        />
         {hasData && <TeamCompare homeAgg={homeAgg} awayAgg={awayAgg} />}
       </div>
 
