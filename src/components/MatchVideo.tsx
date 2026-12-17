@@ -12,6 +12,8 @@ import MatchDownloadSheet, { type MatchClip } from './MatchDownloadSheet';
 // ganzes Spiel (vorausgewählt), alle Tore oder einzelne Clips.
 // Abspielen: erst Vorschau mit Play-Knopf, dann die Intro (VideoIntro, nicht
 // überspringbar), danach lädt der Bunny-Player und das Spiel startet sofort.
+// Die Intro lässt sich zentral abschalten (/api/videos → intro: false, Super-Admin);
+// dann startet das Spiel direkt nach dem Tipp auf Play.
 
 type Video = {
   libraryId: string;
@@ -25,6 +27,7 @@ type Video = {
 export default function MatchVideo({ matchId, className = '' }: { matchId: string; className?: string }) {
   const [video, setVideo] = useState<Video | null>(null);
   const [isPublic, setIsPublic] = useState(true);
+  const [introOn, setIntroOn] = useState(true);
   const [phase, setPhase] = useState<'vorschau' | 'intro' | 'spiel'>('vorschau');
   const [pickOpen, setPickOpen] = useState(false);
 
@@ -34,10 +37,11 @@ export default function MatchVideo({ matchId, className = '' }: { matchId: strin
     setPhase('vorschau');
     fetch(`/api/videos?matchId=${encodeURIComponent(matchId)}`, { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
-      .then((d: { video?: Video | null; public?: boolean } | null) => {
+      .then((d: { video?: Video | null; public?: boolean; intro?: boolean } | null) => {
         if (!alive) return;
         setVideo(d?.video ?? null);
         setIsPublic(d?.public === true);
+        setIntroOn(d?.intro !== false);
       })
       .catch(() => {
         /* kein Video – Seite bleibt wie bisher */
@@ -68,7 +72,7 @@ export default function MatchVideo({ matchId, className = '' }: { matchId: strin
         {phase === 'vorschau' && (
           <button
             type="button"
-            onClick={() => setPhase('intro')}
+            onClick={() => setPhase(introOn ? 'intro' : 'spiel')}
             aria-label="Spiel abspielen"
             className="group absolute inset-0 flex items-center justify-center bg-brand-dark cursor-pointer"
           >

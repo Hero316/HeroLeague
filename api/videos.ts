@@ -8,12 +8,13 @@ import { badRequest } from './_lib/validate.js';
 // Sichtbarkeit: Solange `public` false ist, liefert GET die Videos NUR an
 // Super-Admins aus; alle anderen bekommen `video: null` (nichts sickert durch).
 //
-// GET  /api/videos?matchId=…   → { video, public }
+// GET  /api/videos?matchId=…   → { video, public, intro }
 // GET  /api/videos             → ganze Liste (nur Super-Admins)
 // POST /api/videos             → { matchId, libraryId, videoId, quality? } setzen,
 //                                 { matchId, quality } nur die Qualität eines bestehenden Eintrags setzen,
 //                                 { matchId, remove: true } entfernen,
 //                                 { public: true|false } Sichtbarkeit,
+//                                 { intro: true|false } Intro (VideoIntro) vor jedem Spiel an/aus (Standard: an),
 //                                 { cdnHost: 'vz-….b-cdn.net' } Bunny-CDN für den Download (nur Super-Admins)
 //                                 { matchId, clips: Clip[] } Tor-/Aktions-Clips eines Spiels ersetzen (Download-Auswahl),
 //                                 { matchId, goalsVideoId: uuid | null } „Alle Tore" als eine Datei setzen/entfernen
@@ -33,7 +34,7 @@ type MatchVideo = {
   clips?: Clip[];
   goalsVideoId?: string;
 };
-type Store = { public: boolean; cdnHost: string; items: Record<string, MatchVideo> };
+type Store = { public: boolean; intro: boolean; cdnHost: string; items: Record<string, MatchVideo> };
 
 const KEY = 'match-videos';
 const LIBRARY_ID = /^\d{1,12}$/;
@@ -104,7 +105,8 @@ function toStore(raw: unknown): Store {
     }
   }
   const cdnHost = typeof r.cdnHost === 'string' && CDN_HOST.test(r.cdnHost) ? r.cdnHost : '';
-  return { public: r.public === true, cdnHost, items };
+  // Intro ist an, solange es nicht ausdrücklich abgeschaltet wurde.
+  return { public: r.public === true, intro: r.intro !== false, cdnHost, items };
 }
 
 async function readStore(): Promise<Store> {
@@ -123,13 +125,14 @@ const save = requireSuperadmin(async (req: VercelRequest, res: VercelResponse) =
   const b = (req.body ?? {}) as Record<string, unknown>;
   const store = await readStore();
 
-  if (b.matchId === undefined && (typeof b.public === 'boolean' || typeof b.cdnHost === 'string')) {
+  if (b.matchId === undefined && (typeof b.public === 'boolean' || typeof b.intro === 'boolean' || typeof b.cdnHost === 'string')) {
     if (typeof b.cdnHost === 'string') {
       const host = b.cdnHost.trim().toLowerCase();
       if (host && !CDN_HOST.test(host)) return badRequest(res, 'Ungültiger Bunny-CDN-Host.');
       store.cdnHost = host;
     }
     if (typeof b.public === 'boolean') store.public = b.public;
+    if (typeof b.intro === 'boolean') store.intro = b.intro;
     await writeStore(store);
     return res.json(store);
   }
@@ -223,7 +226,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             goalsVideoId: item.goalsVideoId ?? null,
           }
         : null;
-      return res.json({ video, public: store.public });
+      return res.json({ video, public: store.public, intro: store.intro });
     }
     if (req.method === 'POST') return save(req, res);
     res.setHeader('Allow', 'GET, POST');
