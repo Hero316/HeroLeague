@@ -7,7 +7,7 @@ import { Download } from 'lucide-react';
 // nur an Super-Admins aus – alle anderen bekommen nichts und sehen hier nichts.
 // Download: Originaldatei direkt vom Bunny-CDN (Teams schneiden daraus Highlights).
 
-type Video = { libraryId: string; videoId: string; cdnHost?: string };
+type Video = { libraryId: string; videoId: string; cdnHost?: string; quality?: string | null };
 
 export default function MatchVideo({ matchId, className = '' }: { matchId: string; className?: string }) {
   const [video, setVideo] = useState<Video | null>(null);
@@ -63,6 +63,7 @@ export default function MatchVideo({ matchId, className = '' }: { matchId: strin
             className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/15 bg-white/[.06] px-3.5 py-2 text-xs font-bold uppercase tracking-wider text-white transition hover:bg-white/[.12] active:scale-[0.97]"
           >
             <Download className="h-4 w-4" /> Spiel herunterladen
+            {video.quality && <span className="normal-case">({video.quality})</span>}
           </a>
         </div>
       )}
