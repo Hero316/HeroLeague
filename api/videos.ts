@@ -10,12 +10,15 @@ import { badRequest } from './_lib/validate.js';
 //
 // GET  /api/videos?matchId=…   → { video, public }
 // GET  /api/videos             → ganze Liste (nur Super-Admins)
-// POST /api/videos             → { matchId, libraryId, videoId } setzen,
+// POST /api/videos             → { matchId, libraryId, videoId, quality? } setzen,
+//                                 { matchId, quality } nur die Qualität eines bestehenden Eintrags setzen,
 //                                 { matchId, remove: true } entfernen,
 //                                 { public: true|false } Sichtbarkeit,
 //                                 { cdnHost: 'vz-….b-cdn.net' } Bunny-CDN für den Download (nur Super-Admins)
 
-type MatchVideo = { libraryId: string; videoId: string; addedAt: string };
+// quality: Auflösung der Originaldatei (Download-Knopf zeigt sie an), z. B. „4K“ oder „1080p“.
+type Quality = '4K' | '1440p' | '1080p' | '720p';
+type MatchVideo = { libraryId: string; videoId: string; addedAt: string; quality?: Quality };
 type Store = { public: boolean; cdnHost: string; items: Record<string, MatchVideo> };
 
 const KEY = 'match-videos';
@@ -23,6 +26,11 @@ const LIBRARY_ID = /^\d{1,12}$/;
 const VIDEO_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MATCH_ID = /^[\w.:-]{1,120}$/;
 const CDN_HOST = /^vz-[a-z0-9-]{3,40}\.b-cdn\.net$/;
+const QUALITIES: readonly Quality[] = ['4K', '1440p', '1080p', '720p'];
+
+function toQuality(v: unknown): Quality | undefined {
+  return typeof v === 'string' && (QUALITIES as readonly string[]).includes(v) ? (v as Quality) : undefined;
+}
 
 function toStore(raw: unknown): Store {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<Store>;
@@ -30,9 +38,10 @@ function toStore(raw: unknown): Store {
   if (r.items && typeof r.items === 'object') {
     for (const [id, v] of Object.entries(r.items)) {
       if (!MATCH_ID.test(id) || !v || typeof v !== 'object') continue;
-      const { libraryId, videoId, addedAt } = v as Partial<MatchVideo>;
+      const { libraryId, videoId, addedAt, quality } = v as Partial<MatchVideo>;
       if (typeof libraryId === 'string' && LIBRARY_ID.test(libraryId) && typeof videoId === 'string' && VIDEO_ID.test(videoId)) {
-        items[id] = { libraryId, videoId, addedAt: typeof addedAt === 'string' ? addedAt : '' };
+        const q = toQuality(quality);
+        items[id] = { libraryId, videoId, addedAt: typeof addedAt === 'string' ? addedAt : '', ...(q ? { quality: q } : {}) };
       }
     }
   }
@@ -76,12 +85,28 @@ const save = requireSuperadmin(async (req: VercelRequest, res: VercelResponse) =
     return res.json(store);
   }
 
+  let quality: Quality | undefined;
+  if (b.quality !== undefined && b.quality !== null && b.quality !== '') {
+    quality = toQuality(b.quality);
+    if (!quality) return badRequest(res, `Ungültige Qualität (erlaubt: ${QUALITIES.join(', ')}).`);
+  }
+
+  // Nur die Qualität eines bestehenden Eintrags setzen.
+  if (b.videoId === undefined && b.libraryId === undefined) {
+    const existing = store.items[matchId];
+    if (!existing) return badRequest(res, 'Für dieses Spiel ist noch kein Video hinterlegt.');
+    if (!quality) return badRequest(res, 'Qualität fehlt.');
+    store.items[matchId] = { ...existing, quality };
+    await writeStore(store);
+    return res.json(store);
+  }
+
   const libraryId = String(b.libraryId ?? '').trim();
   const videoId = String(b.videoId ?? '').trim();
   if (!LIBRARY_ID.test(libraryId)) return badRequest(res, 'Ungültige Bunny-Bibliothek.');
   if (!VIDEO_ID.test(videoId)) return badRequest(res, 'Ungültige Bunny-Video-ID.');
 
-  store.items[matchId] = { libraryId, videoId, addedAt: new Date().toISOString() };
+  store.items[matchId] = { libraryId, videoId, addedAt: new Date().toISOString(), ...(quality ? { quality } : {}) };
   await writeStore(store);
   return res.json(store);
 });
@@ -100,7 +125,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.json(store);
       }
       const item = store.public || isSuperadmin ? store.items[matchId] ?? null : null;
-      const video = item ? { libraryId: item.libraryId, videoId: item.videoId, cdnHost: store.cdnHost } : null;
+      const video = item
+        ? { libraryId: item.libraryId, videoId: item.videoId, cdnHost: store.cdnHost, quality: item.quality ?? null }
+        : null;
       return res.json({ video, public: store.public });
     }
     if (req.method === 'POST') return save(req, res);
