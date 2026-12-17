@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePolling } from './lib/usePolling';
 import { fetchTicketConfig } from './lib/register';
-import { Absence, BestPlayer, Goalkeeper, Match, PlayerStat, Scorer, Season, SessionUser, Team, ActiveTab, EventArchive, HighlightsConfig, HeroImages, CountdownConfig, NewsItem, RosterMap, EveningRoster, PlayerOfMonth, MatchPlayerStat, ScoringConfig, StreamsConfig } from './types';
+import { Absence, BestPlayer, Goalkeeper, Match, PlayerStat, Scorer, Season, SessionUser, Team, ActiveTab, EventArchive, HighlightsConfig, HeroImages, CountdownConfig, NewsItem, RosterMap, EveningRoster, PlayerOfMonth, MatchPlayerStat, ScoringConfig, StreamsConfig, RefereeMatchPatch } from './types';
 import { apiFetch, setUnauthorizedHandler } from './lib/api';
 import { fetchPublicStats, fetchEventStats, fetchScoring, saveEventMatch, saveEventAttendance, FEATURE_STARTING_FIVE, FEATURE_TEAMS_OF_SEASON } from './lib/stats';
 import { eventTeamsAsTeams, eventMatchesAsMatches, eventPlayers } from './lib/eventView';
@@ -864,7 +864,7 @@ export default function App() {
   };
 
   // Schiedsrichter: ein EINZELNES Event-Spiel aktualisieren (live, Tore, Abpfiff).
-  const handleRefereeUpdateEventMatch = async (matchId: string, patch: Partial<Match>): Promise<boolean> => {
+  const handleRefereeUpdateEventMatch = async (matchId: string, patch: RefereeMatchPatch): Promise<boolean> => {
     if (!shownEvent) return false;
     try {
       const updated = await saveEventMatch(shownEvent.id, matchId, patch);

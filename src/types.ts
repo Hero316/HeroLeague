@@ -76,7 +76,13 @@ export interface Match {
   // gesetzt, friert der Timer ein; beim Fortsetzen wird `liveStartedAt` um die
   // Pausendauer nach hinten verschoben, damit es nahtlos weiterläuft.
   pausedAt?: string | null;
+  // Schiri-Protokoll (nur Testspiele): Anpfiff, Tore, Pause, Abpfiff mit echter Uhrzeit.
+  protocol?: EventProtocolEntry[];
 }
+
+// Patch aus dem Schiedsrichtermodus. `protocolAdd` hängt beim Testspiel Einträge
+// ans Schiri-Protokoll an (nur anhängen, nie überschreiben).
+export type RefereeMatchPatch = Partial<Match> & { protocolAdd?: EventProtocolEntry[] };
 
 export interface Season {
   id: string;
@@ -256,6 +262,19 @@ export interface EventMatch {
   bestPlayers?: EventAward[]; // bester Spieler je Team (max. einer pro Team)
   goalkeepers?: EventAward[]; // Torwart je Team (für „zu null")
   absentees?: EventAward[]; // abwesende Kaderspieler je Team
+  protocol?: EventProtocolEntry[]; // Schiri-Protokoll mit echten Uhrzeiten (nur anhängen)
+}
+
+// Ein Eintrag im Schiri-Protokoll eines Testspiels. `at` = Uhrzeit des Geräts beim
+// Tippen (ISO, ms), `serverAt` = Eingang beim Server (zum Erkennen falsch gehender
+// Geräteuhren). Tore und Tor-Rücknahmen haben immer ein Team.
+export type EventProtocolType = 'kickoff' | 'goal' | 'goal_undo' | 'pause' | 'resume' | 'end' | 'field';
+export interface EventProtocolEntry {
+  type: EventProtocolType;
+  at: string;
+  serverAt?: string;
+  team?: 'home' | 'away';
+  field?: number;
 }
 
 // Kader eines Event-Teams – namensbasiert, komplett vom Liga-Kader getrennt.

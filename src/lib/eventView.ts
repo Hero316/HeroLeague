@@ -62,6 +62,7 @@ export function eventMatchesAsMatches(event: EventConfig): Match[] {
     absentees: (m.absentees ?? []).map((a) => ({ playerName: a.player, teamId: a.team })),
     bestPlayers: (m.bestPlayers ?? []).map((b) => ({ playerName: b.player, teamId: b.team })),
     goalkeepers: (m.goalkeepers ?? []).map((g) => ({ playerName: g.player, teamId: g.team })),
+    protocol: m.protocol,
   }));
 }
 

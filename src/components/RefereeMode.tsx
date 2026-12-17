@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { usePolling } from '../lib/usePolling';
 import { AnimatePresence, motion } from 'motion/react';
 import { Shield, ArrowLeft, LogOut, Plus, X, Play, Pause, Square, Users, Star, Check, RefreshCw } from 'lucide-react';
-import { EveningRoster, Match, RosterMap, SessionUser, Team } from '../types';
+import { EveningRoster, EventProtocolEntry, EventProtocolType, Match, RefereeMatchPatch, RosterMap, SessionUser, Team } from '../types';
 import { useCountdown, formatClock } from './ui';
 import { GAME_MINUTES } from '../lib/matchTiming';
 import { useBackClose } from '../lib/backStack';
@@ -29,7 +29,7 @@ interface RefereeModeProps {
   eventTeams?: Team[];
   eventMatches?: Match[];
   eventLabel?: string;
-  onUpdateEventMatch?: (matchId: string, patch: Partial<Match>) => Promise<boolean>;
+  onUpdateEventMatch?: (matchId: string, patch: RefereeMatchPatch) => Promise<boolean>;
   // Anwesenheit + Spieldauer fürs Testspiel setzen (schreibt Abwesende/Torwart/
   // Dauer auf die Event-Spiele – wirkt auch im Statistik-Center).
   onSaveEventAttendance?: (minutes: number, teams: EveningRoster['teams']) => Promise<boolean>;
@@ -175,6 +175,7 @@ export default function RefereeMode({
         minutes={minutesFor}
         onBack={() => setOpenMatchId(null)}
         onUpdateMatch={curUpdate}
+        isEvent={isEvent}
       />
     );
   }
@@ -368,13 +369,15 @@ function MatchScreen({
   minutes,
   onBack,
   onUpdateMatch,
+  isEvent = false,
 }: {
   match: Match;
   teamName: (id: string) => string;
   presentPlayers: (teamId: string) => PickPlayer[];
   minutes: number;
   onBack: () => void;
-  onUpdateMatch: (matchId: string, patch: Partial<Match>) => Promise<boolean>;
+  onUpdateMatch: (matchId: string, patch: RefereeMatchPatch) => Promise<boolean>;
+  isEvent?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   // Popup nur noch für „Spieler des Spiels".
@@ -397,11 +400,27 @@ function MatchScreen({
 
   const bestOf = (teamId: string) => bestPlayers.find((b) => b.teamId === teamId)?.playerName ?? null;
 
-  const save = async (patch: Partial<Match>) => {
+  const save = async (patch: RefereeMatchPatch) => {
     setBusy(true);
     await onUpdateMatch(match.id, patch);
     setBusy(false);
   };
+
+  // Schiri-Protokoll (nur Testspiel): jeder Tipp bekommt die echte Uhrzeit des
+  // Geräts und wird im SELBEN Speichervorgang mitgeschickt. Daraus entsteht
+  // später die Schnittliste für die Spiel-Videos. Liga-Spiele: nichts.
+  const proto = (
+    ...items: { type: EventProtocolType; team?: 'home' | 'away'; field?: number }[]
+  ): Pick<RefereeMatchPatch, 'protocolAdd'> => {
+    if (!isEvent) return {};
+    const at = new Date().toISOString();
+    return {
+      protocolAdd: items.map(
+        (it): EventProtocolEntry => ({ type: it.type, at, field: it.field ?? match.field ?? undefined, ...(it.team ? { team: it.team } : {}) })
+      ),
+    };
+  };
+  const side = (teamId: string): 'home' | 'away' => (teamId === home ? 'home' : 'away');
 
   const kickoff = () =>
     save({
@@ -410,20 +429,25 @@ function MatchScreen({
       pausedAt: null,
       homeScore: match.homeScore ?? 0,
       awayScore: match.awayScore ?? 0,
+      ...proto({ type: 'kickoff' }),
     });
 
-  const pause = () => save({ pausedAt: new Date().toISOString() });
-  const resume = () => save({ pausedAt: null });
-  const finalize = () => save({ status: 'beendet' });
+  const pause = () => save({ pausedAt: new Date().toISOString(), ...proto({ type: 'pause' }) });
+  const resume = () => save({ pausedAt: null, ...proto({ type: 'resume' }) });
+  const finalize = () => save({ status: 'beendet', ...proto({ type: 'end' }) });
 
   // Tor +1 – bewusst OHNE Torschützen-/Vorlagen-Auswahl. Der Schiedsrichter setzt
   // nur den Spielstand; die einzelnen Torschützen ergeben sich aus dem Tracking.
+  // Tor vor dem Anpfiff = Spiel startet automatisch → im Protokoll erst Anpfiff, dann Tor.
   const addGoal = (teamId: string) =>
     save({
       status: match.status === 'geplant' ? 'live' : match.status,
       durationMinutes: match.durationMinutes ?? minutes,
       homeScore: teamId === home ? homeScore + 1 : homeScore,
       awayScore: teamId === away ? awayScore + 1 : awayScore,
+      ...(match.status === 'geplant'
+        ? proto({ type: 'kickoff' }, { type: 'goal', team: side(teamId) })
+        : proto({ type: 'goal', team: side(teamId) })),
     });
 
   // Tor −1 (falls verklickt).
@@ -431,6 +455,7 @@ function MatchScreen({
     save({
       homeScore: teamId === home ? Math.max(0, homeScore - 1) : homeScore,
       awayScore: teamId === away ? Math.max(0, awayScore - 1) : awayScore,
+      ...proto({ type: 'goal_undo', team: side(teamId) }),
     });
 
   // Bester Spieler je Team (max. einer) setzen / entfernen.
@@ -558,7 +583,7 @@ function MatchScreen({
                   type="button"
                   disabled={busy || cur}
                   onClick={() => {
-                    if (window.confirm(`Spiel auf Feld ${f} verlegen?`)) save({ field: f });
+                    if (window.confirm(`Spiel auf Feld ${f} verlegen?`)) save({ field: f, ...proto({ type: 'field', field: f }) });
                   }}
                   className={`min-w-[64px] rounded-xl px-3 py-2 text-sm font-extrabold transition-all ${
                     cur ? 'bg-brand-accent text-white' : 'bg-white/[.05] border border-white/10 text-hl-dim hover:bg-white/10 active:scale-95'

@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import type { EventArchive, EventMatch } from '../src/types';
+import type { EventArchive, EventMatch, EventProtocolEntry, EventProtocolType } from '../src/types';
 import { createEventDemo, removeEventDemo } from './_lib/eventDemo.js';
 import { sql, getTeams } from './_lib/db.js';
 import { deleteIfUnreferenced } from './_lib/blobStorage.js';
@@ -349,6 +349,47 @@ function str(v: unknown, fallback = ''): string {
   return typeof v === 'string' ? v : fallback;
 }
 
+// --- Schiri-Protokoll (Testspiel) -------------------------------------------
+// Anpfiff, Tore (immer mit Team), Pause, Abpfiff, Feldwechsel – jeweils mit der
+// echten Uhrzeit des Geräts (`at`) und dem Eingang beim Server (`serverAt`).
+// Daraus entsteht später die Schnittliste für die Spiel-Videos.
+const PROTOCOL_TYPES: EventProtocolType[] = ['kickoff', 'goal', 'goal_undo', 'pause', 'resume', 'end', 'field'];
+const PROTOCOL_MAX = 500;
+
+function isoOrNull(v: unknown): string | null {
+  if (typeof v !== 'string' || v.length > 40) return null;
+  const t = Date.parse(v);
+  return Number.isFinite(t) ? new Date(t).toISOString() : null;
+}
+
+// Einen Eintrag prüfen. Ungültige Einträge (unbekannter Typ, keine gültige Zeit,
+// Tor ohne Team) ergeben null und werden nicht gespeichert.
+function normalizeProtocolEntry(raw: unknown): EventProtocolEntry | null {
+  const o = (raw ?? {}) as Record<string, unknown>;
+  const type = str(o.type) as EventProtocolType;
+  if (!PROTOCOL_TYPES.includes(type)) return null;
+  const at = isoOrNull(o.at);
+  if (!at) return null;
+  const entry: EventProtocolEntry = { type, at };
+  const serverAt = isoOrNull(o.serverAt);
+  if (serverAt) entry.serverAt = serverAt;
+  const team = str(o.team);
+  if (type === 'goal' || type === 'goal_undo') {
+    if (team !== 'home' && team !== 'away') return null;
+    entry.team = team;
+  }
+  const f = Number(o.field);
+  if (o.field !== undefined && o.field !== null && Number.isInteger(f) && f >= 1 && f <= 9) entry.field = f;
+  return entry;
+}
+
+function normalizeProtocol(v: unknown): EventProtocolEntry[] {
+  return (Array.isArray(v) ? v : [])
+    .map(normalizeProtocolEntry)
+    .filter((e): e is EventProtocolEntry => !!e)
+    .slice(0, PROTOCOL_MAX);
+}
+
 // Ein einzelnes Event säubern (nur erwartete Felder übernehmen).
 function normalizeEvent(body: unknown, index = 0) {
   const b = (body ?? {}) as Record<string, unknown>;
@@ -430,6 +471,8 @@ function normalizeEvent(body: unknown, index = 0) {
             return { player: str(o.player).trim(), team: str(o.team).trim() };
           })
           .filter((s) => s.player),
+        // Schiri-Protokoll: MUSS hier stehen, sonst löscht das Speichern es stillschweigend.
+        protocol: normalizeProtocol(m.protocol),
       };
     }),
   };
@@ -479,6 +522,18 @@ async function updateEventArchive(
 
 const saveEvent = requirePermission('channels', 'tracking')(async (req: VercelRequest, res: VercelResponse) => {
   const archive = normalizeArchive(req.body);
+  // Das Schiri-Protokoll wird NUR über den Schiedsrichtermodus angehängt. Beim
+  // Speichern des ganzen Archivs (Backoffice) immer den gespeicherten Stand
+  // behalten – so kann ein älterer Bearbeitungsstand es weder löschen noch fälschen.
+  const storedRows = await sql`SELECT value FROM settings WHERE key = 'event'`;
+  const stored = toArchive(storedRows[0]?.value) as EventArchive;
+  const storedProtocol = new Map<string, EventProtocolEntry[]>();
+  for (const ev of stored.events) {
+    for (const m of ev.matches) if (m.protocol?.length) storedProtocol.set(`${ev.id}|${m.id}`, m.protocol);
+  }
+  for (const ev of archive.events) {
+    for (const m of ev.matches) m.protocol = storedProtocol.get(`${ev.id}|${m.id}`) ?? [];
+  }
   await sql`
     INSERT INTO settings (key, value) VALUES ('event', ${JSON.stringify(archive)}::jsonb)
     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
@@ -496,6 +551,14 @@ const saveEventMatch = requireMatchWrite(async (req: VercelRequest, res: VercelR
   const matchId = str(b.matchId).trim();
   if (!eventId || !matchId) return res.status(400).json({ error: 'eventId und matchId sind Pflicht.' });
   const patch = (b.patch && typeof b.patch === 'object' ? b.patch : {}) as Record<string, unknown>;
+  // Schiri-Protokoll: nur gültige Einträge (Tor ohne Team fliegt raus). Die
+  // Eingangszeit einmal festhalten – auch wenn updateEventArchive wegen
+  // Gleichzeitigkeit mehrfach läuft, bleibt sie gleich.
+  const addProtocol = (Array.isArray(patch.protocolAdd) ? patch.protocolAdd : [])
+    .slice(0, 20)
+    .map(normalizeProtocolEntry)
+    .filter((e): e is EventProtocolEntry => !!e);
+  const receivedAt = new Date().toISOString();
 
   // Match-Form (playerName/teamId) -> Event-Form (player/team).
   const mapScorers = (v: unknown) =>
@@ -560,6 +623,12 @@ const saveEventMatch = requireMatchWrite(async (req: VercelRequest, res: VercelR
       if (pausedMs > 0) m.liveStartedAt = new Date(new Date(m.liveStartedAt).getTime() + pausedMs).toISOString();
     }
     m.pausedAt = now;
+  }
+  // Schiri-Protokoll: nur anhängen, nie überschreiben. serverAt setzt der Server.
+  if (addProtocol.length) {
+    const current = normalizeProtocol(m.protocol);
+    const room = Math.max(0, PROTOCOL_MAX - current.length);
+    m.protocol = current.concat(addProtocol.slice(0, room).map((e) => ({ ...e, serverAt: receivedAt })));
   }
   });
   if ('error' in result) return res.status(result.status).json({ error: result.error });
@@ -974,11 +1043,27 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
       if (resource === 'event') {
         const rows = await sql`SELECT value FROM settings WHERE key = 'event'`;
-        const archive = toArchive(rows[0]?.value) as EventArchive;
+        let archive = toArchive(rows[0]?.value) as EventArchive;
+        const session = await getSession(req);
+        // Schiri-Protokoll nur für Schiris und Staff, die Spiele/Testspiele pflegen
+        // (u. a. damit deren Backoffice-Stand vollständig bleibt). Für alle
+        // anderen aus der Antwort entfernen.
+        if (!(session?.role === 'referee' || hasPermission(session, 'channels', 'tracking', 'results'))) {
+          archive = {
+            ...archive,
+            events: archive.events.map((e) => ({
+              ...e,
+              matches: e.matches.map((m) => {
+                const { protocol: _protocol, ...rest } = m;
+                void _protocol;
+                return rest;
+              }),
+            })),
+          };
+        }
         // Test-Event (previewId) NUR an Super-Admins ausliefern; für alle anderen
         // komplett aus der Antwort entfernen, damit nichts durchsickert.
         if (archive.previewId && archive.activeId !== archive.previewId) {
-          const session = await getSession(req);
           if (session?.role !== 'superadmin') {
             return res.json({
               activeId: archive.activeId,
