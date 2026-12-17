@@ -5,10 +5,11 @@ import { useEffect, useRef } from 'react';
 // Ablauf (Maik, 17.12.2026): Szene 1 HERO-League-Logo groß, wischt weg →
 // Szene 2 „presented to you by“ + Partner, blendet aus. Unten läuft ein
 // Balken über die ganze Dauer mit, damit man sieht, wie lange die Intro noch geht.
+// 17.12.: auf 8,4 s verlängert (1,75-fach), ruhigere Übergänge (Maik: „wirkt wie auf 1,75-facher Geschwindigkeit“).
 // Der Partner ist austauschbar (INTRO_SPONSOR bzw. Prop sponsor; null = nur Logo).
 
-const DAUER_MS = 4800;
-const DAUER_REDUZIERT_MS = 2600;
+const DAUER_MS = 8400;
+const DAUER_REDUZIERT_MS = 4500;
 
 export type IntroSponsor = { name: string; logo: string; logoAlt: string };
 
