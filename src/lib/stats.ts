@@ -1,6 +1,6 @@
 import { apiFetch } from './api';
 import { mergeScoring } from './scoring';
-import type { EveningRoster, EventArchive, Match, MatchPlayerStat, ScoringConfig } from '../types';
+import type { EveningRoster, EventArchive, Match, MatchPlayerStat, RefereeMatchPatch, ScoringConfig } from '../types';
 
 // ===========================================================================
 // Frontend-Anbindung ans Statistics Center (/api/stats).
@@ -113,7 +113,7 @@ export function saveEventAttendance(
 // Ein einzelnes Event-Spiel aktualisieren (Schiedsrichtermodus). Match-Form-Patch
 // (playerName/teamId) wird serverseitig in die Event-Form übersetzt. Gibt das
 // aktualisierte Archiv zurück.
-export function saveEventMatch(eventId: string, matchId: string, patch: Partial<Match>): Promise<EventArchive> {
+export function saveEventMatch(eventId: string, matchId: string, patch: RefereeMatchPatch): Promise<EventArchive> {
   return apiFetch('/api/twitch?resource=event-match', {
     method: 'POST',
     body: JSON.stringify({ eventId, matchId, patch }),
