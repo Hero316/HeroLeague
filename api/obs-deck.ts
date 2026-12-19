@@ -27,7 +27,7 @@ import { badRequest } from './_lib/validate.js';
 
 const FIELDS = [1, 2] as const;
 const DEFAULT_SCENES = ['Spielfeld', 'Spielfeld + Facecam', 'Live-Cam', 'Schiri-Cam'];
-const DEFAULT_AUDIO = ['DJI Mikro', 'Ton Feld {feld}'];
+const DEFAULT_AUDIO = ['DJI Interview', 'DJI Bande Feld {feld}', 'Ton Feld {feld}'];
 const MAX_KEEP = 20; // so viele Befehle bleiben je Feld gespeichert
 const CMD_MAX_AGE = 15_000; // ältere Befehle führt das Overlay nicht mehr aus
 
@@ -179,8 +179,22 @@ async function postSync(req: VercelRequest, res: VercelResponse) {
       };
     }
   }
+  // Pegel je Quelle: bis 2 Kanäle, je [magnitude, peak] in dB (−100 = still).
+  const levels: Record<string, [number, number][]> = {};
+  if (s.levels && typeof s.levels === 'object') {
+    for (const [name, v] of Object.entries(s.levels as Record<string, unknown>).slice(0, 12)) {
+      if (!Array.isArray(v)) continue;
+      const chs = v.slice(0, 2).map((ch) => {
+        const a = Array.isArray(ch) ? ch : [];
+        const db = (x: unknown) => (Number.isFinite(Number(x)) ? Math.max(-100, Math.min(6, Number(x))) : -100);
+        return [db(a[0]), db(a[1])] as [number, number];
+      });
+      if (chs.length) levels[str(name)] = chs;
+    }
+  }
   const state = {
     obs: s.obs === true,
+    levels,
     scene: str(s.scene) || null,
     replay: s.replay === true,
     inputs,

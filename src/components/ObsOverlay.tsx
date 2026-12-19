@@ -383,12 +383,13 @@ type DeckCmd = { seq: number; type: string; scene?: string; input?: string; mute
 function useObsDeck(o: {
   field: number;
   deckKey: string;
+  meterSink: ObsEventSink;
   obs: ObsClient | null;
   connected: boolean;
   replayActive: { current: boolean };
   deckBack: { current: string | null };
 }) {
-  const { field, deckKey, obs, connected, replayActive, deckBack } = o;
+  const { field, deckKey, meterSink, obs, connected, replayActive, deckBack } = o;
   const live = useRef({ obs, connected });
   live.current = { obs, connected };
   useEffect(() => {
@@ -397,11 +398,45 @@ function useObsDeck(o: {
     let after = -1;
     let scenes: string[] = [];
     let audio: string[] = [];
-    const state: { obs: boolean; scene: string | null; replay: boolean; inputs: Record<string, { muted: boolean | null; db: number | null }> } = {
+    const state: {
+      obs: boolean;
+      scene: string | null;
+      replay: boolean;
+      inputs: Record<string, { muted: boolean | null; db: number | null }>;
+      levels: Record<string, [number, number][]>;
+    } = {
       obs: false,
       scene: null,
       replay: false,
       inputs: {},
+      levels: {},
+    };
+
+    // Pegel: OBS schickt ~20×/s je Quelle [magnitude, peak, inputPeak] (linear, je Kanal).
+    // Bis zum nächsten Abgleich wird je Kanal der HÖCHSTE Wert gesammelt (Peak-Hold),
+    // dann einmal in dB mitgeschickt – kein Extra-Verkehr, nichts pro Bild.
+    let acc: Record<string, [number, number][]> = {};
+    meterSink.current = (type, data) => {
+      if (type !== 'InputVolumeMeters' || !audio.length) return;
+      const list = Array.isArray(data.inputs) ? (data.inputs as { inputName?: string; inputLevelsMul?: number[][] }[]) : [];
+      for (const it of list) {
+        const name = String(it.inputName ?? '');
+        if (!audio.includes(name) || !Array.isArray(it.inputLevelsMul)) continue;
+        const prev = acc[name] ?? [];
+        acc[name] = it.inputLevelsMul.slice(0, 2).map((ch, i) => {
+          const mag = Number(ch?.[0]) || 0;
+          const peak = Number(ch?.[1]) || 0;
+          const p = prev[i] ?? [0, 0];
+          return [Math.max(p[0], mag), Math.max(p[1], peak)] as [number, number];
+        });
+      }
+    };
+    const toDb = (v: number) => (v > 0 ? Math.max(-100, Math.min(6, Math.round(20 * Math.log10(v) * 2) / 2)) : -100);
+    const takeLevels = () => {
+      const out: Record<string, [number, number][]> = {};
+      for (const [name, chs] of Object.entries(acc)) out[name] = chs.map(([m, p]) => [toDb(m), toDb(p)]);
+      acc = {};
+      return out;
     };
 
     const refresh = async () => {
@@ -456,7 +491,7 @@ function useObsDeck(o: {
         const r = await fetch('/api/obs-deck', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'sync', key: deckKey, field, after, state }),
+          body: JSON.stringify({ action: 'sync', key: deckKey, field, after, state: { ...state, levels: takeLevels() } }),
         });
         if (r.ok) {
           const d = (await r.json()) as { seq: number; cmds: DeckCmd[]; scenes: string[]; audio: string[] };
@@ -481,8 +516,9 @@ function useObsDeck(o: {
     return () => {
       stopped = true;
       clearTimeout(timer);
+      meterSink.current = null;
     };
-  }, [deckKey, field, replayActive, deckBack]);
+  }, [deckKey, field, replayActive, deckBack, meterSink]);
 }
 
 interface ObsClient {
@@ -490,7 +526,10 @@ interface ObsClient {
   call: (requestType: string, requestData?: Record<string, unknown>) => Promise<Record<string, unknown>>;
 }
 
-function useObs(port: number, pw: string): { client: ObsClient | null; connected: boolean } {
+type ObsEventSink = { current: ((type: string, data: Record<string, unknown>) => void) | null };
+
+// `events`: obs-websocket EventSubscription-Maske (0 = keine Ereignisse).
+function useObs(port: number, pw: string, events = 0, sink?: ObsEventSink): { client: ObsClient | null; connected: boolean } {
   const [connected, setConnected] = useState(false);
   const clientRef = useRef<ObsClient | null>(null);
   useEffect(() => {
@@ -519,12 +558,14 @@ function useObs(port: number, pw: string): { client: ObsClient | null; connected
         }
         if (msg.op === 0) {
           const auth = msg.d.authentication as { challenge: string; salt: string } | undefined;
-          const d: Record<string, unknown> = { rpcVersion: 1, eventSubscriptions: 0 };
+          const d: Record<string, unknown> = { rpcVersion: 1, eventSubscriptions: events };
           if (auth) d.authentication = await sha256b64((await sha256b64(pw + auth.salt)) + auth.challenge);
           ws?.send(JSON.stringify({ op: 1, d }));
         } else if (msg.op === 2) {
           ready = true;
           setConnected(true);
+        } else if (msg.op === 5) {
+          sink?.current?.(String(msg.d.eventType ?? ''), (msg.d.eventData as Record<string, unknown>) ?? {});
         } else if (msg.op === 7) {
           const p = pending.get(String(msg.d.requestId));
           if (!p) return;
@@ -563,7 +604,7 @@ function useObs(port: number, pw: string): { client: ObsClient | null; connected
       clientRef.current = null;
       ws?.close();
     };
-  }, [port, pw]);
+  }, [port, pw, events, sink]);
   return { client: port ? clientRef.current : null, connected };
 }
 
@@ -1269,7 +1310,10 @@ export default function ObsOverlay() {
   const { archive, matches, teams } = useOverlayData(!test);
   const testMatch = useTestMatch(test && !idle, sec, gap);
   const { on: replaySwitch, seconds: replaySec } = useReplaySwitch(P.replay);
-  const { client: obs, connected: obsConnected } = useObs(P.replay ? P.obsPort : 0, P.pw);
+  // Pegel (InputVolumeMeters, 1 << 16) nur abonnieren, wenn das Handy-Deck dran ist.
+  const meterSink = useRef<ObsEventSink['current']>(null);
+  const deckOn = P.replay && !!P.obsPort && !!P.deckKey;
+  const { client: obs, connected: obsConnected } = useObs(P.replay ? P.obsPort : 0, P.pw, deckOn ? 1 << 16 : 0, meterSink);
   // Länge auf dem Bildschirm: so lange, bis der Ausschnitt (mit Tempo) zu Ende ist.
   const replayDur = P.rdur || Math.min(40, replaySec / P.rspeed + 0.3);
   // Die eingestellten Sekunden an beide Replay-Quellen in OBS übertragen (bei jeder
@@ -1423,7 +1467,8 @@ export default function ObsOverlay() {
   const deckBack = useRef<string | null>(null);
   useObsDeck({
     field: feld,
-    deckKey: P.replay && P.obsPort ? P.deckKey : '',
+    deckKey: deckOn ? P.deckKey : '',
+    meterSink,
     obs,
     connected: obsConnected,
     replayActive,

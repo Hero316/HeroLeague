@@ -88,6 +88,7 @@ Seite: **hero-league.de/deck** (nur Super-Admins, auch über mobile Daten). Das 
 
 - **Overlay-Link erweitern:** Im Admin (OBS-Bereich) bzw. unten auf /deck unter „Einstellungen & OBS-Links“ steht der Link mit `&key=…` (Deck-Schlüssel). In OBS die Spielfeld-Overlay-Quelle auf diesen Link umstellen und lokal `&pw=…` anhängen. Ohne `key` ignoriert das Overlay das Deck.
 - **Erlaubt (fest im Overlay und auf dem Server):** Szene wechseln, Ton stumm/an, Lautstärke (−60 … +12 dB). Stream/Aufnahme starten/stoppen ist **nicht möglich**.
-- **Namen in OBS genau so:** Szenen „Spielfeld“, „Spielfeld + Facecam“, „Live-Cam“, „Schiri-Cam“ (+ „Replay 1/2“ fürs Auto-Replay). Tonquellen „DJI Mikro“, „Ton Feld 1“ bzw. „Ton Feld 2“. Weitere Mikros: auf /deck unter „Einstellungen“ je Zeile eintragen (`{feld}` = Feldnummer).
+- **Namen in OBS genau so:** Szenen „Spielfeld“, „Spielfeld + Facecam“, „Live-Cam“, „Schiri-Cam“ (+ „Replay 1/2“ fürs Auto-Replay). Tonquellen (Standard): „DJI Interview“, „DJI Bande Feld 1/2“, „Ton Feld 1/2“. Weitere Mikros: auf /deck unter „Einstellungen“ je Zeile eintragen (`{feld}` = Feldnummer). Wurde dort schon einmal gespeichert, gilt die gespeicherte Liste.
+- **Pegelanzeige:** Das Overlay abonniert `InputVolumeMeters` (1 << 16) und schickt bei jedem Abgleich (~0,5 s) den Spitzenwert je Kanal mit. Auf dem Handy ca. 1 s verzögert, flüssig nachgezogen; grün bis −20 dB, gelb bis −9 dB, rot darüber, Peak-Hold 1,5 s, stumm = grau.
 - Steht bei einer Tonquelle „nicht in OBS“, stimmt der Name nicht.
 - Während eines Replays schaltet eine Szenen-Taste nicht dazwischen, sondern legt fest, wohin es nach dem Replay geht. Ohne Taste geht es zurück zur Szene von vorher.

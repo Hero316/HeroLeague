@@ -10,7 +10,14 @@ import { apiFetch } from '../lib/api';
 // ===========================================================================
 
 type InputState = { muted: boolean | null; db: number | null };
-type FieldState = { obs: boolean; scene: string | null; replay: boolean; inputs: Record<string, InputState>; age: number } | null;
+type FieldState = {
+  obs: boolean;
+  scene: string | null;
+  replay: boolean;
+  inputs: Record<string, InputState>;
+  levels?: Record<string, [number, number][]>; // je Kanal [magnitude, peak] in dB
+  age: number;
+} | null;
 type DeckData = {
   config: { scenes: string[]; audio: string[] };
   audio: Record<string, string[]>;
@@ -50,7 +57,7 @@ export default function StreamDeck({ onExit }: { onExit: () => void }) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const loop = async () => {
       if (document.visibilityState === 'visible') await load();
-      if (alive) timer = setTimeout(loop, 800);
+      if (alive) timer = setTimeout(loop, 500);
     };
     loop();
     const t = setInterval(() => setTick((n) => n + 1), 500);
@@ -248,6 +255,7 @@ export default function StreamDeck({ onExit }: { onExit: () => void }) {
                     <Plus className="w-6 h-6" />
                   </button>
                 </div>
+                <LevelMeter levels={st?.levels?.[name] ?? null} muted={!!muted} />
               </div>
             );
           })}
@@ -348,5 +356,106 @@ function DeckSettings({ data, onSaved }: { data: DeckData; onSaved: () => void }
         </div>
       </div>
     </details>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Pegelanzeige wie im OBS-Mixer: grün bis −20 dB, gelb bis −9 dB, dann rot.
+// Die Werte kommen ~2×/s (Spitzenwert je Abgleich) – hier wird per
+// requestAnimationFrame flüssig nachgezogen (steigt sofort, fällt langsam).
+// Stumm → grau, Pegel bleibt sichtbar. Stereo → zwei dünne Balken (L/R).
+// ---------------------------------------------------------------------------
+const MIN_DB = -60;
+const pct = (db: number) => Math.max(0, Math.min(1, (db - MIN_DB) / -MIN_DB)) * 100;
+const SCALE = [-60, -45, -30, -20, -9, 0];
+const ZONES = `linear-gradient(90deg, #22C55E 0 ${pct(-20)}%, #F5B014 ${pct(-20)}% ${pct(-9)}%, #EF4444 ${pct(-9)}% 100%)`;
+const FALL_DB_PER_S = 20; // wie OBS (schnell)
+const HOLD_MS = 1500;
+
+function LevelMeter({ levels, muted }: { levels: [number, number][] | null; muted: boolean }) {
+  const channels = Math.max(1, Math.min(2, levels?.length ?? 1));
+  const target = useRef<[number, number][]>([]);
+  target.current = levels ?? [];
+  const peakRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const magRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const holdRefs = useRef<(HTMLDivElement | null)[]>([]);
+
+  useEffect(() => {
+    const shown = [0, 1].map(() => ({ mag: -100, peak: -100, hold: -100, holdAt: 0 }));
+    let raf = 0;
+    let last = performance.now();
+    const frame = (now: number) => {
+      const dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      for (let i = 0; i < 2; i++) {
+        const t = target.current[i] ?? [-100, -100];
+        const c = shown[i];
+        // steigt sofort, fällt gleichmäßig
+        c.mag = t[0] >= c.mag ? t[0] : Math.max(t[0], c.mag - FALL_DB_PER_S * dt);
+        c.peak = t[1] >= c.peak ? t[1] : Math.max(t[1], c.peak - FALL_DB_PER_S * dt);
+        if (c.peak >= c.hold || now - c.holdAt > HOLD_MS) {
+          if (c.peak >= c.hold) c.holdAt = now;
+          c.hold = c.peak >= c.hold ? c.peak : Math.max(c.peak, c.hold - FALL_DB_PER_S * 2 * dt);
+        }
+        const p = peakRefs.current[i];
+        const m = magRefs.current[i];
+        const h = holdRefs.current[i];
+        if (p) p.style.clipPath = `inset(0 ${100 - pct(c.peak)}% 0 0)`;
+        if (m) m.style.width = `${pct(c.mag)}%`;
+        if (h) {
+          h.style.left = `${pct(c.hold)}%`;
+          h.style.opacity = c.hold > MIN_DB ? '1' : '0';
+        }
+      }
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  return (
+    <div className="mt-3">
+      <div className="flex flex-col gap-[3px]">
+        {Array.from({ length: channels }, (_, i) => (
+          <div key={i} className={`relative w-full overflow-hidden rounded-[3px] bg-white/[.07] ${channels === 2 ? 'h-[7px]' : 'h-[12px]'}`}>
+            {/* Spitzenwert: farbiger Balken */}
+            <div
+              ref={(el) => {
+                peakRefs.current[i] = el;
+              }}
+              className="absolute inset-0"
+              style={{ background: ZONES, clipPath: 'inset(0 100% 0 0)', filter: muted ? 'grayscale(1) brightness(.75)' : undefined }}
+            />
+            {/* Magnitude: dunklere Füllung darüber */}
+            <div
+              ref={(el) => {
+                magRefs.current[i] = el;
+              }}
+              className="absolute inset-y-0 left-0 bg-black/30"
+              style={{ width: '0%' }}
+            />
+            {/* Peak-Hold: dünner Strich */}
+            <div
+              ref={(el) => {
+                holdRefs.current[i] = el;
+              }}
+              className="absolute inset-y-0 w-[2px] -ml-[1px] bg-white"
+              style={{ left: '0%', opacity: 0 }}
+            />
+          </div>
+        ))}
+      </div>
+      <div className="relative h-4 mt-1 text-[10px] font-bold tabular-nums text-white/40">
+        {SCALE.map((db) => (
+          <span
+            key={db}
+            className="absolute top-0"
+            style={{ left: `${pct(db)}%`, transform: db === MIN_DB ? 'none' : db === 0 ? 'translateX(-100%)' : 'translateX(-50%)' }}
+          >
+            {db === 0 ? '0' : `−${Math.abs(db)}`}
+          </span>
+        ))}
+      </div>
+    </div>
   );
 }
