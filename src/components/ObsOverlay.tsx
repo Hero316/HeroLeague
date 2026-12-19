@@ -55,6 +55,9 @@ import { GAME_MINUTES } from '../lib/matchTiming';
 //   rscene=Replay   Szenen „Replay 1" und „Replay 2"
 //   rsrc=Replay-Quelle   Quellen „Replay-Quelle 1" und „Replay-Quelle 2"
 //   rhk=ReplaySource.Replay   Hotkey-Name „Wiederholung laden" des Plugins
+//   key=…           Overlay-Schlüssel fürs Handy-Stream-Deck (/deck). Nur zusammen mit
+//                   obs=… und replay=1: Das Overlay holt dann Szenen-/Ton-Befehle vom
+//                   Handy und führt sie im eigenen OBS aus (nur Szene, Stumm, Lautstärke).
 // ===========================================================================
 
 const GOLD = '#FFC53D';
@@ -124,6 +127,7 @@ function params() {
     rscene: q.get('rscene') || 'Replay',
     rsrc: q.get('rsrc') || 'Replay-Quelle',
     rhk: q.get('rhk') || 'ReplaySource.Replay',
+    deckKey: (q.get('key') || '').trim(),
   };
 }
 type Params = ReturnType<typeof params>;
@@ -367,6 +371,118 @@ async function sha256b64(s: string): Promise<string> {
   let bin = '';
   for (const b of new Uint8Array(buf)) bin += String.fromCharCode(b);
   return btoa(bin);
+}
+
+// ---------------------------------------------------------------------------
+// Handy-Stream-Deck: Befehle vom Handy holen (alle ~0,5 s) und im eigenen OBS
+// ausführen. FEST erlaubt sind nur Szene wechseln, Ton stumm/an und Lautstärke –
+// nie Stream/Aufnahme. Gleichzeitig wird der OBS-Zustand fürs Handy gemeldet.
+// ---------------------------------------------------------------------------
+type DeckCmd = { seq: number; type: string; scene?: string; input?: string; muted?: boolean; db?: number };
+
+function useObsDeck(o: {
+  field: number;
+  deckKey: string;
+  obs: ObsClient | null;
+  connected: boolean;
+  replayActive: { current: boolean };
+  deckBack: { current: string | null };
+}) {
+  const { field, deckKey, obs, connected, replayActive, deckBack } = o;
+  const live = useRef({ obs, connected });
+  live.current = { obs, connected };
+  useEffect(() => {
+    if (!deckKey) return;
+    let stopped = false;
+    let after = -1;
+    let scenes: string[] = [];
+    let audio: string[] = [];
+    const state: { obs: boolean; scene: string | null; replay: boolean; inputs: Record<string, { muted: boolean | null; db: number | null }> } = {
+      obs: false,
+      scene: null,
+      replay: false,
+      inputs: {},
+    };
+
+    const refresh = async () => {
+      const { obs: c, connected: ok } = live.current;
+      state.obs = !!(c && ok);
+      state.replay = replayActive.current;
+      if (!c || !ok) return;
+      try {
+        const r = await c.call('GetCurrentProgramScene');
+        state.scene = String(r.currentProgramSceneName ?? r.sceneName ?? '') || null;
+      } catch {
+        /* Szene unbekannt */
+      }
+      const inputs: typeof state.inputs = {};
+      await Promise.all(
+        audio.map(async (name) => {
+          const [m, v] = await Promise.all([
+            c.call('GetInputMute', { inputName: name }).catch(() => null),
+            c.call('GetInputVolume', { inputName: name }).catch(() => null),
+          ]);
+          const db = v ? Number(v.inputVolumeDb) : NaN;
+          inputs[name] = {
+            muted: m && typeof m.inputMuted === 'boolean' ? m.inputMuted : null,
+            db: Number.isFinite(db) ? Math.max(-100, db) : null,
+          };
+        })
+      );
+      state.inputs = inputs;
+    };
+
+    const exec = async (cmd: DeckCmd) => {
+      const c = live.current.obs;
+      if (!c || !live.current.connected) return;
+      if (cmd.type === 'scene' && cmd.scene && scenes.includes(cmd.scene)) {
+        // Läuft gerade ein Replay: nicht dazwischenfunken, sondern danach dorthin.
+        if (replayActive.current) {
+          deckBack.current = cmd.scene;
+          return;
+        }
+        await c.call('SetCurrentProgramScene', { sceneName: cmd.scene });
+      } else if (cmd.type === 'mute' && cmd.input && audio.includes(cmd.input) && typeof cmd.muted === 'boolean') {
+        await c.call('SetInputMute', { inputName: cmd.input, inputMuted: cmd.muted });
+      } else if (cmd.type === 'volume' && cmd.input && audio.includes(cmd.input) && Number.isFinite(cmd.db)) {
+        await c.call('SetInputVolume', { inputName: cmd.input, inputVolumeDb: Math.max(-60, Math.min(12, Number(cmd.db))) });
+      }
+      // alles andere wird ignoriert (feste Liste)
+    };
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tick = async () => {
+      try {
+        const r = await fetch('/api/obs-deck', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'sync', key: deckKey, field, after, state }),
+        });
+        if (r.ok) {
+          const d = (await r.json()) as { seq: number; cmds: DeckCmd[]; scenes: string[]; audio: string[] };
+          scenes = Array.isArray(d.scenes) ? d.scenes : scenes;
+          audio = Array.isArray(d.audio) ? d.audio : audio;
+          if (after < 0) after = Number(d.seq) || 0;
+          else {
+            for (const cmd of d.cmds ?? []) {
+              if (cmd.seq <= after) continue;
+              after = cmd.seq;
+              await exec(cmd).catch(() => {});
+            }
+          }
+          await refresh();
+        }
+      } catch {
+        /* Netz kurz weg – nächster Versuch */
+      }
+      if (!stopped) timer = setTimeout(tick, 450);
+    };
+    tick();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [deckKey, field, replayActive, deckBack]);
 }
 
 interface ObsClient {
@@ -882,12 +998,10 @@ function LineupBar({ m, vis, onDone }: { m: OverlayMatch; vis: (n: string) => Vi
     const vw = STAGE_W;
     if (!w) return;
     setRun({ from: vw, to: -w, dur: (vw + w) / LINEUP_SPEED });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [empty]);
 
   useEffect(() => {
     if (empty) onDone();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [empty]);
 
   if (empty) return null;
@@ -1305,6 +1419,16 @@ export default function ObsOverlay() {
   const busyRef = useRef(false);
   const slotBusy = useRef<Record<1 | 2, boolean>>({ 1: false, 2: false });
   const lastLiveScene = useRef<string | null>(null);
+  const replayActive = useRef(false);
+  const deckBack = useRef<string | null>(null);
+  useObsDeck({
+    field: feld,
+    deckKey: P.replay && P.obsPort ? P.deckKey : '',
+    obs,
+    connected: obsConnected,
+    replayActive,
+    deckBack,
+  });
   const ctx = useRef({ P, obs, replayMode, replayDur });
   ctx.current = { P, obs, replayMode, replayDur };
 
@@ -1325,6 +1449,16 @@ export default function ObsOverlay() {
   // (Puffer direkt an der Kamera) – fällt währenddessen das nächste Tor, landet
   // es in der zweiten Quelle und läuft direkt danach (mit neuem Spielstand).
   const runReplay = useCallback(async (team: string, slot: 1 | 2) => {
+    replayActive.current = true;
+    deckBack.current = null;
+    try {
+      await runReplayInner(team, slot);
+    } finally {
+      replayActive.current = false;
+      deckBack.current = null;
+    }
+  }, []);
+  const runReplayInner = async (team: string, slot: 1 | 2) => {
     const { P: p, obs: o, replayDur: dur } = ctx.current;
     const wipe = wipeRef.current;
     if (!wipe) return;
@@ -1358,14 +1492,18 @@ export default function ObsOverlay() {
       setReplayTeam(null);
     }
     await wipe.run('out', async () => {
-      if (!o || !switched || !back) return;
+      // Zurück zur Szene von VOR dem Replay – oder dorthin, wo das Handy-Deck
+      // während des Replays hingeschaltet hat.
+      const target = deckBack.current ?? back;
+      if (!o || !switched || !target) return;
       try {
-        await o.call('SetCurrentProgramScene', { sceneName: back });
+        await o.call('SetCurrentProgramScene', { sceneName: target });
+        lastLiveScene.current = target;
       } catch {
         /* OBS bleibt notfalls auf der Replay-Szene – Regie schaltet von Hand */
       }
     });
-  }, []);
+  };
 
   const pump = useCallback(async () => {
     if (busyRef.current) return;
@@ -1465,7 +1603,6 @@ export default function ObsOverlay() {
     }
     prev.current = { key: live.key, home: live.homeScore, away: live.awayScore, scorers: live.scorers.length };
     setBase({ key: live.key, home: live.homeScore, away: live.awayScore });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [live, candidates, queueGoal]);
 
   useEffect(

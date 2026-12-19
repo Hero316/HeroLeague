@@ -139,6 +139,13 @@ export function ObsLinks() {
   const [secState, setSecState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const secTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const base = typeof window !== 'undefined' ? window.location.origin : '';
+  // Schlüssel fürs Handy-Stream-Deck (nur Super-Admins bekommen ihn).
+  const [deckKey, setDeckKey] = useState('');
+  useEffect(() => {
+    apiFetch<{ key?: string }>('/api/obs-deck')
+      .then((d) => setDeckKey(d?.key ?? ''))
+      .catch(() => setDeckKey(''));
+  }, []);
 
   useEffect(() => {
     apiFetch<{ enabled?: boolean; seconds?: number }>('/api/twitch?resource=replay')
@@ -205,7 +212,7 @@ export function ObsLinks() {
           link: {
             title: 'Spielfeld-Overlay (mit Auto-Replay)',
             where: `Szenen „Spielfeld", „Live-Cam", „Replay 1" und „Replay 2" – überall DIESELBE Quelle (Kopie als Verweis)`,
-            url: `${base}/overlay?feld=${f}&replay=1&obs=${port}`,
+            url: `${base}/overlay?feld=${f}&replay=1&obs=${port}${deckKey ? `&key=${deckKey}` : ''}`,
             note: `obs-websocket dieses OBS: Port ${port}. Mit Passwort in OBS hinten anhängen: &pw=…`,
           },
           previews: [
@@ -230,6 +237,18 @@ export function ObsLinks() {
 
   return (
     <div>
+      {deckKey && (
+        <a
+          href="/deck"
+          className="flex items-center justify-between gap-3 rounded-xl px-4 py-3 mb-4 border border-[rgba(34,223,201,.35)] bg-[rgba(34,223,201,.08)] hover:bg-[rgba(34,223,201,.14)] transition-colors"
+        >
+          <div className="min-w-0">
+            <div className="text-sm font-sans font-bold text-white">Handy-Stream-Deck öffnen</div>
+            <div className="text-[12px] text-hl-mute font-sans truncate">{base.replace(/^https?:\/\//, '')}/deck · Szenen & Ton beider OBS vom Handy</div>
+          </div>
+          <ExternalLink className="w-4 h-4 text-brand-accent-light shrink-0" />
+        </a>
+      )}
       <div className="flex items-center justify-between gap-3 hl-surf-soft border border-white/10 rounded-xl px-4 py-3 mb-4">
         <div className="min-w-0">
           <div className="text-sm font-sans font-bold text-white">Auto-Replay bei Toren</div>

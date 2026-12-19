@@ -23,6 +23,7 @@ import AdminLogin from './components/AdminLogin';
 const UserManager = lazyPage(() => import('./components/UserManager'));
 const MatchManager = lazyPage(() => import('./components/MatchManager'));
 const RefereeMode = lazyPage(() => import('./components/RefereeMode'));
+const StreamDeck = lazyPage(() => import('./components/StreamDeck'));
 import TeamDetail from './components/TeamDetail';
 import LiveBanner from './components/LiveBanner';
 import LiveMatchTakeover from './components/LiveMatchTakeover';
@@ -1041,6 +1042,33 @@ export default function App() {
         <img src="/assets/hero-league-logo.png" alt="Hero League" className="h-24 w-auto" />
       </div>
     );
+  }
+
+  // Handy-Stream-Deck (/deck): Szenen & Ton beider OBS vom Handy – nur Super-Admins.
+  if (/^\/deck(\/|$)/i.test(currentPath)) {
+    if (!sessionChecked) return <div className="min-h-screen bg-[#05090A]" />;
+    if (!sessionUser) {
+      return (
+        <div
+          className="min-h-screen text-hl-text font-sans flex flex-col items-center justify-center p-6"
+          style={{ paddingTop: 'calc(env(safe-area-inset-top) + 1.5rem)' }}
+        >
+          <PageBackground page="default" />
+          <AdminLogin onLoginSuccess={(user) => setSessionUser(user)} />
+        </div>
+      );
+    }
+    if (!isSuperadmin) {
+      return (
+        <div className="min-h-screen bg-[#05090A] text-white font-sans flex flex-col items-center justify-center gap-4 p-6 text-center">
+          <p className="font-bold">Das Stream-Deck ist nur für Super-Admins.</p>
+          <button onClick={() => navigateTo('/')} className="text-sm uppercase tracking-wider font-bold text-hl-mute cursor-pointer">
+            Zur Website
+          </button>
+        </div>
+      );
+    }
+    return <StreamDeck onExit={() => navigateTo('/')} />;
   }
 
   // Fester Einstiegs-Link für Schiedsrichter: <website>/schiedsrichter.
