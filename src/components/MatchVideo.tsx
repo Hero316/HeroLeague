@@ -195,8 +195,23 @@ export default function MatchVideo({ matchId, className = '' }: { matchId: strin
     };
     window.addEventListener('keydown', onKey);
 
+    // Ein Klick ins Video (Play, Zeitleiste …) gibt den Tastatur-Fokus an den Bunny-iframe ab.
+    // Dort kommen Leertaste und Pfeile nicht mehr bei uns an, und Bunnys eigene Tasten reagieren
+    // nicht (getestet 19.12.2026). Deshalb den Fokus gleich zurückholen – die Maus-Bedienung im
+    // Player läuft trotzdem weiter.
+    const onWindowBlur = () => {
+      window.setTimeout(() => {
+        if (document.activeElement === iframe) {
+          iframe.blur();
+          window.focus();
+        }
+      }, 0);
+    };
+    window.addEventListener('blur', onWindowBlur);
+
     return () => {
       window.removeEventListener('keydown', onKey);
+      window.removeEventListener('blur', onWindowBlur);
       io?.disconnect();
       player.dispose();
       if (activeVideo === me) activeVideo = null;
