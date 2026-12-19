@@ -1,5 +1,5 @@
 import React from 'react';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Team, Match, Standing } from '../types';
 import { calculateStandings, rankChanges } from '../lib/standings';
 import { TeamCrest, FormPill } from './ui';
@@ -10,13 +10,15 @@ interface TabelleProps {
   matches: Match[];
   seasonLabel?: string;
   onSelectTeam?: (teamId: string) => void;
+  onOpenMatch?: (matchId: string) => void; // Klick auf ein Form-Kästchen öffnet den Spielbericht
   compact?: boolean; // kompakte Variante für die Home-Karte (ohne Zonen-Balken/Legende)
 }
 
 // Ligatabelle im Glas-Karten-Design mit Zonen-Markierung und Form-Pillen.
 // Mobil: weniger Spalten, volle Vereinsnamen dürfen zweizeilig umbrechen (kein Abschneiden).
-export default function Tabelle({ teams, matches, seasonLabel, onSelectTeam, compact = false }: TabelleProps) {
+export default function Tabelle({ teams, matches, seasonLabel, onSelectTeam, onOpenMatch, compact = false }: TabelleProps) {
   const standings: Standing[] = React.useMemo(() => calculateStandings(teams, matches), [teams, matches]);
+  const teamsById = React.useMemo(() => new Map(teams.map((t) => [t.id, t])), [teams]);
   // Plätze gewonnen/verloren gegenüber dem Ende des letzten Spieltags.
   const moves = React.useMemo(() => rankChanges(teams, matches), [teams, matches]);
 
@@ -30,9 +32,10 @@ export default function Tabelle({ teams, matches, seasonLabel, onSelectTeam, com
 
   // Spaltenraster: kompakt = #, Club, SP, (TORE ab sm), TD, PKT
   // voll = mobil wie kompakt (+ Zonen-Balken), ab md zusätzlich S/U/N + TORE, ab xl Form
+  // (Form-Spalte 126px = 5 Kästchen à 22px + 4 Lücken, sonst rutschen sie unter die Punkte)
   const gridCols = compact
     ? 'grid-cols-[42px_minmax(0,1fr)_26px_36px_38px] sm:grid-cols-[50px_minmax(0,1fr)_34px_56px_42px_46px]'
-    : 'grid-cols-[46px_minmax(0,1fr)_26px_36px_40px] sm:grid-cols-[60px_minmax(0,1fr)_36px_60px_46px_50px] lg:grid-cols-[66px_minmax(0,1fr)_36px_32px_32px_32px_62px_48px_52px] xl:grid-cols-[66px_minmax(0,1fr)_36px_32px_32px_32px_62px_48px_52px_92px]';
+    : 'grid-cols-[46px_minmax(0,1fr)_26px_36px_40px] sm:grid-cols-[60px_minmax(0,1fr)_36px_60px_46px_50px] lg:grid-cols-[66px_minmax(0,1fr)_36px_32px_32px_32px_62px_48px_52px] xl:grid-cols-[66px_minmax(0,1fr)_36px_32px_32px_32px_62px_48px_52px_126px]';
 
   // Sichtbarkeit der Zusatzspalten je Variante
   const goalsCls = compact ? 'hidden sm:block' : 'hidden sm:block lg:block';
@@ -70,13 +73,27 @@ export default function Tabelle({ teams, matches, seasonLabel, onSelectTeam, com
         const isReleg = rank > relegationStart;
 
         return (
-          <motion.button
+          // Zeile als div (role=button) statt <button>, weil die Form-Kästchen darin selbst
+          // anklickbar sind (Spielbericht) – Buttons dürfen nicht in Buttons stecken.
+          <motion.div
             layout="position"
             transition={{ type: 'spring', stiffness: 240, damping: 32 }}
             key={standing.teamId}
+            role={onSelectTeam ? 'button' : undefined}
+            tabIndex={onSelectTeam ? 0 : undefined}
             onClick={onSelectTeam ? () => onSelectTeam(standing.teamId) : undefined}
+            onKeyDown={
+              onSelectTeam
+                ? (e) => {
+                    if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                      e.preventDefault();
+                      onSelectTeam(standing.teamId);
+                    }
+                  }
+                : undefined
+            }
             title={onSelectTeam ? `${standing.teamName} – Vereinsseite öffnen` : undefined}
-            className={`grid ${gridCols} gap-1.5 sm:gap-2 items-center w-full text-left px-1.5 sm:px-2.5 py-[9px] rounded-[11px] border-b border-white/[.04] transition-colors ${
+            className={`grid ${gridCols} gap-1.5 sm:gap-2 items-center w-full text-left px-1.5 sm:px-2.5 py-[9px] rounded-[11px] border-b border-white/[.04] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent-light ${
               onSelectTeam ? 'cursor-pointer hover:bg-white/5' : ''
             } ${
               rank === 1
@@ -115,10 +132,8 @@ export default function Tabelle({ teams, matches, seasonLabel, onSelectTeam, com
                   {standing.teamName}
                 </span>
                 {standing.form.length > 0 && (
-                  <span className={`gap-1 ${compact ? 'flex' : 'flex xl:hidden'}`}>
-                    {standing.form.map((res, i) => (
-                      <FormPill key={i} result={res} size="sm" />
-                    ))}
+                  <span className={compact ? 'flex' : 'flex xl:hidden'}>
+                    <FormStrip standing={standing} size="sm" align="start" teamsById={teamsById} onOpenMatch={onOpenMatch} />
                   </span>
                 )}
               </span>
@@ -147,12 +162,10 @@ export default function Tabelle({ teams, matches, seasonLabel, onSelectTeam, com
             <span className={`text-center font-display font-black text-white ${compact ? 'text-lg sm:text-xl' : 'text-xl sm:text-2xl lg:text-[26px]'}`}>
               {standing.points}
             </span>
-            <span className={`gap-1 justify-end ${formCls}`}>
-              {standing.form.map((res, i) => (
-                <FormPill key={i} result={res} />
-              ))}
+            <span className={`justify-end ${formCls}`}>
+              <FormStrip standing={standing} size="md" align="end" teamsById={teamsById} onOpenMatch={onOpenMatch} />
             </span>
-          </motion.button>
+          </motion.div>
         );
       })}
 
@@ -190,6 +203,163 @@ function RankMove({ move }: { move?: number }) {
     >
       <span className="text-[7px] sm:text-[8px] mr-[1px]">{up ? '▲' : '▼'}</span>
       {Math.abs(move)}
+    </span>
+  );
+}
+
+// Form-Leiste: die letzten 5 Spiele als S/U/N-Kästchen. Mit der Maus über ein Kästchen
+// öffnet sich darüber eine Blase mit Ergebnis und Gegner; ein Klick führt in den
+// Spielbericht (Maik, 19.12.2026). Am Handy (kein Hover) führt das Antippen direkt ins Spiel.
+const PILL_PX = { sm: 15, md: 22 } as const;
+const PILL_GAP = 4; // gap-1
+const BUBBLE_EDGE = 10; // so weit ragt die Blase seitlich über die Leiste hinaus
+const BUBBLE_BG = '#101d1e';
+
+function FormStrip({
+  standing,
+  size,
+  align,
+  teamsById,
+  onOpenMatch,
+}: {
+  standing: Standing;
+  size: 'sm' | 'md';
+  align: 'start' | 'end';
+  teamsById: Map<string, Team>;
+  onOpenMatch?: (matchId: string) => void;
+}) {
+  const [active, setActive] = React.useState<number | null>(null);
+  const reduce = useReducedMotion();
+  const entries = standing.formMatches ?? [];
+
+  // Ohne Spieldaten (alte Aufrufer): wie bisher nur die Kästchen.
+  if (entries.length === 0) {
+    return (
+      <span className="inline-flex gap-1">
+        {standing.form.map((res, i) => (
+          <FormPill key={i} result={res} size={size} />
+        ))}
+      </span>
+    );
+  }
+
+  const cur = active !== null ? entries[active] : undefined;
+  const pill = PILL_PX[size];
+  const fromEdge =
+    active === null
+      ? 0
+      : (align === 'end' ? entries.length - 1 - active : active) * (pill + PILL_GAP) + pill / 2;
+  const arrowAt = fromEdge + BUBBLE_EDGE; // Mitte des Pfeils, gemessen von der Blasenkante
+  const side = align === 'end' ? 'right' : 'left';
+  const labels = { W: 'Sieg', D: 'Unentschieden', L: 'Niederlage' } as const;
+
+  return (
+    // title="" unterdrückt den Browser-Tooltip der Zeile („Vereinsseite öffnen") über den Kästchen.
+    <span className="relative inline-flex gap-1" title="" onPointerLeave={() => setActive(null)}>
+      {entries.map((e, i) => {
+        const home = teamsById.get(e.homeTeamId)?.name ?? '?';
+        const away = teamsById.get(e.awayTeamId)?.name ?? '?';
+        const label = `${labels[e.result]}: ${home} ${e.homeScore}:${e.awayScore} ${away}`;
+        const pillEl = <FormPill result={e.result} size={size} bare />;
+        if (!onOpenMatch) {
+          return (
+            <span
+              key={e.matchId}
+              aria-label={label}
+              onPointerEnter={(ev) => ev.pointerType === 'mouse' && setActive(i)}
+            >
+              {pillEl}
+            </span>
+          );
+        }
+        return (
+          <button
+            key={e.matchId}
+            type="button"
+            aria-label={`${label} – Spielbericht öffnen`}
+            onPointerEnter={(ev) => ev.pointerType === 'mouse' && setActive(i)}
+            onFocus={(ev) => ev.currentTarget.matches(':focus-visible') && setActive(i)}
+            onBlur={() => setActive(null)}
+            onKeyDown={(ev) => ev.stopPropagation()}
+            onClick={(ev) => {
+              ev.stopPropagation();
+              onOpenMatch(e.matchId);
+            }}
+            className="block rounded-md cursor-pointer transition-transform duration-150 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:scale-[1.12] active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent-light motion-reduce:transition-none motion-reduce:hover:scale-100"
+          >
+            {pillEl}
+          </button>
+        );
+      })}
+
+      <AnimatePresence>
+        {cur && (
+          <motion.span
+            key="blase"
+            role="tooltip"
+            initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.55, y: 8 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={reduce ? { opacity: 0, transition: { duration: 0.1 } } : { opacity: 0, scale: 0.85, y: 4, transition: { duration: 0.12 } }}
+            transition={reduce ? { duration: 0.12 } : { type: 'spring', stiffness: 520, damping: 30, mass: 0.7 }}
+            style={{
+              [side]: -BUBBLE_EDGE,
+              transformOrigin: `${align === 'end' ? `calc(100% - ${arrowAt}px)` : `${arrowAt}px`} 100%`,
+            }}
+            className="pointer-events-none absolute bottom-full mb-2.5 z-50 block"
+          >
+            <span
+              className="relative block rounded-[14px] border border-white/10 px-3 py-2.5 shadow-[0_16px_40px_rgba(0,0,0,.55)] whitespace-nowrap"
+              style={{ background: BUBBLE_BG }}
+            >
+              <span className="block text-center font-sans font-bold text-[10px] tracking-[1.6px] uppercase text-hl-dim mb-1.5">
+                Spieltag {cur.matchday}
+              </span>
+              <span className="flex items-center gap-2.5">
+                <BubbleTeam team={teamsById.get(cur.homeTeamId)} own={cur.homeTeamId === standing.teamId} />
+                <span className="font-display font-black text-[22px] leading-none tabular-nums text-white">
+                  {cur.homeScore}:{cur.awayScore}
+                </span>
+                <BubbleTeam team={teamsById.get(cur.awayTeamId)} own={cur.awayTeamId === standing.teamId} reverse />
+              </span>
+              <span
+                aria-hidden
+                className="absolute -bottom-[5px] w-2.5 h-2.5 rotate-45 border-r border-b border-white/10 transition-[left,right] duration-150 motion-reduce:transition-none"
+                style={{ background: BUBBLE_BG, [side]: arrowAt - 5 }}
+              />
+            </span>
+          </motion.span>
+        )}
+      </AnimatePresence>
+    </span>
+  );
+}
+
+function BubbleTeam({ team, own, reverse = false }: { team?: Team; own: boolean; reverse?: boolean }) {
+  const crest = (
+    <TeamCrest
+      name={team?.name ?? '?'}
+      shortName={team?.shortName}
+      color={team?.logoColor ?? '#22DFC9'}
+      logoUrl={team?.logoUrl}
+      size="sm"
+    />
+  );
+  const name = (
+    <span className={`font-sans font-bold text-[13px] ${own ? 'text-white' : 'text-hl-mute'}`}>{team?.name ?? '?'}</span>
+  );
+  return (
+    <span className="flex items-center gap-1.5">
+      {reverse ? (
+        <>
+          {name}
+          {crest}
+        </>
+      ) : (
+        <>
+          {crest}
+          {name}
+        </>
+      )}
     </span>
   );
 }

@@ -84,7 +84,7 @@ export default function HomeBody({ teams, matches, players, seasonLabel, onNavig
                 VOLLSTÄNDIGE TABELLE →
               </button>
             </div>
-            <Tabelle teams={teams} matches={matches} onSelectTeam={onSelectTeam} compact />
+            <Tabelle teams={teams} matches={matches} onSelectTeam={onSelectTeam} onOpenMatch={onOpenMatch} compact />
           </div>
         </div>
 
