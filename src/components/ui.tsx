@@ -280,7 +280,7 @@ export function TeamCrest({ name, shortName, color, logoUrl, size = 'md', onSele
 }
 
 // Form-Pille (W/U/N) im Design-Stil
-export function FormPill({ result, size = 'md' }: { result: 'W' | 'D' | 'L'; size?: 'sm' | 'md' }) {
+export function FormPill({ result, size = 'md', bare = false }: { result: 'W' | 'D' | 'L'; size?: 'sm' | 'md'; bare?: boolean }) {
   const styles: Record<string, string> = {
     W: 'bg-[rgba(67,229,160,.15)] text-hl-green-soft',
     D: 'bg-[rgba(233,196,106,.16)] text-[#F0CE77]',
@@ -293,7 +293,7 @@ export function FormPill({ result, size = 'md' }: { result: 'W' | 'D' | 'L'; siz
   return (
     <span
       className={`grid place-items-center font-sans font-extrabold ${sizeCls} ${styles[result]}`}
-      title={labels[result]}
+      title={bare ? undefined : labels[result]}
     >
       {chars[result]}
     </span>

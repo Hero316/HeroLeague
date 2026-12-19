@@ -1,4 +1,4 @@
-import { Match, Standing, Team } from '../types';
+import { FormEntry, Match, Standing, Team } from '../types';
 
 // Tabellenberechnung: Sieg=3, Unentschieden=1, Niederlage=0.
 // Sortierung: Punkte, Tordifferenz, direkter Vergleich, erzielte Tore, alphabetisch.
@@ -70,6 +70,7 @@ export function calculateStandings(teams: Team[], matches: Match[]): Standing[] 
       goalDifference: 0,
       points: 0,
       form: [],
+      formMatches: [],
     };
   });
 
@@ -86,6 +87,15 @@ export function calculateStandings(teams: Team[], matches: Match[]): Standing[] 
 
     home.played += 1;
     away.played += 1;
+    const entry = (result: FormEntry['result']): FormEntry => ({
+      matchId: match.id,
+      result,
+      homeTeamId: match.homeTeamId,
+      awayTeamId: match.awayTeamId,
+      homeScore: match.homeScore as number,
+      awayScore: match.awayScore as number,
+      matchday: match.matchday,
+    });
     home.goalsFor += match.homeScore;
     home.goalsAgainst += match.awayScore;
     away.goalsFor += match.awayScore;
@@ -95,27 +105,34 @@ export function calculateStandings(teams: Team[], matches: Match[]): Standing[] 
       home.won += 1;
       home.points += 3;
       home.form.push('W');
+      home.formMatches!.push(entry('W'));
       away.lost += 1;
       away.form.push('L');
+      away.formMatches!.push(entry('L'));
     } else if (match.homeScore < match.awayScore) {
       away.won += 1;
       away.points += 3;
       away.form.push('W');
+      away.formMatches!.push(entry('W'));
       home.lost += 1;
       home.form.push('L');
+      home.formMatches!.push(entry('L'));
     } else {
       home.drawn += 1;
       home.points += 1;
       home.form.push('D');
+      home.formMatches!.push(entry('D'));
       away.drawn += 1;
       away.points += 1;
       away.form.push('D');
+      away.formMatches!.push(entry('D'));
     }
   });
 
   const standings = Object.values(standingsMap).map((standing) => {
     standing.goalDifference = standing.goalsFor - standing.goalsAgainst;
     standing.form = standing.form.slice(-5);
+    standing.formMatches = (standing.formMatches ?? []).slice(-5);
     return standing;
   });
 

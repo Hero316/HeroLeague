@@ -2441,6 +2441,7 @@ export default function App() {
               matches={seasonMatches}
               seasonLabel={selectedSeasonName}
               onSelectTeam={openTeamDetail}
+              onOpenMatch={(id) => navigateTo(`/spiel/${encodeURIComponent(id)}`)}
             />
           </div>
         </>

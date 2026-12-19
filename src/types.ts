@@ -419,6 +419,18 @@ export interface Standing {
   goalDifference: number;
   points: number;
   form: ('W' | 'D' | 'L')[]; // Letzte 5 Spiele
+  formMatches?: FormEntry[]; // dieselben 5 Spiele mit Gegner und Ergebnis (Tabelle: Blase + Klick zum Spiel)
+}
+
+// Ein Spiel aus der Form-Leiste der Tabelle.
+export interface FormEntry {
+  matchId: string;
+  result: 'W' | 'D' | 'L';
+  homeTeamId: string;
+  awayTeamId: string;
+  homeScore: number;
+  awayScore: number;
+  matchday: number;
 }
 
 export interface PlayerStat {
