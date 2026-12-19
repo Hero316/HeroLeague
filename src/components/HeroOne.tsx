@@ -31,12 +31,19 @@ interface HeroEntry extends HeroRanked {
   teamLogoColor: string;
 }
 
+// Nachname = letztes Wort des Namens (Maik, 19.12.2026: Sortierung nach Nachnamen,
+// damit die Liste nicht nach Rangfolge aussieht und man sie in jeder Richtung lesen kann).
+const lastName = (name: string) => {
+  const parts = name.trim().split(/\s+/);
+  return parts[parts.length - 1] ?? name;
+};
+
 // HERO ONE – die höchste Auszeichnung der Liga. Intern gewertet aus dem Tracking
 // (heroRanking: Summe der Spiel-Scores + kleiner Sieg-Bonus). Öffentlich zeigt
-// die Seite NUR die 10 Nominierten – alphabetisch, ohne Punkte und Platzierung.
+// die Seite NUR die 10 Nominierten – alphabetisch nach Nachnamen, ohne Punkte und Platzierung.
 export default function HeroOne({ rows, cfg, matches, teams, seasonNumber, seasonLabel, onSelectTeam, onOpenWertungen }: HeroOneProps) {
   // Die 10 Nominierten = die 10 Besten der internen Wertung. Angezeigt wird
-  // BEWUSST alphabetisch und ohne Punkte/Platzierung – wer HERO ONE wird,
+  // BEWUSST alphabetisch nach Nachnamen und ohne Punkte/Platzierung – wer HERO ONE wird,
   // bleibt bis zur Verleihung geheim.
   const nominees = React.useMemo<HeroEntry[]>(() => {
     const leagueRows = rows.filter((r) => r.dayKey.startsWith('s:'));
@@ -57,7 +64,7 @@ export default function HeroOne({ rows, cfg, matches, teams, seasonNumber, seaso
           teamLogoColor: team?.logoColor || '#3B82F6',
         };
       })
-      .sort((a, b) => a.name.localeCompare(b.name, 'de'));
+      .sort((a, b) => lastName(a.name).localeCompare(lastName(b.name), 'de') || a.name.localeCompare(b.name, 'de'));
   }, [rows, cfg, matches, teams]);
 
   const word = numberWord(seasonNumber ?? 1);
