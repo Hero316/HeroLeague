@@ -6,6 +6,7 @@ import { EveningRoster, EventProtocolEntry, EventProtocolType, Match, RefereeMat
 import { useCountdown, formatClock } from './ui';
 import { GAME_MINUTES } from '../lib/matchTiming';
 import { useBackClose } from '../lib/backStack';
+import { logLeagueProtocol } from '../lib/leagueProtocol';
 
 interface RefereeModeProps {
   user: SessionUser;
@@ -402,17 +403,21 @@ function MatchScreen({
 
   const save = async (patch: RefereeMatchPatch) => {
     setBusy(true);
-    await onUpdateMatch(match.id, patch);
+    // Liga: Protokoll NICHT mit dem Spiel speichern, sondern erst nach dem
+    // erfolgreichen Speichern getrennt im Hintergrund senden (leagueProtocol.ts).
+    // Klappt das Protokoll nicht, merkt die Schiri-App davon nichts.
+    const { protocolAdd, ...rest } = patch;
+    const ok = await onUpdateMatch(match.id, isEvent ? patch : rest);
     setBusy(false);
+    if (!isEvent && ok && protocolAdd?.length) logLeagueProtocol(match.id, protocolAdd);
   };
 
-  // Schiri-Protokoll (nur Testspiel): jeder Tipp bekommt die echte Uhrzeit des
-  // Geräts und wird im SELBEN Speichervorgang mitgeschickt. Daraus entsteht
-  // später die Schnittliste für die Spiel-Videos. Liga-Spiele: nichts.
+  // Schiri-Protokoll: jeder Tipp bekommt die echte Uhrzeit des Geräts. Daraus
+  // entsteht später die Schnittliste für die Spiel-Videos. Testspiel: im SELBEN
+  // Speichervorgang. Liga: getrennt im Hintergrund (siehe save).
   const proto = (
     ...items: { type: EventProtocolType; team?: 'home' | 'away'; field?: number }[]
   ): Pick<RefereeMatchPatch, 'protocolAdd'> => {
-    if (!isEvent) return {};
     const at = new Date().toISOString();
     return {
       protocolAdd: items.map(
