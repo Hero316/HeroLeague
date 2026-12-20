@@ -65,7 +65,7 @@ function cleanList(v: unknown, fallback: string[], max: number): string[] {
 async function getConfig(): Promise<DeckConfig> {
   const rows = await sql`SELECT value FROM settings WHERE key = 'obsdeck:config'`;
   const v = (rows[0]?.value ?? {}) as Partial<DeckConfig>;
-  return { scenes: cleanList(v.scenes, DEFAULT_SCENES, 8), audio: cleanList(v.audio, DEFAULT_AUDIO, 10) };
+  return { scenes: cleanList(v.scenes, DEFAULT_SCENES, 12), audio: cleanList(v.audio, DEFAULT_AUDIO, 10) };
 }
 
 const audioFor = (cfg: DeckConfig, field: number) => cfg.audio.map((a) => a.replace(/\{feld\}/gi, String(field)));
@@ -152,7 +152,7 @@ const postCmd = requireHumanSuperadmin(async (req: VercelRequest, res: VercelRes
 // POST action=config (Handy): Szenen- und Tonquellen-Namen.
 const postConfig = requireHumanSuperadmin(async (req: VercelRequest, res: VercelResponse) => {
   const b = (req.body ?? {}) as Record<string, unknown>;
-  const cfg: DeckConfig = { scenes: cleanList(b.scenes, DEFAULT_SCENES, 8), audio: cleanList(b.audio, DEFAULT_AUDIO, 10) };
+  const cfg: DeckConfig = { scenes: cleanList(b.scenes, DEFAULT_SCENES, 12), audio: cleanList(b.audio, DEFAULT_AUDIO, 10) };
   await sql`
     INSERT INTO settings (key, value) VALUES ('obsdeck:config', ${JSON.stringify(cfg)}::jsonb)
     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
