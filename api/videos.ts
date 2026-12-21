@@ -18,14 +18,19 @@ import { badRequest } from './_lib/validate.js';
 //                                 { cdnHost: 'vz-….b-cdn.net' } Bunny-CDN für den Download (nur Super-Admins)
 //                                 { matchId, clips: Clip[] } Tor-/Aktions-Clips eines Spiels ersetzen (Download-Auswahl),
 //                                 { matchId, goalsVideoId: uuid | null } „Alle Tore" als eine Datei setzen/entfernen
+//                                 { matchId, goals: Goal[] } Tor-Markierungen ersetzen (Tor-Leiste unter dem Video)
 //
 // Clips: je Tor/Aktion ein eigenes kurzes Bunny-Video (gleiche Bibliothek, gleicher
 // CDN-Host). Sie bleiben erhalten, wenn das Spiel-Video neu zugeordnet wird.
+// Goals: Sprungmarken im Spiel-Video (t = Sekunde im Video, label z. B. „1:0 Ninetys F.C.“).
+// Sie hängen an der Zeitachse genau dieses Videos – wird ein ANDERES Video zugeordnet,
+// fallen sie weg (sonst zeigen sie auf falsche Stellen).
 
 // quality: Auflösung der Originaldatei (Download-Knopf zeigt sie an), z. B. „4K“ oder „1080p“.
 type Quality = '4K' | '1440p' | '1080p' | '720p';
 type ClipKind = 'goal' | 'action';
 type Clip = { id: string; kind: ClipKind; videoId: string; label: string; minute?: number; team?: 'home' | 'away' };
+type Goal = { t: number; label: string };
 type MatchVideo = {
   libraryId: string;
   videoId: string;
@@ -33,6 +38,7 @@ type MatchVideo = {
   quality?: Quality;
   clips?: Clip[];
   goalsVideoId?: string;
+  goals?: Goal[];
 };
 type Store = { public: boolean; intro: boolean; cdnHost: string; items: Record<string, MatchVideo> };
 
@@ -44,6 +50,28 @@ const CDN_HOST = /^vz-[a-z0-9-]{3,40}\.b-cdn\.net$/;
 const QUALITIES: readonly Quality[] = ['4K', '1440p', '1080p', '720p'];
 const CLIP_ID = /^[\w-]{1,40}$/;
 const MAX_CLIPS = 60;
+const MAX_GOALS = 60;
+const MAX_GOAL_T = 36000;
+
+// Tor-Markierungen: gültige Liste (nach Zeit sortiert) oder null bei ungültiger
+// Eingabe (strict); beim Lesen werden ungültige Einträge still übersprungen.
+function toGoals(v: unknown, strict: boolean): Goal[] | null {
+  if (!Array.isArray(v)) return strict ? null : [];
+  if (v.length > MAX_GOALS) return strict ? null : [];
+  const out: Goal[] = [];
+  for (const raw of v) {
+    const g = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+    const t = typeof g.t === 'number' ? g.t : NaN;
+    const label = typeof g.label === 'string' ? g.label.trim() : '';
+    const ok = Number.isFinite(t) && t >= 0 && t <= MAX_GOAL_T && label.length <= 60;
+    if (!ok) {
+      if (strict) return null;
+      continue;
+    }
+    out.push({ t: Math.round(t * 10) / 10, label });
+  }
+  return out.sort((a, b) => a.t - b.t);
+}
 
 // Liefert die gültigen Clips oder null, wenn die Liste ungültig ist (strict) –
 // beim Lesen aus der Datenbank werden ungültige Einträge still übersprungen.
@@ -88,11 +116,12 @@ function toStore(raw: unknown): Store {
   if (r.items && typeof r.items === 'object') {
     for (const [id, v] of Object.entries(r.items)) {
       if (!MATCH_ID.test(id) || !v || typeof v !== 'object') continue;
-      const { libraryId, videoId, addedAt, quality, clips, goalsVideoId } = v as Partial<MatchVideo>;
+      const { libraryId, videoId, addedAt, quality, clips, goalsVideoId, goals } = v as Partial<MatchVideo>;
       if (typeof libraryId === 'string' && LIBRARY_ID.test(libraryId) && typeof videoId === 'string' && VIDEO_ID.test(videoId)) {
         const q = toQuality(quality);
         const cl = toClips(clips, false) ?? [];
         const gv = typeof goalsVideoId === 'string' && VIDEO_ID.test(goalsVideoId) ? goalsVideoId : '';
+        const gl = toGoals(goals, false) ?? [];
         items[id] = {
           libraryId,
           videoId,
@@ -100,6 +129,7 @@ function toStore(raw: unknown): Store {
           ...(q ? { quality: q } : {}),
           ...(cl.length ? { clips: cl } : {}),
           ...(gv ? { goalsVideoId: gv } : {}),
+          ...(gl.length ? { goals: gl } : {}),
         };
       }
     }
@@ -146,11 +176,17 @@ const save = requireSuperadmin(async (req: VercelRequest, res: VercelResponse) =
     return res.json(store);
   }
 
-  // Clips und/oder „Alle Tore"-Datei eines bestehenden Eintrags setzen.
-  if (b.clips !== undefined || b.goalsVideoId !== undefined) {
+  // Clips, „Alle Tore"-Datei und/oder Tor-Markierungen eines bestehenden Eintrags setzen.
+  if (b.clips !== undefined || b.goalsVideoId !== undefined || b.goals !== undefined) {
     const existing = store.items[matchId];
     if (!existing) return badRequest(res, 'Für dieses Spiel ist noch kein Video hinterlegt.');
     const next: MatchVideo = { ...existing };
+    if (b.goals !== undefined) {
+      const goals = toGoals(b.goals, true);
+      if (!goals) return badRequest(res, `Ungültige Tor-Markierungen (je Tor: t in Sekunden 0–${MAX_GOAL_T}, label bis 60 Zeichen; höchstens ${MAX_GOALS}).`);
+      if (goals.length) next.goals = goals;
+      else delete next.goals;
+    }
     if (b.clips !== undefined) {
       const clips = toClips(b.clips, true);
       if (!clips) return badRequest(res, `Ungültige Clips (je Clip: id, videoId, label bis 80 Zeichen; kind goal|action; minute 0–200; team home|away; höchstens ${MAX_CLIPS}).`);
@@ -189,7 +225,9 @@ const save = requireSuperadmin(async (req: VercelRequest, res: VercelResponse) =
   if (!VIDEO_ID.test(videoId)) return badRequest(res, 'Ungültige Bunny-Video-ID.');
 
   // Clips und „Alle Tore" bleiben erhalten, wenn das Spiel-Video neu zugeordnet wird.
+  // Tor-Markierungen nur, wenn es dasselbe Video bleibt (sie gehören zu dessen Zeitachse).
   const prev = store.items[matchId];
+  const sameVideo = prev?.videoId === videoId;
   store.items[matchId] = {
     libraryId,
     videoId,
@@ -197,6 +235,7 @@ const save = requireSuperadmin(async (req: VercelRequest, res: VercelResponse) =
     ...(quality ? { quality } : {}),
     ...(prev?.clips?.length ? { clips: prev.clips } : {}),
     ...(prev?.goalsVideoId ? { goalsVideoId: prev.goalsVideoId } : {}),
+    ...(sameVideo && prev?.goals?.length ? { goals: prev.goals } : {}),
   };
   await writeStore(store);
   return res.json(store);
@@ -230,6 +269,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             quality: item.quality ?? null,
             clips: item.clips ?? [],
             goalsVideoId: item.goalsVideoId ?? null,
+            goals: item.goals ?? [],
           }
         : null;
       return res.json({ video, public: store.public, intro: store.intro });
