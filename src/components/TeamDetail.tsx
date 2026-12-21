@@ -42,6 +42,7 @@ interface TeamDetailProps {
   trackingReady?: boolean; // false = Tracking/Score-Einstellungen laden noch (dann nichts Vorläufiges zeigen)
   scoringConfig?: ScoringConfig; // Score-Einstellungen (für Note/Quoten/Karte)
   onOpenMatch?: (matchId: string) => void; // öffnet den Spielbericht
+  videoMatchIds?: Set<string>; // Spiele mit Video → auch ohne Statistik anklickbar
   onOpenPlayer?: (name: string) => void; // öffnet einen Spieler über die URL (/verein/…/spieler/…)
   ignoreGamesCap?: boolean; // Testspieltag: Karte rein aus echten Stats, ohne wenig-Spiele-Deckel
 }
@@ -72,6 +73,7 @@ export default function TeamDetail({
   trackingReady = true,
   scoringConfig,
   onOpenMatch,
+  videoMatchIds,
   onOpenPlayer,
   ignoreGamesCap = false,
 }: TeamDetailProps) {
@@ -984,7 +986,7 @@ export default function TeamDetail({
                 const opp = opponent(m);
                 const isHome = m.homeTeamId === team.id;
                 const badge = resultBadge(m);
-                const canOpen = !!(onOpenMatch && reportMatchIds.has(m.id));
+                const canOpen = !!(onOpenMatch && (reportMatchIds.has(m.id) || videoMatchIds?.has(m.id)));
                 return (
                   <div
                     key={m.id}
