@@ -65,6 +65,7 @@ import {
 import { emptyCounts, matchNote, normalizeCounts, playerCard, rohscore } from '../lib/rating';
 import { shortDate, readable } from './ui';
 import { useBackClose, goBackLayer } from '../lib/backStack';
+import TrackingVideo from './TrackingVideo';
 import { GAME_MINUTES } from '../lib/matchTiming';
 import VoiceTrackingPanel, { type VoicePlayer } from './VoiceTrackingPanel';
 import {
@@ -286,6 +287,8 @@ export default function TrackingCenter({
   // tauchen gerade abgemeldete Spieler wieder auf.
   const localAbsentRef = useRef<Record<string, Record<string, Set<string>>>>({});
   const [attendanceOpen, setAttendanceOpen] = useState(false);
+  // Aus einem Spiel geöffnet: dessen zwei Teams stehen im Anwesenheits-Panel oben.
+  const [attendanceFirst, setAttendanceFirst] = useState<string[]>([]);
 
   const dayKey = selectedEventId
     ? eventDayKey(selectedEventId)
@@ -1246,6 +1249,26 @@ export default function TrackingCenter({
         <main className={`flex-1 ${selectedMatchId ? 'max-w-[2600px]' : 'max-w-6xl'} w-full mx-auto px-4 py-5`}>
           {selectedMatchId ? (
             <>
+            {isLeagueMatch && <TrackingVideo matchId={selectedMatchId} />}
+            {(selectedMatchday !== null || selectedEvent) && (() => {
+              const m = dayMatches.find((x) => x.id === selectedMatchId);
+              if (!m) return null;
+              return (
+                <div className="flex justify-end mb-3">
+                  <button
+                    onClick={() => {
+                      setAttendanceFirst(selectedEvent ? [] : [m.homeTeamId, m.awayTeamId]);
+                      setAttendanceOpen(true);
+                    }}
+                    title="Wer ist heute da? Gilt für den ganzen Spieltag."
+                    className="px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-colors cursor-pointer border border-white/10 bg-white/5 text-hl-mute hover:text-hl-text active:scale-95"
+                  >
+                    <Users className="w-3.5 h-3.5" />
+                    Anwesenheit
+                  </button>
+                </div>
+              );
+            })()}
             {isLeagueMatch && verInfo && (
               <VersionBar
                 view={verView}
@@ -1308,7 +1331,10 @@ export default function TrackingCenter({
               onOpenMatch={setSelectedMatchId}
               onExport={selectedEvent || demoActive ? undefined : runExport}
               exporting={exporting}
-              onAttendance={() => setAttendanceOpen(true)}
+              onAttendance={() => {
+                setAttendanceFirst([]);
+                setAttendanceOpen(true);
+              }}
               onReset={resetData}
               resetBusy={resetBusy}
               statusOf={(id) => trackStatus[`${dayKey}|${id}`]}
@@ -1340,7 +1366,7 @@ export default function TrackingCenter({
       {cardTuningOpen && <CardTuningPanel cfg={cfg} onSave={saveScoring} onClose={() => setCardTuningOpen(false)} />}
       {attendanceOpen && selectedMatchday !== null && (
         <AttendancePanel
-          teamIds={dayTeamIds}
+          teamIds={[...attendanceFirst.filter((t) => dayTeamIds.includes(t)), ...dayTeamIds.filter((t) => !attendanceFirst.includes(t))]}
           resolveTeam={resolveTeam}
           roster={rosterState}
           rk={`${seasonId}:${selectedMatchday}`}
