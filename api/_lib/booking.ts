@@ -51,6 +51,7 @@ export interface BookingConfig {
   priceOne: number; // Cent
   priceTwo: number;
   priceTwoEarly: number;
+  partner: PartnerSubsidy; // Förderung eines Partners je Team und Season (z. B. Gestalterbank)
   paymentDays: number; // Zahlungsziel der Rechnung in Tagen
   payLink: string; // PayPal-Taste (PayPal.me) – Betrag + Nachricht trägt das Team selbst ein
   revolutLink: string; // zweite Taste „Karte / Überweisung" (Revolut-Link)
@@ -63,6 +64,19 @@ export interface BookingConfig {
   terms: string; // Teilnahmebedingungen (Volltext)
   rules: string; // Regelwerk (Volltext)
 }
+
+// Partner-Förderung: Der Partner übernimmt `cents` je Team und Season. Solange
+// `live` aus ist, sehen nur Admins die Förderung (Vorschau) – Preise, Buchungen
+// und Mails bleiben unverändert. Mit `live` gilt der geförderte Preis für alle.
+export interface PartnerSubsidy {
+  name: string; // so steht es auf der Seite, z. B. „die Gestalterbank"
+  cents: number; // je Team und Season
+  live: boolean;
+}
+const NO_PARTNER: PartnerSubsidy = { name: '', cents: 0, live: false };
+const partnerActive = (s: PartnerSubsidy) => s.cents > 0 && s.name.trim() !== '';
+// Abzug für ein Paket (Doppelpaket = zwei Seasons).
+export const partnerCents = (s: PartnerSubsidy, pkg: PackageId) => (partnerActive(s) && s.live ? (pkg === 'one' ? s.cents : s.cents * 2) : 0);
 
 // Hinweis direkt vor dem Abschluss (Button-Lösung): verbindlich + zahlungspflichtig,
 // Zahlung erst per Rechnung mit Zahlungsziel.
@@ -113,6 +127,7 @@ const DEFAULT_CONFIG: BookingConfig = {
   priceOne: 55000,
   priceTwo: 100000,
   priceTwoEarly: 95000,
+  partner: NO_PARTNER,
   paymentDays: 30,
   payLink: '',
   revolutLink: '',
@@ -133,7 +148,7 @@ export async function getBookingConfig(): Promise<BookingConfig> {
     const v = (rows[0]?.value || {}) as Partial<BookingConfig> & { payLinkOne?: string; payLinkTwo?: string; payLinkTwoEarly?: string };
     // Früher gab es je Paket einen eigenen Link – falls nur der gepflegt war, als PayPal-Link übernehmen.
     const payLink = v.payLink || v.payLinkOne || v.payLinkTwo || v.payLinkTwoEarly || '';
-    return { ...DEFAULT_CONFIG, ...v, payLink, invoice: { ...DEFAULT_INVOICE, ...(v.invoice ?? {}) } };
+    return { ...DEFAULT_CONFIG, ...v, payLink, invoice: { ...DEFAULT_INVOICE, ...(v.invoice ?? {}) }, partner: { ...NO_PARTNER, ...(v.partner ?? {}) } };
   } catch {
     return DEFAULT_CONFIG;
   }
@@ -163,10 +178,11 @@ export function twoSeasonsLabel(cfg: BookingConfig): string {
 function priceFor(cfg: BookingConfig, pkg: PackageId, early: boolean) {
   // Die Zahlungslinks gelten für alle Pakete – Betrag + Nachricht trägt das Team selbst ein.
   const links = { link: cfg.payLink, revolut: cfg.revolutLink };
-  if (pkg === 'one') return { cents: cfg.priceOne, ...links, label: cfg.seasonLabel };
+  const sub = partnerCents(cfg.partner, pkg); // 0, solange die Förderung nicht live ist
+  if (pkg === 'one') return { cents: Math.max(0, cfg.priceOne - sub), subsidy: sub, ...links, label: cfg.seasonLabel };
   return early
-    ? { cents: cfg.priceTwoEarly, ...links, label: `${twoSeasonsLabel(cfg)} · Early Bird` }
-    : { cents: cfg.priceTwo, ...links, label: twoSeasonsLabel(cfg) };
+    ? { cents: Math.max(0, cfg.priceTwoEarly - sub), subsidy: sub, ...links, label: `${twoSeasonsLabel(cfg)} · Early Bird` }
+    : { cents: Math.max(0, cfg.priceTwo - sub), subsidy: sub, ...links, label: twoSeasonsLabel(cfg) };
 }
 // Nachricht, die das Team beim Bezahlen angibt (Team + Paket + Buchungsnummer).
 function payReference(ref: string, teamName: string, packageLabel: string): string {
@@ -406,6 +422,10 @@ async function bookingConfig(req: VercelRequest, res: VercelResponse) {
     earlyBirdActive: earlyBirdActive(cfg),
     deadlineBasis: cfg.deadlineBasis,
     prices: { one: cfg.priceOne, two: cfg.priceTwo, twoEarly: cfg.priceTwoEarly },
+    // Partner-Förderung: live für alle, sonst nur als Admin-Vorschau.
+    partner: partnerActive(cfg.partner) && (cfg.partner.live || (await isAdmin(req)))
+      ? { name: cfg.partner.name, cents: cfg.partner.cents, preview: !cfg.partner.live }
+      : null,
     minSquad: cfg.minSquad,
     maxSquad: cfg.maxSquad,
     termsVersion: cfg.termsVersion,
@@ -691,7 +711,7 @@ async function bookingSubmit(req: VercelRequest, res: VercelResponse) {
         bodyHtml:
           `<div style="margin:0 0 14px;padding:16px;border:2px solid ${ACCENT};border-radius:14px;background:#f4f7ff;font-family:Arial,Helvetica,sans-serif;color:#1d2433;">
             <div style="font-size:12px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;color:${ACCENT};margin-bottom:10px;">Jetzt noch nichts bezahlen</div>
-            <div style="font-size:14px;line-height:1.6;">Ihr bekommt in Kürze eine <strong>Rechnung per E-Mail</strong> über <strong>${eur(price.cents)}</strong> (${escapeHtml(price.label)}).</div>
+            <div style="font-size:14px;line-height:1.6;">Ihr bekommt in Kürze eine <strong>Rechnung per E-Mail</strong> über <strong>${eur(price.cents)}</strong> (${escapeHtml(price.label)}).${price.subsidy ? ` ${eur(price.subsidy)} übernimmt ${escapeHtml(cfg.partner.name)}.` : ''}</div>
             <div style="font-size:14px;line-height:1.6;margin-top:6px;">Zahlbar innerhalb von <strong>${cfg.paymentDays} Tagen</strong> ab Rechnungsdatum. Bitte gebt dann die Rechnungsnummer als Verwendungszweck an.</div>
             <div style="font-size:12.5px;line-height:1.5;color:#55607a;margin-top:10px;">Rechnung an: ${escapeHtml(billing.name)}, ${escapeHtml(billing.street)}, ${escapeHtml(billing.zip)} ${escapeHtml(billing.city)} · Buchungsnummer ${escapeHtml(ref)}</div>
           </div>` +
@@ -702,7 +722,7 @@ async function bookingSubmit(req: VercelRequest, res: VercelResponse) {
             <strong>Teilnahmebedingungen (Fassung: ${escapeHtml(cfg.termsVersion)}, akzeptiert am ${new Date(now).toLocaleString('de-DE', { timeZone: 'Europe/Berlin' })})</strong><br><br>${termsHtml}</div>`,
         footnote: 'Fragen? Antworte einfach auf diese E-Mail.',
       },
-      text: `Buchung eingegangen: ${teamName} – ${price.label} – ${eur(price.cents)}\nBuchungsnummer: ${ref}\n\nJetzt noch nichts bezahlen: Ihr bekommt eine Rechnung per E-Mail, zahlbar innerhalb von ${cfg.paymentDays} Tagen ab Rechnungsdatum.\nRechnung an: ${billing.name}, ${billing.street}, ${billing.zip} ${billing.city}\n\n${bindingNotice(cfg.paymentDays)}\n\nTeilnahmebedingungen (${cfg.termsVersion}):\n${cfg.terms}`,
+      text: `Buchung eingegangen: ${teamName} – ${price.label} – ${eur(price.cents)}${price.subsidy ? ` (${eur(price.subsidy)} übernimmt ${cfg.partner.name})` : ''}\nBuchungsnummer: ${ref}\n\nJetzt noch nichts bezahlen: Ihr bekommt eine Rechnung per E-Mail, zahlbar innerhalb von ${cfg.paymentDays} Tagen ab Rechnungsdatum.\nRechnung an: ${billing.name}, ${billing.street}, ${billing.zip} ${billing.city}\n\n${bindingNotice(cfg.paymentDays)}\n\nTeilnahmebedingungen (${cfg.termsVersion}):\n${cfg.terms}`,
     });
   } catch {
     /* Mail optional */
@@ -1060,6 +1080,12 @@ async function adminBookingConfig(req: VercelRequest, res: VercelResponse) {
     priceOne: cents(c.priceOne, cur.priceOne),
     priceTwo: cents(c.priceTwo, cur.priceTwo),
     priceTwoEarly: cents(c.priceTwoEarly, cur.priceTwoEarly),
+    partner: (() => {
+      // Fehlt das Feld (älteres Backoffice), bleibt der gespeicherte Stand.
+      if (!c.partner || typeof c.partner !== 'object') return cur.partner;
+      const pp = c.partner as Partial<PartnerSubsidy>;
+      return { name: clamp(pp.name, 60), cents: Math.min(cents(pp.cents, cur.partner.cents), 100_000), live: pp.live === true };
+    })(),
     paymentDays: Math.min(90, Math.max(7, Math.round(Number(c.paymentDays ?? cur.paymentDays)) || 30)),
     payLink: link(c.payLink, cur.payLink),
     revolutLink: link(c.revolutLink, cur.revolutLink),

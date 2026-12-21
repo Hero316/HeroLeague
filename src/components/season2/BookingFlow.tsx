@@ -7,7 +7,7 @@ import {
 import { goBackLayer, useBackClose } from '../../lib/backStack';
 import { useTurnstile } from '../../lib/register';
 import {
-  euro, formatDeadline, logoToDataUrl, requestBookingCode, submitBooking, verifyBookingCode,
+  euro, formatDeadline, logoToDataUrl, partnerCut, requestBookingCode, submitBooking, verifyBookingCode,
   type BookingPublicConfig, type BookingSummary, type PackageId, type Prereg, type RosterRow,
 } from '../../lib/booking';
 import { S2 } from './theme';
@@ -146,12 +146,15 @@ export function twoSeasonsLabel(seasonLabel: string): string {
   return `${seasonLabel} + ${next}`;
 }
 
+// Preis, den das Team zahlt – abzüglich einer Partner-Förderung (base = Preis davor).
 export function priceOf(cfg: BookingPublicConfig, pkg: PackageId, earlyActive: boolean) {
-  if (pkg === 'one') return { cents: cfg.prices.one, label: cfg.seasonLabel, early: false };
+  const subsidy = partnerCut(cfg, pkg);
+  const net = (base: number) => ({ cents: Math.max(0, base - subsidy), base, subsidy });
+  if (pkg === 'one') return { ...net(cfg.prices.one), label: cfg.seasonLabel, early: false };
   const two = twoSeasonsLabel(cfg.seasonLabel);
   return earlyActive
-    ? { cents: cfg.prices.twoEarly, label: `${two} · Early Bird`, early: true }
-    : { cents: cfg.prices.two, label: two, early: false };
+    ? { ...net(cfg.prices.twoEarly), label: `${two} · Early Bird`, early: true }
+    : { ...net(cfg.prices.two), label: two, early: false };
 }
 
 export default function BookingFlow({
@@ -634,9 +637,11 @@ function PackageStep({ cfg, draft, patch, earlyActive, onNext }: { cfg: BookingP
   useEffect(() => {
     if (twoOut && draft.pkg === 'two') patch({ pkg: null });
   }, [twoOut]); // eslint-disable-line react-hooks/exhaustive-deps
-  const options: { id: PackageId; title: string; sub: string; cents: number; strike?: number; badge?: string; disabled?: boolean }[] = [
-    { id: 'two', title: twoSeasonsLabel(cfg.seasonLabel), sub: twoOut ? 'Ausgebucht – Folge-Season ist voll' : `${earlyActive ? 'Early Bird · ' : ''}nur ${euro(Math.round(two.cents / 2))} pro Season`, cents: two.cents, strike: cfg.prices.one * 2, badge: twoOut ? undefined : earlyActive ? `Early Bird · −${euro(cfg.prices.two - cfg.prices.twoEarly)}` : 'Bester Preis', disabled: twoOut },
-    { id: 'one', title: cfg.seasonLabel, sub: cfg.seasonDates ? `Eine Season · ${cfg.seasonDates}` : 'Eine Season', cents: cfg.prices.one },
+  const one = priceOf(cfg, 'one', earlyActive);
+  const partnerNote = (cut: number) => (cut && cfg.partner ? `${euro(cut)} übernimmt ${cfg.partner.name}` : undefined);
+  const options: { id: PackageId; title: string; sub: string; cents: number; strike?: number; note?: string; badge?: string; disabled?: boolean }[] = [
+    { id: 'two', title: twoSeasonsLabel(cfg.seasonLabel), sub: twoOut ? 'Ausgebucht – Folge-Season ist voll' : `${earlyActive ? 'Early Bird · ' : ''}nur ${euro(Math.round(two.cents / 2))} pro Season`, cents: two.cents, strike: two.subsidy ? two.base : cfg.prices.one * 2, note: partnerNote(two.subsidy), badge: twoOut ? undefined : earlyActive ? `Early Bird · −${euro(cfg.prices.two - cfg.prices.twoEarly)}` : 'Bester Preis', disabled: twoOut },
+    { id: 'one', title: cfg.seasonLabel, sub: cfg.seasonDates ? `Eine Season · ${cfg.seasonDates}` : 'Eine Season', cents: one.cents, strike: one.subsidy ? one.base : undefined, note: partnerNote(one.subsidy) },
   ];
   return (
     <div>
@@ -652,6 +657,7 @@ function PackageStep({ cfg, draft, patch, earlyActive, onNext }: { cfg: BookingP
                 <div className="min-w-0 flex-1">
                   <div className="font-display font-black uppercase text-white text-[20px] leading-none">{o.title}</div>
                   <div className="text-[12.5px] text-white/55 mt-1 truncate">{o.sub}</div>
+                  {o.note && <div className="text-[12px] font-semibold text-[#E9FF9A] mt-1">{o.note}</div>}
                 </div>
                 <div className="shrink-0 text-right">
                   {o.strike && <div className="text-[12.5px] font-bold text-rose-500 line-through decoration-2 tabular-nums">{euro(o.strike)}</div>}
@@ -764,7 +770,7 @@ function ConfirmStep({
         <Row label="Kontakt" value={<>{draft.contactName}<br /><span className="text-white/55">{draft.email} · {draft.phone}</span></>} edit="team" />
         <Row label="Rechnung an" value={<>{draft.billName}<br /><span className="text-white/55">{draft.billStreet}, {draft.billZip} {draft.billCity}</span></>} edit="team" />
         <Row label="Kader" value={<>{draft.roster.length} Spieler{captain ? ` · Kapitän: ${captain.firstName} ${captain.lastName}` : ''}</>} edit="roster" />
-        <Row label="Paket" value={<>{price.label} · <strong>{euro(price.cents)}</strong></>} edit="package" />
+        <Row label="Paket" value={<>{price.label} · <strong>{euro(price.cents)}</strong>{price.subsidy > 0 && cfg.partner ? <><br /><span className="text-white/55">{euro(price.subsidy)} übernimmt {cfg.partner.name}</span></> : null}</>} edit="package" />
         <Row label="Logo" value={draft.logoName || (draft.keepLogoUrl ? 'aktuelles Logo' : 'wird nachgereicht')} edit="package" />
       </div>
 
