@@ -167,9 +167,10 @@ function BookingsTab({ cfg, teams, seasons, canEditClubs, onTeamsChanged }: { cf
   const curLabel = cfg?.seasonLabel ?? 'Season 2';
   const nextLabel = /\d+\s*$/.test(curLabel) ? curLabel.replace(/(\d+)\s*$/, (m) => String(Number(m) + 1)) : 'Folge-Season';
   // Plätze je Season: jede Buchung belegt die aktuelle Season, das Doppelpaket zusätzlich die nächste.
+  // Reservierte Plätze (fest zugesagt, ohne Online-Buchung) zählen nur in der aktuellen Season.
   const seasonSlots = [
-    { label: curLabel, dates: cfg?.seasonDates ?? '', max: cfg?.maxTeams ?? 12, paid: paid.length, pending: pending.length },
-    { label: nextLabel, dates: cfg?.nextSeasonDates ?? '', max: cfg?.maxTeamsNext ?? 12, paid: paid.filter((b) => b.package === 'two').length, pending: pending.filter((b) => b.package === 'two').length },
+    { label: curLabel, dates: cfg?.seasonDates ?? '', max: cfg?.maxTeams ?? 12, paid: paid.length, pending: pending.length, reserved: Math.max(0, cfg?.reservedSlots ?? 0) },
+    { label: nextLabel, dates: cfg?.nextSeasonDates ?? '', max: cfg?.maxTeamsNext ?? 12, paid: paid.filter((b) => b.package === 'two').length, pending: pending.filter((b) => b.package === 'two').length, reserved: 0 },
   ];
 
   // Alle noch nicht verschickten Rechnungen auf einmal raus (nacheinander, mit Fortschritt).
@@ -276,7 +277,7 @@ function BookingsTab({ cfg, teams, seasons, canEditClubs, onTeamsChanged }: { cf
       {/* Plätze je Season */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         {seasonSlots.map((sl) => {
-          const free = Math.max(0, sl.max - sl.paid - sl.pending);
+          const free = Math.max(0, sl.max - sl.paid - sl.pending - sl.reserved);
           return (
             <div key={sl.label} className="hl-card rounded-2xl p-3.5 min-w-0">
               <div className="flex items-baseline justify-between gap-2">
@@ -285,17 +286,19 @@ function BookingsTab({ cfg, teams, seasons, canEditClubs, onTeamsChanged }: { cf
                   {sl.dates && <div className="text-[11px] text-hl-faint mt-1 truncate">{sl.dates}</div>}
                 </div>
                 <div className="shrink-0 text-right">
-                  <div className="font-display font-black text-white text-[22px] leading-none tabular-nums">{sl.paid + sl.pending}<span className="text-hl-faint text-[15px]">/{sl.max}</span></div>
+                  <div className="font-display font-black text-white text-[22px] leading-none tabular-nums">{sl.paid + sl.pending + sl.reserved}<span className="text-hl-faint text-[15px]">/{sl.max}</span></div>
                   <div className="text-[10px] font-bold uppercase tracking-wide text-hl-dim mt-0.5">Plätze belegt</div>
                 </div>
               </div>
               <div className="mt-3 h-2.5 rounded-full bg-white/10 overflow-hidden flex">
                 <div className="h-full bg-emerald-500" style={{ width: `${Math.min(100, (sl.paid / sl.max) * 100)}%` }} />
                 <div className="h-full bg-amber-400" style={{ width: `${Math.min(100, (sl.pending / sl.max) * 100)}%` }} />
+                {sl.reserved > 0 && <div className="h-full bg-sky-400" style={{ width: `${Math.min(100, (sl.reserved / sl.max) * 100)}%` }} />}
               </div>
               <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11.5px]">
                 <span className="text-emerald-300"><b>{sl.paid}</b> bestätigt</span>
                 <span className="text-amber-200"><b>{sl.pending}</b> warten auf Zahlung</span>
+                {sl.reserved > 0 && <span className="text-sky-300"><b>{sl.reserved}</b> reserviert</span>}
                 <span className={free === 0 ? 'text-rose-300 font-bold' : 'text-hl-soft'}>{free === 0 ? 'voll' : <><b>{free}</b> frei</>}</span>
               </div>
             </div>
@@ -1213,6 +1216,7 @@ function SettingsTab({ cfg, onSaved }: { cfg: BookingAdminConfig; onSaved: (c: B
           <L label="Kader max."><input type="number" min={1} max={40} value={c.maxSquad} onChange={(e) => set({ maxSquad: Number(e.target.value) || 1 })} className={inp} /></L>
           <L label={`Startplätze ${c.seasonLabel}`} hint="Danach „Ausgebucht“ (offene + bestätigte Buchungen)."><input type="number" min={1} max={200} value={c.maxTeams} onChange={(e) => set({ maxTeams: Number(e.target.value) || 1 })} className={inp} /></L>
           <L label="Startplätze Folge-Season" hint="Wird nur vom Doppelpaket belegt."><input type="number" min={1} max={200} value={c.maxTeamsNext} onChange={(e) => set({ maxTeamsNext: Number(e.target.value) || 1 })} className={inp} /></L>
+          <L label={`Reservierte Plätze ${c.seasonLabel}`} hint="Fest zugesagt, aber nicht online gebucht (z. B. Partner). Zählen auf der Seite als vergeben."><input type="number" min={0} max={200} value={c.reservedSlots ?? 0} onChange={(e) => set({ reservedSlots: Math.max(0, Number(e.target.value) || 0) })} className={inp} /></L>
         </div>
       </section>
 
