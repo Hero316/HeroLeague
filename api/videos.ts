@@ -20,6 +20,9 @@ import { badRequest } from './_lib/validate.js';
 //                                 { matchId, goalsVideoId: uuid | null } „Alle Tore" als eine Datei setzen/entfernen
 //                                 { matchId, goals: Goal[] } Tor-Markierungen ersetzen (Tor-Leiste unter dem Video)
 //                                 { goalsByMatch: { [matchId]: Goal[] } } Tor-Markierungen vieler Spiele (kurze Antwort)
+//                                 { matchId, libraryId, videoId, quality?, goals? } Video setzen und gleich die Tor-Markierungen
+//                                   für dessen Zeitachse mitgeben (ein Aufruf statt zwei)
+//                                 short: true bei jedem Aufruf mit matchId → Antwort nur { ok, matchId, item } statt des ganzen Stores
 //
 // Clips: je Tor/Aktion ein eigenes kurzes Bunny-Video (gleiche Bibliothek, gleicher
 // CDN-Host). Sie bleiben erhalten, wenn das Spiel-Video neu zugeordnet wird.
@@ -194,15 +197,19 @@ const save = requireSuperadmin(async (req: VercelRequest, res: VercelResponse) =
 
   const matchId = typeof b.matchId === 'string' ? b.matchId.trim() : '';
   if (!MATCH_ID.test(matchId)) return badRequest(res, 'Ungültige Spiel-ID.');
+  // short: true → nur den betroffenen Eintrag zurückgeben (für Werkzeuge, die viele Spiele nacheinander zuordnen).
+  const reply = () => (b.short === true
+    ? res.json({ ok: true, matchId, item: store.items[matchId] ?? null })
+    : res.json(store));
 
   if (b.remove === true) {
     delete store.items[matchId];
     await writeStore(store);
-    return res.json(store);
+    return reply();
   }
 
   // Clips, „Alle Tore"-Datei und/oder Tor-Markierungen eines bestehenden Eintrags setzen.
-  if (b.clips !== undefined || b.goalsVideoId !== undefined || b.goals !== undefined) {
+  if (b.videoId === undefined && (b.clips !== undefined || b.goalsVideoId !== undefined || b.goals !== undefined)) {
     const existing = store.items[matchId];
     if (!existing) return badRequest(res, 'Für dieses Spiel ist noch kein Video hinterlegt.');
     const next: MatchVideo = { ...existing };
@@ -225,7 +232,7 @@ const save = requireSuperadmin(async (req: VercelRequest, res: VercelResponse) =
     }
     store.items[matchId] = next;
     await writeStore(store);
-    return res.json(store);
+    return reply();
   }
 
   let quality: Quality | undefined;
@@ -241,13 +248,19 @@ const save = requireSuperadmin(async (req: VercelRequest, res: VercelResponse) =
     if (!quality) return badRequest(res, 'Qualität fehlt.');
     store.items[matchId] = { ...existing, quality };
     await writeStore(store);
-    return res.json(store);
+    return reply();
   }
 
   const libraryId = String(b.libraryId ?? '').trim();
   const videoId = String(b.videoId ?? '').trim();
   if (!LIBRARY_ID.test(libraryId)) return badRequest(res, 'Ungültige Bunny-Bibliothek.');
   if (!VIDEO_ID.test(videoId)) return badRequest(res, 'Ungültige Bunny-Video-ID.');
+  // Optional gleich die Tor-Markierungen für die Zeitachse des neuen Videos.
+  let newGoals: Goal[] | null = null;
+  if (b.goals !== undefined) {
+    newGoals = toGoals(b.goals, true);
+    if (!newGoals) return badRequest(res, `Ungültige Tor-Markierungen (je Tor: t in Sekunden 0–${MAX_GOAL_T}, label bis 60 Zeichen; höchstens ${MAX_GOALS}).`);
+  }
 
   // Clips und „Alle Tore" bleiben erhalten, wenn das Spiel-Video neu zugeordnet wird.
   // Tor-Markierungen nur, wenn es dasselbe Video bleibt (sie gehören zu dessen Zeitachse).
@@ -260,10 +273,12 @@ const save = requireSuperadmin(async (req: VercelRequest, res: VercelResponse) =
     ...(quality ? { quality } : {}),
     ...(prev?.clips?.length ? { clips: prev.clips } : {}),
     ...(prev?.goalsVideoId ? { goalsVideoId: prev.goalsVideoId } : {}),
-    ...(sameVideo && prev?.goals?.length ? { goals: prev.goals } : {}),
+    ...(newGoals
+      ? (newGoals.length ? { goals: newGoals } : {})
+      : (sameVideo && prev?.goals?.length ? { goals: prev.goals } : {})),
   };
   await writeStore(store);
-  return res.json(store);
+  return reply();
 });
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
