@@ -6,7 +6,9 @@ import { useBackdropDismiss, ModalPortal } from './ui';
 
 // ===========================================================================
 // Download-Auswahl im Spielbericht: ganzes Spiel (vorausgewählt), alle Tore
-// oder einzelne Tore/Aktionen. Jeder Clip ist ein eigenes kurzes Bunny-Video.
+// oder einzelne Tore/Aktionen. Gibt es zusätzlich eine Roh-Fassung, wählt man
+// beim ganzen Spiel zwischen Stream-Bild (mit Einblendungen, vorausgewählt) und
+// Roh (ohne Einblendungen) – oder lädt beide. Jeder Clip ist ein eigenes kurzes Bunny-Video.
 // Mehrere Dateien werden nacheinander geladen: Die erste startet sofort, jede
 // weitere mit einem Tipp – Browser (vor allem Safari am iPhone) blockieren
 // sonst alle Downloads außer dem ersten.
@@ -29,6 +31,8 @@ interface Props {
   cdnHost: string;
   videoId: string;
   quality?: string | null;
+  rawVideoId?: string | null;
+  rawQuality?: string | null;
   clips: MatchClip[];
   goalsVideoId?: string | null;
 }
@@ -48,12 +52,13 @@ function startDownload(url: string) {
   a.remove();
 }
 
-export default function MatchDownloadSheet({ open, onClose, cdnHost, videoId, quality, clips, goalsVideoId }: Props) {
+export default function MatchDownloadSheet({ open, onClose, cdnHost, videoId, quality, rawVideoId, rawQuality, clips, goalsVideoId }: Props) {
   useBackClose(open, onClose);
   const backdrop = useBackdropDismiss(onClose);
 
   const goals = useMemo(() => clips.filter((c) => c.kind === 'goal'), [clips]);
   const [game, setGame] = useState(true);
+  const [raw, setRaw] = useState(false);
   const [reel, setReel] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [queue, setQueue] = useState<Item[]>([]);
@@ -63,6 +68,7 @@ export default function MatchDownloadSheet({ open, onClose, cdnHost, videoId, qu
   useEffect(() => {
     if (!open) return;
     setGame(true);
+    setRaw(false);
     setReel(false);
     setPicked(new Set());
     setQueue([]);
@@ -92,7 +98,8 @@ export default function MatchDownloadSheet({ open, onClose, cdnHost, videoId, qu
     });
 
   const selection: Item[] = [
-    ...(game ? [{ key: 'spiel', label: 'Ganzes Spiel', url: fileUrl(cdnHost, videoId) }] : []),
+    ...(game ? [{ key: 'spiel', label: rawVideoId ? 'Ganzes Spiel · Stream-Bild' : 'Ganzes Spiel', url: fileUrl(cdnHost, videoId) }] : []),
+    ...(rawVideoId && raw ? [{ key: 'roh', label: 'Ganzes Spiel · Roh', url: fileUrl(cdnHost, rawVideoId) }] : []),
     ...(goalsVideoId && reel ? [{ key: 'tore', label: 'Alle Tore', url: fileUrl(cdnHost, goalsVideoId) }] : []),
     ...clips.filter((c) => picked.has(c.id)).map((c) => ({ key: c.id, label: c.label, url: fileUrl(cdnHost, c.videoId) })),
   ];
@@ -178,7 +185,14 @@ export default function MatchDownloadSheet({ open, onClose, cdnHost, videoId, qu
             ) : (
               <>
                 <div className="flex-1 overflow-y-auto px-3 py-2">
-                  <Row checked={game} onClick={() => setGame((v) => !v)} label="Ganzes Spiel" hint={quality ?? undefined} />
+                  {rawVideoId ? (
+                    <>
+                      <Row checked={game} onClick={() => setGame((v) => !v)} label="Stream-Bild (mit Einblendungen)" hint={quality ?? undefined} />
+                      <Row checked={raw} onClick={() => setRaw((v) => !v)} label="Roh (ohne Einblendungen)" hint={rawQuality ?? undefined} />
+                    </>
+                  ) : (
+                    <Row checked={game} onClick={() => setGame((v) => !v)} label="Ganzes Spiel" hint={quality ?? undefined} />
+                  )}
                   {showAllGoals && <Row checked={allGoalsOn} onClick={toggleAllGoals} label="Alle Tore" />}
                   {clips.length > 0 && <div className="mx-2 my-1.5 border-t border-white/[.07]" />}
                   {clips.map((c) => (

@@ -49,6 +49,8 @@ type Video = {
   clips?: MatchClip[];
   goalsVideoId?: string | null;
   goals?: GoalMark[];
+  rawVideoId?: string | null;
+  rawQuality?: string | null;
 };
 
 type GoalMark = { t: number; label: string };
@@ -302,7 +304,7 @@ export default function MatchVideo({ matchId, className = '' }: { matchId: strin
   const poster = video.cdnHost ? `https://${video.cdnHost}/${vid}/thumbnail.jpg` : '';
   const downloadUrl = video.cdnHost ? `https://${video.cdnHost}/${vid}/original` : '';
   const clips = video.clips ?? [];
-  const hasChoice = clips.length > 0 || !!video.goalsVideoId;
+  const hasChoice = clips.length > 0 || !!video.goalsVideoId || !!video.rawVideoId;
   const goals = video.goals ?? [];
 
   const jumpTo = (t: number, i: number) => {
@@ -462,6 +464,8 @@ export default function MatchVideo({ matchId, className = '' }: { matchId: strin
           cdnHost={video.cdnHost}
           videoId={video.videoId}
           quality={video.quality}
+          rawVideoId={video.rawVideoId}
+          rawQuality={video.rawQuality}
           clips={clips}
           goalsVideoId={video.goalsVideoId}
         />
