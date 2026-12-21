@@ -201,6 +201,18 @@ function LegalText({ text }: { text: string }) {
 
 // --- Seite ------------------------------------------------------------------
 
+// Logo des Förderpartners auf weißem Grund (das Logo ist blau und braucht hellen Hintergrund).
+function PartnerMark({ name }: { name: string }) {
+  if (/gestalterbank|volksbank/i.test(name)) {
+    return (
+      <span className="inline-flex shrink-0 items-center rounded-md bg-white px-1.5 py-1">
+        <img src="/assets/partners/volksbank-gestalterbank.png" alt="Volksbank – Die Gestalterbank" className="h-4 w-auto" />
+      </span>
+    );
+  }
+  return <span className="font-bold text-white">{name}</span>;
+}
+
 export default function Season2Landing({ teams, matches, players, trackingRows, highlights, heroImages, onNavigate }: Props) {
   const [cfg, setCfg] = useState<BookingPublicConfig | null>(null);
   const [loadErr, setLoadErr] = useState(false);
@@ -370,6 +382,10 @@ export default function Season2Landing({ teams, matches, players, trackingRows, 
   const cutTwo = partnerCut(cfg, 'two');
   const net = { one: cfg.prices.one - cutOne, two: cfg.prices.two - cutTwo, twoEarly: cfg.prices.twoEarly - cutTwo };
   const partnerName = cfg.partner?.name ?? '';
+  // Darstellung der Förderung: a = als Rechnung, b = dezent, c = eigener Streifen.
+  // Solange die Förderung nur in der Admin-Vorschau ist, per ?fv=a|b|c umschaltbar.
+  const fvParam = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('fv') : null;
+  const fv: 'a' | 'b' | 'c' = cfg.partner?.preview && (fvParam === 'b' || fvParam === 'c') ? fvParam : 'a';
   const shortDeadline = cfg.earlyBirdUntil
     ? new Date(cfg.earlyBirdUntil).toLocaleString('de-DE', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin' }).replace(',', ',') + ' Uhr'
     : '';
@@ -411,12 +427,10 @@ export default function Season2Landing({ teams, matches, players, trackingRows, 
   // Early-Bird-Sticker verschwindet automatisch mit Ablauf der Frist.
   const twoNow = earlyActive ? net.twoEarly : net.two;
   const twoBase = earlyActive ? cfg.prices.twoEarly : cfg.prices.two;
-  const plans: { id: PackageId; title: string; sub: string; dates: string[]; cents: number; strike?: number; note?: string; perSeason: number; badge?: string; hot?: boolean; points: string[] }[] = [
+  const plans: { id: PackageId; title: string; sub: string; dates: string[]; cents: number; base: number; cut: number; strike?: number; perSeason: number; badge?: string; hot?: boolean; points: string[] }[] = [
     {
       id: 'one', title: cfg.seasonLabel, sub: 'Eine Season', dates: cfg.seasonDates ? [cfg.seasonDates] : [],
-      cents: net.one, perSeason: net.one,
-      strike: cutOne ? cfg.prices.one : undefined,
-      note: cutOne ? `${euro(cutOne)} übernimmt ${partnerName}` : undefined,
+      cents: net.one, base: cfg.prices.one, cut: cutOne, perSeason: net.one,
       points: ['Startplatz für eine Season', 'Tracking, Statistiken & Spielerkarten', 'Alle Awards & Highlights'],
     },
     {
@@ -425,8 +439,7 @@ export default function Season2Landing({ teams, matches, players, trackingRows, 
         cfg.seasonDates ? `${cfg.seasonLabel}: ${cfg.seasonDates}` : '',
         cfg.nextSeasonDates ? `${nextLabel}: ${cfg.nextSeasonDates}` : '',
       ].filter(Boolean),
-      cents: twoNow, strike: cutTwo ? twoBase : net.one * 2, perSeason: Math.round(twoNow / 2),
-      note: cutTwo ? `${euro(cutTwo)} übernimmt ${partnerName} (${euro(cutOne)} je Season)` : undefined,
+      cents: twoNow, base: twoBase, cut: cutTwo, strike: cutTwo ? undefined : net.one * 2, perSeason: Math.round(twoNow / 2),
       badge: earlyActive ? undefined : 'Bester Preis', hot: true,
       points: [
         `${euro(net.one * 2 - twoNow)} gespart – nur ${euro(Math.round(twoNow / 2))} statt ${euro(net.one)} pro Season`,
@@ -710,6 +723,15 @@ export default function Season2Landing({ teams, matches, players, trackingRows, 
             <PayLaterNote days={payDays} big />
           </Reveal>
 
+          {cutOne > 0 && fv === 'c' && (
+            <Reveal className="max-w-4xl mx-auto mb-6">
+              <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 rounded-2xl border border-white/15 px-4 py-3 text-[14px] text-white/85 text-center">
+                <PartnerMark name={partnerName} />
+                <span className="min-w-0">übernimmt {euro(cutOne)} pro Team und Season</span>
+              </div>
+            </Reveal>
+          )}
+
           <div className="relative grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch max-w-4xl mx-auto">
             {plans.map((pl, i) => (
               <Reveal key={pl.id} delay={i * 0.1} className={pl.hot ? 'md:-mt-4' : ''}>
@@ -742,13 +764,29 @@ export default function Season2Landing({ teams, matches, players, trackingRows, 
                       ))}
                     </div>
                   )}
-                  <div className="mt-5 flex items-end gap-2 flex-wrap">
-                    <span className="font-display font-black text-[56px] leading-none tabular-nums">{euro(pl.cents)}</span>
-                    {pl.strike && <span className="text-[20px] font-bold text-rose-500 line-through decoration-2 tabular-nums mb-1.5">{euro(pl.strike)}</span>}
-                  </div>
+                  {pl.cut > 0 && fv === 'a' ? (
+                    <div className="mt-5 rounded-2xl border border-white/10 bg-white/[.03] px-4 py-3.5 text-[14px]">
+                      <div className="flex items-center justify-between gap-3 text-white/70">
+                        <span>Teamgebühr</span><span className="tabular-nums">{euro(pl.base)}</span>
+                      </div>
+                      <div className="mt-2 flex items-center justify-between gap-3 text-white/70">
+                        <span className="flex items-center gap-2 min-w-0"><PartnerMark name={partnerName} /> <span className="truncate">übernimmt</span></span>
+                        <span className="tabular-nums shrink-0">– {euro(pl.cut)}</span>
+                      </div>
+                      <div className="mt-3 pt-3 border-t border-white/15 flex items-end justify-between gap-3">
+                        <span className="text-white/70 mb-1">Ihr zahlt</span>
+                        <span className="font-display font-black text-[44px] leading-none tabular-nums text-white">{euro(pl.cents)}</span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="mt-5 flex items-end gap-2 flex-wrap">
+                      <span className="font-display font-black text-[56px] leading-none tabular-nums">{euro(pl.cents)}</span>
+                      {pl.strike && <span className="text-[20px] font-bold text-rose-500 line-through decoration-2 tabular-nums mb-1.5">{euro(pl.strike)}</span>}
+                    </div>
+                  )}
                   <div className="text-[13px] text-white/50 mt-1.5">{pl.id === 'one' ? 'pro Team' : `= ${euro(pl.perSeason)} pro Season`}</div>
-                  {pl.note && (
-                    <div className="mt-3 self-start max-w-full rounded-xl px-3 py-1 text-[12.5px] font-bold leading-snug text-[#E9FF9A] bg-[#D7FF3B]/10 border border-[#D7FF3B]/25">{pl.note}</div>
+                  {pl.cut > 0 && fv === 'b' && (
+                    <div className="mt-2.5 flex items-center gap-2 text-[12.5px] text-white/55">gefördert von <PartnerMark name={partnerName} /></div>
                   )}
                   <ul className="mt-6 space-y-2.5 flex-1">
                     {pl.points.map((pt) => (
