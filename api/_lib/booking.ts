@@ -59,6 +59,7 @@ export interface BookingConfig {
   maxSquad: number;
   maxTeams: number; // Startplätze dieser Season (z. B. Season 2) – danach „Ausgebucht"
   maxTeamsNext: number; // Startplätze der Folge-Season (nur über das Doppelpaket belegt)
+  reservedSlots: number; // fest zugesagte Plätze ohne Online-Buchung (z. B. Partner) – zählen in dieser Season als belegt
   termsVersion: string;
   terms: string; // Teilnahmebedingungen (Volltext)
   rules: string; // Regelwerk (Volltext)
@@ -121,6 +122,7 @@ const DEFAULT_CONFIG: BookingConfig = {
   maxSquad: 14,
   maxTeams: 12,
   maxTeamsNext: 12,
+  reservedSlots: 0,
   termsVersion: 'Fassung 1',
   terms: DEFAULT_TERMS,
   rules: DEFAULT_RULES,
@@ -238,20 +240,23 @@ async function earlyBirdReminders(cfg: BookingConfig) {
 }
 
 // Belegte Startplätze je Season = verbindliche Buchungen (offen oder bezahlt),
-// ohne stornierte und ohne Testbuchungen. Jede Buchung belegt diese Season;
+// ohne stornierte und ohne Testbuchungen, plus die reservierten Plätze
+// (fest zugesagt, ohne Online-Buchung). Jede Buchung belegt diese Season;
 // das Doppelpaket ('two') belegt zusätzlich die Folge-Season.
-async function slotCounts(): Promise<{ cur: number; next: number }> {
+const reservedOf = (cfg: BookingConfig) => Math.max(0, Math.round(Number(cfg.reservedSlots) || 0));
+async function slotCounts(cfg: BookingConfig): Promise<{ cur: number; next: number }> {
+  const reserved = reservedOf(cfg);
   try {
     const rows = await sql`SELECT count(*)::int AS cur, count(*) FILTER (WHERE package = 'two')::int AS next
       FROM season_bookings
       WHERE status <> 'cancelled' AND COALESCE((consents->>'testMode')::boolean, false) = false`;
-    return { cur: (rows[0]?.cur as number) ?? 0, next: (rows[0]?.next as number) ?? 0 };
+    return { cur: ((rows[0]?.cur as number) ?? 0) + reserved, next: (rows[0]?.next as number) ?? 0 };
   } catch {
-    return { cur: 0, next: 0 };
+    return { cur: reserved, next: 0 };
   }
 }
-async function takenSlots(): Promise<number> {
-  return (await slotCounts()).cur;
+async function takenSlots(cfg: BookingConfig): Promise<number> {
+  return (await slotCounts(cfg)).cur;
 }
 
 async function signupOpen(): Promise<boolean> {
@@ -381,10 +386,11 @@ async function bookingConfig(req: VercelRequest, res: VercelResponse) {
     return res.json({ visible: false, published: false, seasonLabel: cfg.seasonLabel, startInfo: cfg.startInfo, signupOpen: preregOpen });
   }
   const { ok, test } = await canBook(req, cfg);
-  const slots = await slotCounts();
+  const slots = await slotCounts(cfg);
   return res.json({
     visible: true,
     maxTeams: cfg.maxTeams,
+    slotsTaken: Math.min(cfg.maxTeams, slots.cur),
     slotsLeft: Math.max(0, cfg.maxTeams - slots.cur),
     soldOut: slots.cur >= cfg.maxTeams,
     maxTeamsNext: cfg.maxTeamsNext,
@@ -509,7 +515,7 @@ async function bookingVerify(req: VercelRequest, res: VercelResponse) {
   }
   // Schon verbindlich gebucht? → Status anzeigen (und ggf. weiter bezahlen).
   const booking = await bookingByEmail(mail);
-  const soldOut = (await takenSlots()) >= cfg.maxTeams;
+  const soldOut = (await takenSlots(cfg)) >= cfg.maxTeams;
   return res.json({ ok: true, token: signToken(mail), email: mail, prereg, booking, soldOut });
 }
 
@@ -555,7 +561,7 @@ async function bookingSubmit(req: VercelRequest, res: VercelResponse) {
 
   if (allowed.preregOnly && !(await isPreregistered(email))) return badRequest(res, PREREG_ONLY_MSG);
   if (!allowed.test) {
-    const slots = await slotCounts();
+    const slots = await slotCounts(cfg);
     if (slots.cur >= cfg.maxTeams) {
       return res.status(409).json({ error: `Leider ausgebucht – alle ${cfg.maxTeams} Startplätze für ${cfg.seasonLabel} sind vergeben.`, soldOut: true });
     }
@@ -659,7 +665,7 @@ async function bookingSubmit(req: VercelRequest, res: VercelResponse) {
         ${JSON.stringify(roster)}::jsonb, ${logoUrl}, ${JSON.stringify(consents)}::jsonb, ${clamp(b.note, 800)}, ${current?.id ?? ''}, ${JSON.stringify(billing)}::jsonb, now(), now()
       WHERE NOT EXISTS (SELECT 1 FROM season_bookings WHERE email = ${email} AND status <> 'cancelled')
         AND (${allowed.test}::boolean OR (
-          (SELECT count(*) FROM season_bookings WHERE status <> 'cancelled' AND COALESCE((consents->>'testMode')::boolean, false) = false) < ${cfg.maxTeams}
+          (SELECT count(*) FROM season_bookings WHERE status <> 'cancelled' AND COALESCE((consents->>'testMode')::boolean, false) = false) < ${Math.max(0, cfg.maxTeams - reservedOf(cfg))}
           AND (${pkg} <> 'two' OR (SELECT count(*) FROM season_bookings WHERE package = 'two' AND status <> 'cancelled'
             AND COALESCE((consents->>'testMode')::boolean, false) = false) < ${cfg.maxTeamsNext})))
       RETURNING id`,
@@ -1072,6 +1078,7 @@ async function adminBookingConfig(req: VercelRequest, res: VercelResponse) {
     maxSquad: Math.min(40, Math.max(1, Math.round(Number(c.maxSquad ?? cur.maxSquad)) || cur.maxSquad)),
     maxTeams: Math.min(200, Math.max(1, Math.round(Number(c.maxTeams ?? cur.maxTeams)) || cur.maxTeams)),
     maxTeamsNext: Math.min(200, Math.max(1, Math.round(Number(c.maxTeamsNext ?? cur.maxTeamsNext)) || cur.maxTeamsNext)),
+    reservedSlots: Math.min(200, Math.max(0, Math.round(Number(c.reservedSlots ?? cur.reservedSlots)) || 0)),
     termsVersion: clamp(c.termsVersion, 60) || cur.termsVersion,
     terms: clamp(c.terms, 20000) || cur.terms,
     rules: clamp(c.rules, 30000) || cur.rules,
