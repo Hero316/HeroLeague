@@ -211,6 +211,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const isSuperadmin = session?.role === 'superadmin';
       const matchId = typeof req.query.matchId === 'string' ? req.query.matchId : '';
 
+      // Nur die IDs der Spiele mit Video (macht sie im Spielplan anklickbar, auch ohne
+      // Statistik). Solange die Videos nicht öffentlich sind, nur für Super-Admins.
+      if (req.query.list === 'ids') {
+        return res.json({ matchIds: store.public || isSuperadmin ? Object.keys(store.items) : [] });
+      }
+
       if (!matchId) {
         if (!isSuperadmin) return res.status(403).json({ error: 'Keine Berechtigung für diese Aktion.' });
         return res.json(store);

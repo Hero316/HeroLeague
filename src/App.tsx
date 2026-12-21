@@ -710,6 +710,33 @@ export default function App() {
   // Spiele, für die es getrackte Werte gibt (→ Spielbericht anklickbar).
   const reportMatchIds = useMemo(() => new Set(trackingRows.map((r) => r.matchId)), [trackingRows]);
 
+  // Spiele mit Video: auch ohne Statistik anklickbar (der Spielbericht zeigt dann das
+  // Video). Solange die Videos nicht öffentlich sind, liefert die API die Liste nur an
+  // Super-Admins – deshalb nach dem Ein-/Ausloggen neu laden.
+  const [videoMatchIds, setVideoMatchIds] = useState<Set<string>>(() => new Set());
+  useEffect(() => {
+    let alive = true;
+    fetch('/api/videos?list=ids', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { matchIds?: unknown } | null) => {
+        if (!alive) return;
+        const ids = Array.isArray(d?.matchIds) ? d.matchIds.filter((x): x is string => typeof x === 'string') : [];
+        setVideoMatchIds(new Set(ids));
+      })
+      .catch(() => {
+        /* keine Liste – nur Spiele mit Statistik bleiben anklickbar */
+      });
+    return () => {
+      alive = false;
+    };
+  }, [sessionUser?.role]);
+  // Anklickbar = veröffentlichte Statistik ODER Video.
+  const openableMatchIds = useMemo(() => {
+    const s = new Set(reportMatchIds);
+    videoMatchIds.forEach((id) => s.add(id));
+    return s;
+  }, [reportMatchIds, videoMatchIds]);
+
   // Veröffentlichte Roh-Daten des gezeigten Testspiels laden (Event-Spielberichte).
   useEffect(() => {
     const evId = shownEvent?.id;
@@ -1400,6 +1427,7 @@ export default function App() {
               trackingRows={trackingRows}
               trackingReady={trackingLoaded && scoringLoaded}
               scoringConfig={scoring}
+              videoMatchIds={videoMatchIds}
               onOpenMatch={(id) => navigateTo(`/spiel/${encodeURIComponent(id)}`)}
               onOpenPlayer={(name) => navigateTo(`/verein/${encodeURIComponent(teamId)}/spieler/${encodeURIComponent(name)}`)}
             />
@@ -2341,7 +2369,7 @@ export default function App() {
               Opacity – dort sitzt Glas/Unschärfe, die ein Transform auf Safari stört). */}
           {pom && (
             <FadeIn duration={0.9}>
-            <Hero only={['pom']} fadeTop fit fiveTeams={isSuperadmin || statsFeatures.includes(FEATURE_STARTING_FIVE)} teams={leagueTeams} matches={currentSeasonMatches} players={players} seasonLabel={currentSeasonName} seasonNumber={currentSeasonNumber} heroImages={heroImages} imagesReady={heroReady} pom={pom} onNavigate={goToTab} onSelectTeam={openTeamDetail} onOpenMatch={(id) => navigateTo(`/spiel/${encodeURIComponent(id)}`)} reportMatchIds={reportMatchIds} trackingRows={trackingRows} scoring={scoring} seasonId={currentSeason?.id} />
+            <Hero only={['pom']} fadeTop fit fiveTeams={isSuperadmin || statsFeatures.includes(FEATURE_STARTING_FIVE)} teams={leagueTeams} matches={currentSeasonMatches} players={players} seasonLabel={currentSeasonName} seasonNumber={currentSeasonNumber} heroImages={heroImages} imagesReady={heroReady} pom={pom} onNavigate={goToTab} onSelectTeam={openTeamDetail} onOpenMatch={(id) => navigateTo(`/spiel/${encodeURIComponent(id)}`)} reportMatchIds={openableMatchIds} trackingRows={trackingRows} scoring={scoring} seasonId={currentSeason?.id} />
             </FadeIn>
           )}
           {/* Nur Admin-Vorschau /starting-five: Starting Five des Spieltages */}
@@ -2356,13 +2384,13 @@ export default function App() {
               teams={leagueTeams}
               matches={currentSeasonMatches}
               onOpenMatch={(id) => navigateTo(`/spiel/${encodeURIComponent(id)}`)}
-              reportMatchIds={reportMatchIds}
+              reportMatchIds={openableMatchIds}
               onOpenSchedule={goToMatchday}
             />
           </Reveal>
           {/* 4. Nächster Spieltag + Tabelle – wechseln automatisch */}
           <FadeIn duration={0.9}>
-          <Hero only={['match', 'table']} fadeTop teams={leagueTeams} matches={currentSeasonMatches} players={players} seasonLabel={currentSeasonName} seasonNumber={currentSeasonNumber} heroImages={heroImages} imagesReady={heroReady} pom={pom} onNavigate={goToTab} onSelectTeam={openTeamDetail} onOpenMatch={(id) => navigateTo(`/spiel/${encodeURIComponent(id)}`)} reportMatchIds={reportMatchIds} trackingRows={trackingRows} scoring={scoring} seasonId={currentSeason?.id} />
+          <Hero only={['match', 'table']} fadeTop teams={leagueTeams} matches={currentSeasonMatches} players={players} seasonLabel={currentSeasonName} seasonNumber={currentSeasonNumber} heroImages={heroImages} imagesReady={heroReady} pom={pom} onNavigate={goToTab} onSelectTeam={openTeamDetail} onOpenMatch={(id) => navigateTo(`/spiel/${encodeURIComponent(id)}`)} reportMatchIds={openableMatchIds} trackingRows={trackingRows} scoring={scoring} seasonId={currentSeason?.id} />
           {/* Season-2-Anmeldung sitzt bewusst zwischen Hero und Highlights,
               damit sie beim Scrollen mitten im Blickfeld liegt. */}
           </FadeIn>
@@ -2444,6 +2472,7 @@ export default function App() {
               onSelectTeam={openTeamDetail}
               onOpenReport={(id) => navigateTo(`/spiel/${encodeURIComponent(id)}`)}
               reportMatchIds={reportMatchIds}
+              videoMatchIds={videoMatchIds}
               initialMatchday={spielplanMatchday}
               onInitialMatchdayConsumed={() => setSpielplanMatchday(null)}
               onWatchLive={

@@ -49,6 +49,7 @@ interface SpielplanProps {
   onSelectTeam?: (teamId: string) => void;
   onOpenReport?: (matchId: string) => void; // Spielbericht (Einzelnoten) öffnen
   reportMatchIds?: Set<string>; // Spiele, für die es getrackte Werte gibt
+  videoMatchIds?: Set<string>; // Spiele mit Video (bei nicht öffentlichen Videos nur für Super-Admins)
   initialMatchday?: number | null; // aus der Suche: diesen Spieltag direkt zeigen
   onInitialMatchdayConsumed?: () => void;
   onWatchLive?: (field: number) => void; // laufendes Spiel → direkt zum Livestream dieses Feldes
@@ -63,6 +64,7 @@ export default function Spielplan({
   onSelectTeam,
   onOpenReport,
   reportMatchIds,
+  videoMatchIds,
   initialMatchday,
   onInitialMatchdayConsumed,
   onWatchLive,
@@ -1029,7 +1031,8 @@ export default function Spielplan({
               // eingetragene Torschützen vorliegen.
               const tracked = !!reportMatchIds?.has(match.id);
               const hasScorers = (isCompleted || isLive) && (match.scorers ?? []).some((s) => s.playerName && s.playerName !== 'Unbekannt');
-              const canOpenReport = !!onOpenReport && (tracked || hasScorers);
+              const hasVideo = !!videoMatchIds?.has(match.id);
+              const canOpenReport = !!onOpenReport && (tracked || hasScorers || hasVideo);
               // Gibt es einen Spielbericht, führt jeder Tipp auf die Karte (auch auf
               // Logo oder Teamname) erst dorthin – Teamseite erst im Spielbericht
               // (Maik 17.12.: am Handy landete man durch Vertippen auf der Teamseite).
@@ -1133,7 +1136,7 @@ export default function Spielplan({
                       className="mt-3.5 w-full flex items-center justify-center gap-1.5 py-2 rounded-lg bg-[rgba(34,223,201,.1)] hover:bg-[rgba(34,223,201,.18)] border border-[rgba(34,223,201,.3)] text-[12px] font-sans font-bold uppercase tracking-wider text-brand-accent-light transition-colors cursor-pointer"
                     >
                       <BarChart3 className="w-3.5 h-3.5" />
-                      <span>{tracked ? 'Spielbericht · Torschützen & Noten' : 'Spielbericht · Torschützen'}</span>
+                      <span>{tracked ? 'Spielbericht · Torschützen & Noten' : hasScorers ? 'Spielbericht · Torschützen' : 'Spielbericht · Video'}</span>
                     </button>
                   )}
 
