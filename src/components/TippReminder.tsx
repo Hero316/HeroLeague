@@ -1,15 +1,17 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import { Target, ChevronRight, X } from 'lucide-react';
 import type { Match } from '../types';
-import { getIdentity, openTippMatchday, tippReminderKey, isTippReminderSeen, markTippReminderSeen } from '../lib/tips';
+import { getIdentity, openTippMatchday, tippReminderKey, isTippReminderSeen, markTippReminderSeen, fetchTippLocks, type TippLocks } from '../lib/tips';
 
 // Dezente Startseiten-Erinnerung – NUR für angemeldete Tipper und nur, solange
 // der aktuelle Spieltag offen ist. Verschwindet nach dem ersten Besuch/Antippen
 // (pro Spieltag ein Merker im Browser). Keine Push-Benachrichtigung.
 export default function TippReminder({ matches, onOpen }: { matches: Match[]; onOpen: () => void }) {
   const identity = getIdentity();
-  const open = useMemo(() => openTippMatchday(matches), [matches]);
+  const [locks, setLocks] = useState<TippLocks | null>(null);
+  useEffect(() => { fetchTippLocks().then(setLocks); }, []);
+  const open = useMemo(() => (locks ? openTippMatchday(matches, locks) : null), [matches, locks]);
   const key = open ? tippReminderKey(open.seasonId, open.matchday) : '';
   const [dismissed, setDismissed] = useState(() => (key ? isTippReminderSeen(key) : true));
 
