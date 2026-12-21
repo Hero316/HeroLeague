@@ -19,6 +19,7 @@ import { badRequest } from './_lib/validate.js';
 //                                 { matchId, clips: Clip[] } Tor-/Aktions-Clips eines Spiels ersetzen (Download-Auswahl),
 //                                 { matchId, goalsVideoId: uuid | null } „Alle Tore" als eine Datei setzen/entfernen
 //                                 { matchId, goals: Goal[] } Tor-Markierungen ersetzen (Tor-Leiste unter dem Video)
+//                                 { goalsByMatch: { [matchId]: Goal[] } } Tor-Markierungen vieler Spiele (kurze Antwort)
 //
 // Clips: je Tor/Aktion ein eigenes kurzes Bunny-Video (gleiche Bibliothek, gleicher
 // CDN-Host). Sie bleiben erhalten, wenn das Spiel-Video neu zugeordnet wird.
@@ -165,6 +166,30 @@ const save = requireSuperadmin(async (req: VercelRequest, res: VercelResponse) =
     if (typeof b.intro === 'boolean') store.intro = b.intro;
     await writeStore(store);
     return res.json(store);
+  }
+
+  // Tor-Markierungen für viele Spiele auf einmal (z. B. nach einem Spieltag):
+  // { goalsByMatch: { [matchId]: Goal[] } } – kurze Antwort statt des ganzen Stores.
+  if (b.matchId === undefined && b.goalsByMatch && typeof b.goalsByMatch === 'object' && !Array.isArray(b.goalsByMatch)) {
+    const entries = Object.entries(b.goalsByMatch as Record<string, unknown>);
+    if (entries.length > 200) return badRequest(res, 'Zu viele Spiele auf einmal (höchstens 200).');
+    const updated: string[] = [];
+    const skipped: string[] = [];
+    for (const [id, raw] of entries) {
+      const goals = toGoals(raw, true);
+      const existing = store.items[id];
+      if (!MATCH_ID.test(id) || !existing || !goals) {
+        skipped.push(id);
+        continue;
+      }
+      const next: MatchVideo = { ...existing };
+      if (goals.length) next.goals = goals;
+      else delete next.goals;
+      store.items[id] = next;
+      updated.push(id);
+    }
+    if (updated.length) await writeStore(store);
+    return res.json({ ok: true, updated, skipped });
   }
 
   const matchId = typeof b.matchId === 'string' ? b.matchId.trim() : '';
