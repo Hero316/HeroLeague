@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Loader2, Download, RefreshCw, CheckCircle2, Clock, Mail, Copy, ChevronDown, Search } from 'lucide-react';
-import { fetchTippUsers, type TippUser } from '../lib/tips';
+import { fetchTippUsers, fetchTippLocks, setTippLock, type TippUser, type TippLocks } from '../lib/tips';
 
 // Super-Admin: Teilnehmerliste des Tippspiels. Draufklicken zeigt alle Daten;
 // direkter „E-Mail schreiben"-Knopf (für Gewinner-Kontakt) + CSV-Export.
@@ -12,6 +12,18 @@ export default function TippAdmin() {
   const [openEmail, setOpenEmail] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const [q, setQ] = useState('');
+  // Spieltag-Sperre (übersteuert die automatische Montags-Freigabe).
+  const [locks, setLocks] = useState<TippLocks>({});
+  const [lockDay, setLockDay] = useState('');
+  const [lockMsg, setLockMsg] = useState('');
+  useEffect(() => { fetchTippLocks().then(setLocks); }, []);
+  const lockedDays = [...new Set(Object.values(locks).flat())].sort((a, b) => a - b);
+  const toggleLock = async (locked: boolean) => {
+    const d = Number(lockDay);
+    if (!Number.isInteger(d) || d < 1) { setLockMsg('Bitte Spieltag eingeben.'); return; }
+    try { const r = await setTippLock(d, locked); setLocks(r.locks); setLockMsg(locked ? `Spieltag ${d} gesperrt.` : `Spieltag ${d} freigegeben.`); }
+    catch (e) { setLockMsg(e instanceof Error ? e.message : 'Fehler'); }
+  };
 
   const load = () => {
     setLoading(true);
@@ -63,6 +75,17 @@ export default function TippAdmin() {
 
   return (
     <div>
+      <div className="mb-4 rounded-xl hl-surf-soft border border-white/10 p-3">
+        <div className="text-[12px] font-sans text-hl-dim mb-2">
+          Tippen gesperrt: <span className="font-bold text-white">{lockedDays.length ? lockedDays.map((d) => `Spieltag ${d}`).join(', ') : 'kein Spieltag'}</span>
+        </div>
+        <div className="flex items-center gap-2 flex-wrap">
+          <input type="number" min={1} value={lockDay} onChange={(e) => setLockDay(e.target.value)} placeholder="Spieltag" className="w-24 rounded-lg bg-black/30 border border-white/10 px-2 py-1.5 text-sm font-sans text-white" />
+          <button onClick={() => toggleLock(true)} className="rounded-lg bg-rose-500/15 border border-rose-500/35 px-3 py-1.5 text-xs font-sans font-bold uppercase tracking-wider text-rose-300 cursor-pointer">Sperren</button>
+          <button onClick={() => toggleLock(false)} className="rounded-lg bg-brand-accent-light/15 border border-brand-accent-light/35 px-3 py-1.5 text-xs font-sans font-bold uppercase tracking-wider text-brand-accent-light cursor-pointer">Freigeben</button>
+          {lockMsg && <span className="text-[12px] font-sans text-hl-soft">{lockMsg}</span>}
+        </div>
+      </div>
       <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
         <div className="text-sm font-sans text-hl-soft">
           <span className="font-bold text-white">{verified.length}</span> bestätigt · {users.length} gesamt

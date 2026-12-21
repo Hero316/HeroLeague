@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ArrowLeft, Lock, Trophy, Minus, Plus, Target, Loader2, LogOut, ShieldCheck, Clock, CalendarDays, ClipboardCheck, Flame, ChevronDown, Star, Check, X } from 'lucide-react';
 import type { Match, Team, Tip } from '../types';
-import { fetchTips, publicVoterId, submitTip, getIdentity, clearIdentity, scoreTip, leaderboard, tipDeadline, mondayOpenAfter, TIP_POINTS, fetchBonus, submitBonus, acceptTerms, tippReminderKey, markTippReminderSeen, BONUS_QUESTIONS, BONUS_MAX, type TippIdentity, type BonusState, type BonusAnswers } from '../lib/tips';
+import { fetchTips, fetchTippLocks, isMatchdayLocked, type TippLocks, publicVoterId, submitTip, getIdentity, clearIdentity, scoreTip, leaderboard, tipDeadline, mondayOpenAfter, TIP_POINTS, fetchBonus, submitBonus, acceptTerms, tippReminderKey, markTippReminderSeen, BONUS_QUESTIONS, BONUS_MAX, type TippIdentity, type BonusState, type BonusAnswers } from '../lib/tips';
 import { TeamCrest, SegmentedControl } from './ui';
 import { Reveal } from './anim';
 import TippRegister from './TippRegister';
@@ -39,6 +39,8 @@ export default function TippspielPage({ matches, teams, seasonLabel, onNavigate 
   const [bonus, setBonus] = useState<BonusState | null>(null);
   const [reConsent, setReConsent] = useState(false);
   const [reConsentBusy, setReConsentBusy] = useState(false);
+  const [locks, setLocks] = useState<TippLocks>({});
+  useEffect(() => { fetchTippLocks().then(setLocks); }, []);
 
   const load = () => {
     fetchTips()
@@ -97,8 +99,10 @@ export default function TippspielPage({ matches, teams, seasonLabel, onNavigate 
   }, [matches]);
 
   const deadlineMs = activeDate ? tipDeadline(activeDate).getTime() : 0;
-  const notYetOpen = openAtMs > 0 && now < openAtMs;
-  const tipsOpen = deadlineMs > 0 && now >= openAtMs && now < deadlineMs;
+  // Vom Admin gesperrt (z. B. solange der Spielplan noch angepasst wird).
+  const locked = activeMatchday !== null && isMatchdayLocked(locks, activeMatches[0]?.seasonId ?? '', activeMatchday);
+  const notYetOpen = locked || (openAtMs > 0 && now < openAtMs);
+  const tipsOpen = !locked && deadlineMs > 0 && now >= openAtMs && now < deadlineMs;
   const remainingMs = Math.max(0, deadlineMs - now);
   const openDateLabel = openAtMs
     ? new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', weekday: 'short', day: '2-digit', month: '2-digit' }).format(new Date(openAtMs))
@@ -192,7 +196,11 @@ export default function TippspielPage({ matches, teams, seasonLabel, onNavigate 
     <div className="space-y-3">
       {notYetOpen && (
         <div className="rounded-xl bg-tipp/10 border border-tipp/25 px-4 py-3 text-[13px] text-hl-soft font-sans leading-snug">
-          Dieser Spieltag öffnet zum Tippen am <b className="text-white">Montag, {openDateLabel} um 00:00 Uhr</b>. Tippschluss ist dann um 19:00 Uhr am Spieltag.
+          {locked ? (
+            <>Dieser Spieltag ist <b className="text-white">noch nicht zum Tippen freigegeben</b>. Wir schalten ihn in Kürze frei. Tippschluss ist dann um 19:00 Uhr am Spieltag.</>
+          ) : (
+            <>Dieser Spieltag öffnet zum Tippen am <b className="text-white">Montag, {openDateLabel} um 00:00 Uhr</b>. Tippschluss ist dann um 19:00 Uhr am Spieltag.</>
+          )}
         </div>
       )}
       {activeMatches.map((m, i) => {
@@ -265,7 +273,7 @@ export default function TippspielPage({ matches, teams, seasonLabel, onNavigate 
                 <div className="text-center text-[12px] font-sans text-hl-mute">Melde dich oben an, um zu tippen.</div>
               ) : notYetOpen ? (
                 <div className="flex items-center justify-center gap-1.5 text-[12px] font-sans font-bold uppercase tracking-wider text-hl-dim">
-                  <Lock className="w-3.5 h-3.5" /> Freigabe {openDateLabel}, 00:00 Uhr
+                  <Lock className="w-3.5 h-3.5" /> {locked ? 'Noch nicht freigegeben' : `Freigabe ${openDateLabel}, 00:00 Uhr`}
                 </div>
               ) : !tipsOpen ? (
                 <div className="flex items-center justify-center gap-1.5 text-[12px] font-sans font-bold uppercase tracking-wider text-hl-dim">
@@ -449,7 +457,7 @@ export default function TippspielPage({ matches, teams, seasonLabel, onNavigate 
                 icon={<CalendarDays className="w-5 h-5" />}
                 title={`Spieltag ${activeMatchday}`}
                 subtitle="Tippe die Ergebnisse des Abends"
-                badge={<Countdown open={tipsOpen} remainingMs={remainingMs} date={activeDate} notYetOpen={notYetOpen} openLabel={openDateLabel} />}
+                badge={<Countdown open={tipsOpen} remainingMs={remainingMs} date={activeDate} notYetOpen={notYetOpen} openLabel={locked ? '' : openDateLabel} />}
               >
                 {matchesList}
               </Collapsible>
@@ -460,7 +468,7 @@ export default function TippspielPage({ matches, teams, seasonLabel, onNavigate 
                 <h2 className="flex items-center gap-2 font-display font-black text-lg uppercase tracking-tight text-white">
                   <CalendarDays className="w-5 h-5 text-tipp" /> Spieltag {activeMatchday}
                 </h2>
-                <Countdown open={tipsOpen} remainingMs={remainingMs} date={activeDate} notYetOpen={notYetOpen} openLabel={openDateLabel} />
+                <Countdown open={tipsOpen} remainingMs={remainingMs} date={activeDate} notYetOpen={notYetOpen} openLabel={locked ? '' : openDateLabel} />
               </div>
               {matchesList}
             </>
@@ -582,7 +590,7 @@ function Countdown({ open, remainingMs, date, notYetOpen, openLabel }: { open: b
   if (notYetOpen) {
     return (
       <span className="inline-flex items-center gap-1.5 rounded-full bg-white/5 border border-white/10 px-3 py-1.5 text-[11px] font-sans font-bold uppercase tracking-wider text-hl-dim">
-        <Lock className="w-3.5 h-3.5" /> Freigabe {openLabel}, 00:00
+        <Lock className="w-3.5 h-3.5" /> {openLabel ? `Freigabe ${openLabel}, 00:00` : 'Noch nicht freigegeben'}
       </span>
     );
   }

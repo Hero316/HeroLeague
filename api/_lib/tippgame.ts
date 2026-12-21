@@ -280,6 +280,11 @@ export async function submitTip(req: VercelRequest, res: VercelResponse) {
   const match = matches.find((m) => m.id === matchId);
   if (!match) return res.status(404).json({ error: 'Spiel nicht gefunden.' });
   if (match.status !== 'geplant') return res.status(409).json({ error: 'Für dieses Spiel kann nicht mehr getippt werden.' });
+  // Manuelle Sperre je Spieltag (übersteuert die automatische Montags-Freigabe).
+  const locks = await getTippLocks();
+  if ((locks[match.seasonId] ?? []).includes(match.matchday)) {
+    return res.status(409).json({ error: 'Dieser Spieltag ist noch nicht zum Tippen freigegeben.' });
+  }
   if (Date.now() >= tipDeadline(match.date).getTime()) {
     return res.status(409).json({ error: 'Tippschluss war um 19:00 Uhr am Spieltag – für diesen Abend ist kein Tipp mehr möglich.' });
   }
@@ -307,6 +312,77 @@ export async function submitTip(req: VercelRequest, res: VercelResponse) {
     RETURNING 1`;
   if (added.length === 0) return res.status(409).json({ error: 'Du hast dieses Spiel bereits getippt.' });
   return res.json(publicTip(tip));
+}
+
+// --- Sperre je Spieltag (Admin) --------------------------------------------
+// Ein gesperrter Spieltag ist nicht tippbar, auch wenn die automatische
+// Montags-Freigabe schon erreicht ist (z. B. solange der Spielplan noch
+// angepasst wird). Gespeichert in settings key 'tipp_locks': { locks: { [seasonId]: number[] } }.
+type TippLocks = Record<string, number[]>;
+async function getTippLocks(): Promise<TippLocks> {
+  const rows = await sql`SELECT value FROM settings WHERE key = 'tipp_locks'`;
+  const v = rows[0]?.value as { locks?: unknown } | undefined;
+  const raw = v && v.locks && typeof v.locks === 'object' ? (v.locks as Record<string, unknown>) : {};
+  const out: TippLocks = {};
+  for (const [sid, days] of Object.entries(raw)) {
+    if (Array.isArray(days)) out[sid] = days.filter((d): d is number => Number.isInteger(d));
+  }
+  return out;
+}
+
+export async function getTippLocksPublic(_req: VercelRequest, res: VercelResponse) {
+  return res.json({ locks: await getTippLocks() });
+}
+
+// POST { matchday, locked: true|false, seasonId? } – ohne seasonId gilt die aktuelle Saison.
+export async function adminSetTippLock(req: VercelRequest, res: VercelResponse) {
+  const session = await getSession(req);
+  if (!session) return res.status(401).json({ error: 'Nicht angemeldet' });
+  if (!hasPermission(session, 'signups')) return res.status(403).json({ error: 'Keine Berechtigung.' });
+  const b = (req.body ?? {}) as Record<string, unknown>;
+  const matchday = Number(b.matchday);
+  if (!Number.isInteger(matchday) || matchday < 1) return badRequest(res, 'Ungültiger Spieltag.');
+  const locked = b.locked !== false;
+  const seasonId = typeof b.seasonId === 'string' && b.seasonId ? b.seasonId.slice(0, 64) : ((await getCurrentSeason())?.id ?? '');
+  if (!seasonId) return badRequest(res, 'Keine Saison gefunden.');
+  const locks = await getTippLocks();
+  const days = new Set(locks[seasonId] ?? []);
+  if (locked) days.add(matchday); else days.delete(matchday);
+  locks[seasonId] = [...days].sort((x, y) => x - y);
+  await sql`
+    INSERT INTO settings (key, value) VALUES ('tipp_locks', ${JSON.stringify({ locks })}::jsonb)
+    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
+  return res.json({ ok: true, seasonId, locks });
+}
+
+// POST { matchIds: string[], voterId?: string } – entfernt Tipps zu diesen Spielen
+// (optional nur von einem Teilnehmer; voterId = öffentliche p-…-Kennung aus der Tipp-Liste).
+// Atomar: gelöscht wird gezielt nach Tipp-ID, gleichzeitig eingehende Tipps bleiben erhalten.
+export async function adminRemoveTips(req: VercelRequest, res: VercelResponse) {
+  const session = await getSession(req);
+  if (!session) return res.status(401).json({ error: 'Nicht angemeldet' });
+  if (!hasPermission(session, 'signups')) return res.status(403).json({ error: 'Keine Berechtigung.' });
+  const b = (req.body ?? {}) as Record<string, unknown>;
+  const matchIds = Array.isArray(b.matchIds)
+    ? b.matchIds.filter((x): x is string => typeof x === 'string' && x.length > 0).map((x) => x.slice(0, 64))
+    : [];
+  if (matchIds.length === 0) return badRequest(res, 'Keine Spiele angegeben.');
+  const voter = typeof b.voterId === 'string' ? b.voterId.slice(0, 64) : '';
+  const rows = await sql`SELECT value FROM settings WHERE key = 'tips'`;
+  const store = (rows[0]?.value && typeof rows[0].value === 'object' ? rows[0].value : {}) as { tips?: Tip[] };
+  const all = Array.isArray(store.tips) ? store.tips : [];
+  const wanted = new Set(matchIds);
+  const victims = all.filter((t) => wanted.has(t.matchId) && (!voter || t.voterId === voter || publicVoterId(t.voterId) === voter));
+  if (victims.length === 0) return res.json({ ok: true, removed: 0, removedTips: [] });
+  const ids = JSON.stringify(victims.map((t) => t.id));
+  const out = await sql`
+    UPDATE settings SET value = jsonb_set(value, '{tips}', (
+      SELECT COALESCE(jsonb_agg(x.e ORDER BY x.i), '[]'::jsonb)
+      FROM jsonb_array_elements(COALESCE(settings.value->'tips', '[]'::jsonb)) WITH ORDINALITY AS x(e, i)
+      WHERE NOT jsonb_exists(${ids}::jsonb, x.e->>'id')))
+    WHERE key = 'tips'
+    RETURNING jsonb_array_length(value->'tips') AS remaining`;
+  return res.json({ ok: true, removed: victims.length, removedTips: victims.map(publicTip), remaining: out[0]?.remaining ?? null });
 }
 
 // --- Saison-Zusatzfragen ----------------------------------------------------
