@@ -1096,6 +1096,7 @@ function SettingsTab({ cfg, onSaved }: { cfg: BookingAdminConfig; onSaved: (c: B
       setBusy(false);
     }
   };
+  const partner = c.partner ?? { name: '', cents: 0, live: false };
   const euroInput = (key: 'priceOne' | 'priceTwo' | 'priceTwoEarly') => (
     <input type="number" min={0} step={1} inputMode="decimal" value={c[key] / 100} onChange={(e) => set({ [key]: Math.round(Number(e.target.value) * 100) || 0 } as Partial<BookingAdminConfig>)} className={inp} />
   );
@@ -1143,6 +1144,22 @@ function SettingsTab({ cfg, onSaved }: { cfg: BookingAdminConfig; onSaved: (c: B
           <L label="Eine Season €">{euroInput('priceOne')}</L>
           <L label="Doppelpaket €">{euroInput('priceTwo')}</L>
           <L label="Early Bird €">{euroInput('priceTwoEarly')}</L>
+        </div>
+        <div className="rounded-xl border border-white/10 bg-white/[.03] p-3 space-y-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <L label="Partner-Förderung: Name" hint="So steht es auf der Seite, z. B. „die Gestalterbank“.">
+              <input value={partner.name} maxLength={60} onChange={(e) => set({ partner: { ...partner, name: e.target.value } })} className={inp} />
+            </L>
+            <L label="€ je Team und Season" hint="0 = keine Förderung.">
+              <input type="number" min={0} step={1} inputMode="decimal" value={partner.cents / 100} onChange={(e) => set({ partner: { ...partner, cents: Math.round(Number(e.target.value) * 100) || 0 } })} className={inp} />
+            </L>
+          </div>
+          <Toggle
+            on={partner.live}
+            onChange={(v) => set({ partner: { ...partner, live: v } })}
+            title="Förderung öffentlich"
+            text="Aus = nur Admins sehen die geförderten Preise (Vorschau), gebucht wird zum normalen Preis. An = alle sehen den geförderten Preis, neue Buchungen und Bestätigungsmails laufen damit. Schon gebuchte Teams ändert das nicht."
+          />
         </div>
         <L label="Zahlungsziel der Rechnung (Tage)" hint="Steht so auf der Seite, im Bestätigungs-Pop-up, in der Mail und auf der Rechnung.">
           <input type="number" min={7} max={90} value={c.paymentDays} onChange={(e) => set({ paymentDays: Number(e.target.value) || 30 })} className={inp} />

@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import type { HeroImages, HighlightsConfig, Match, MatchPlayerStat, PlayerStat, Team } from '../../types';
 import {
-  euro, fetchBookingConfig, formatDeadline, setAccessKey, type BookingPublicConfig, type PackageId,
+  euro, fetchBookingConfig, formatDeadline, partnerCut, setAccessKey, type BookingPublicConfig, type PackageId,
 } from '../../lib/booking';
 import BookingFlow, { newDraft, type BookingDraft, type Step } from './BookingFlow';
 import { S2 } from './theme';
@@ -201,6 +201,18 @@ function LegalText({ text }: { text: string }) {
 
 // --- Seite ------------------------------------------------------------------
 
+// Logo des Förderpartners auf weißem Grund (das Logo ist blau und braucht hellen Hintergrund).
+function PartnerMark({ name }: { name: string }) {
+  if (/gestalterbank|volksbank/i.test(name)) {
+    return (
+      <span className="inline-flex shrink-0 items-center rounded-md bg-white px-1.5 py-1">
+        <img src="/assets/partners/volksbank-gestalterbank.png" alt="Volksbank – Die Gestalterbank" className="h-4 w-auto" />
+      </span>
+    );
+  }
+  return <span className="font-bold text-white">{name}</span>;
+}
+
 export default function Season2Landing({ teams, matches, players, trackingRows, highlights, heroImages, onNavigate }: Props) {
   const [cfg, setCfg] = useState<BookingPublicConfig | null>(null);
   const [loadErr, setLoadErr] = useState(false);
@@ -365,6 +377,11 @@ export default function Season2Landing({ teams, matches, players, trackingRows, 
   const nextLabel = /\d+\s*$/.test(cfg.seasonLabel) ? cfg.seasonLabel.replace(/(\d+)\s*$/, (m) => String(Number(m) + 1)) : 'Folge-Season';
   const twoLabel = `${cfg.seasonLabel} + ${nextLabel}`;
   const ebSave = cfg.prices.two - cfg.prices.twoEarly;
+  // Preise, die die Teams zahlen – nach Abzug einer Partner-Förderung (z. B. Gestalterbank).
+  const cutOne = partnerCut(cfg, 'one');
+  const cutTwo = partnerCut(cfg, 'two');
+  const net = { one: cfg.prices.one - cutOne, two: cfg.prices.two - cutTwo, twoEarly: cfg.prices.twoEarly - cutTwo };
+  const partnerName = cfg.partner?.name ?? '';
   const shortDeadline = cfg.earlyBirdUntil
     ? new Date(cfg.earlyBirdUntil).toLocaleString('de-DE', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin' }).replace(',', ',') + ' Uhr'
     : '';
@@ -387,8 +404,8 @@ export default function Season2Landing({ teams, matches, players, trackingRows, 
     { q: 'Wie bezahlen wir?', a: `Per Überweisung auf Rechnung. Die Bankverbindung steht auf der Rechnung – bitte gebt die Rechnungsnummer als Verwendungszweck an. Zahlungsziel: ${payDays} Tage ab Rechnungsdatum.` },
     { q: 'Wann ist unser Startplatz fix?', a: 'Mit dem Abschluss der Buchung ist euer Startplatz für euch reserviert – ihr bekommt direkt eine Bestätigung per E-Mail. Die Rechnung folgt separat.' },
     { q: 'Bis wann gilt der Early Bird?', a: deadlineTxt
-      ? `Der Early-Bird-Preis von ${euro(cfg.prices.twoEarly)} gilt nur für das Doppelpaket ${twoLabel} und endet am ${deadlineTxt}. ${cfg.deadlineBasis === 'payment' ? 'Maßgeblich ist der Zahlungseingang bis zu diesem Zeitpunkt.' : 'Maßgeblich ist der verbindliche Buchungsabschluss bis zu diesem Zeitpunkt.'} Danach kostet ${twoLabel} ${euro(cfg.prices.two)}.`
-      : `Der Early-Bird-Preis von ${euro(cfg.prices.twoEarly)} gilt nur für kurze Zeit ab dem Start der Buchung – und nur für das Doppelpaket ${twoLabel}. Den genauen Stichtag geben wir mit der Öffnung bekannt.` },
+      ? `Der Early-Bird-Preis von ${euro(net.twoEarly)} gilt nur für das Doppelpaket ${twoLabel} und endet am ${deadlineTxt}. ${cfg.deadlineBasis === 'payment' ? 'Maßgeblich ist der Zahlungseingang bis zu diesem Zeitpunkt.' : 'Maßgeblich ist der verbindliche Buchungsabschluss bis zu diesem Zeitpunkt.'} Danach kostet ${twoLabel} ${euro(net.two)}.`
+      : `Der Early-Bird-Preis von ${euro(net.twoEarly)} gilt nur für kurze Zeit ab dem Start der Buchung – und nur für das Doppelpaket ${twoLabel}. Den genauen Stichtag geben wir mit der Öffnung bekannt.` },
     { q: 'Wir haben uns schon vorregistriert – was jetzt?', a: 'Klickt auf „Schon vorregistriert?" und gebt die E-Mail-Adresse eurer Vorregistrierung ein. Nach der Bestätigung per Code sind eure Angaben schon eingetragen – ihr ergänzt nur noch Kader, Logo und Paket.' },
     { q: 'Können wir den Kader später ändern?', a: 'Ja. Änderungen und Nachmeldungen müssen vor dem jeweiligen Einsatz gemeldet werden – inklusive Rückennummer.' },
     { q: 'Was passiert, wenn eine Season ausfällt?', a: 'Findet eine gebuchte Season nicht statt, wird der auf diese Season entfallende bereits gezahlte Teilnahmebeitrag erstattet. Alle Details stehen in den Teilnahmebedingungen.' },
@@ -404,21 +421,26 @@ export default function Season2Landing({ teams, matches, players, trackingRows, 
   // Zwei Karten: Season 2 einzeln oder Season 2 + Season 3 zusammen. Die
   // Doppel-Karte zeigt immer den Preis, der beim Buchen JETZT gilt; der
   // Early-Bird-Sticker verschwindet automatisch mit Ablauf der Frist.
-  const twoNow = earlyActive ? cfg.prices.twoEarly : cfg.prices.two;
-  const plans: { id: PackageId; title: string; sub: string; dates: string[]; cents: number; strike?: number; perSeason: number; badge?: string; hot?: boolean; points: string[] }[] = [
-    { id: 'one', title: cfg.seasonLabel, sub: 'Eine Season', dates: cfg.seasonDates ? [cfg.seasonDates] : [], cents: cfg.prices.one, perSeason: cfg.prices.one, points: ['Startplatz für eine Season', 'Tracking, Statistiken & Spielerkarten', 'Alle Awards & Highlights'] },
+  const twoNow = earlyActive ? net.twoEarly : net.two;
+  const twoBase = earlyActive ? cfg.prices.twoEarly : cfg.prices.two;
+  const plans: { id: PackageId; title: string; sub: string; dates: string[]; cents: number; base: number; cut: number; strike?: number; perSeason: number; badge?: string; hot?: boolean; points: string[] }[] = [
+    {
+      id: 'one', title: cfg.seasonLabel, sub: 'Eine Season', dates: cfg.seasonDates ? [cfg.seasonDates] : [],
+      cents: net.one, base: cfg.prices.one, cut: cutOne, perSeason: net.one,
+      points: ['Startplatz für eine Season', 'Tracking, Statistiken & Spielerkarten', 'Alle Awards & Highlights'],
+    },
     {
       id: 'two', title: twoLabel, sub: 'Doppelpaket',
       dates: [
         cfg.seasonDates ? `${cfg.seasonLabel}: ${cfg.seasonDates}` : '',
         cfg.nextSeasonDates ? `${nextLabel}: ${cfg.nextSeasonDates}` : '',
       ].filter(Boolean),
-      cents: twoNow, strike: cfg.prices.one * 2, perSeason: Math.round(twoNow / 2),
+      cents: twoNow, base: twoBase, cut: cutTwo, strike: cutTwo ? undefined : net.one * 2, perSeason: Math.round(twoNow / 2),
       badge: earlyActive ? undefined : 'Bester Preis', hot: true,
       points: [
-        `${euro(cfg.prices.one * 2 - twoNow)} gespart – nur ${euro(Math.round(twoNow / 2))} statt ${euro(cfg.prices.one)} pro Season`,
+        `${euro(net.one * 2 - twoNow)} gespart – nur ${euro(Math.round(twoNow / 2))} statt ${euro(net.one)} pro Season`,
         'Startplatz für beide Seasons gesichert',
-        earlyActive ? `Early Bird nur bis ${deadlineTxt} – danach ${euro(cfg.prices.two)}` : 'Ein Preis für beide Seasons',
+        earlyActive ? `Early Bird nur bis ${deadlineTxt} – danach ${euro(net.two)}` : 'Ein Preis für beide Seasons',
       ],
     },
   ];
@@ -431,6 +453,12 @@ export default function Season2Landing({ teams, matches, players, trackingRows, 
           className={`fixed inset-x-0 top-0 z-50 transition-colors duration-300 ${scrolled ? 'bg-[#04060E]/80 backdrop-blur-xl border-b border-white/[.07]' : ''}`}
           style={{ paddingTop: 'env(safe-area-inset-top)' }}
         >
+          {cfg.partner?.preview && (
+            <div className="text-center text-[11px] sm:text-[11.5px] font-bold px-4 py-1.5 text-[#06091A] leading-snug" style={{ background: S2.volt }}>
+              <Eye className="w-3.5 h-3.5 inline -mt-0.5 mr-1" />
+              Nur für Admins: Preise mit Förderung durch {cfg.partner.name} – für Besucher noch nicht sichtbar
+            </div>
+          )}
           {cfg.preview && (
             <div className="text-center text-[11px] sm:text-[11.5px] font-bold px-4 py-1.5 text-[#06091A] leading-snug" style={{ background: S2.volt }}>
               <Eye className="w-3.5 h-3.5 inline -mt-0.5 mr-1" />
@@ -526,7 +554,7 @@ export default function Season2Landing({ teams, matches, players, trackingRows, 
                 initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1.1 }}
                 className="mt-6 inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-full border border-[#D7FF3B]/40 bg-[#D7FF3B]/10 px-4 py-2 text-[13px] text-[#E9FF9A] cursor-pointer text-left"
               >
-                <Clock className="w-4 h-4 shrink-0" /> Early Bird {euro(cfg.prices.twoEarly)} endet in <strong className="text-white"><Countdown target={cfg.earlyBirdUntil} compact /></strong>
+                <Clock className="w-4 h-4 shrink-0" /> Early Bird {euro(net.twoEarly)} endet in <strong className="text-white"><Countdown target={cfg.earlyBirdUntil} compact /></strong>
               </motion.button>
             )}
           </motion.div>
@@ -679,7 +707,7 @@ export default function Season2Landing({ teams, matches, players, trackingRows, 
                   <Clock className="w-5 h-5 text-[#D7FF3B] shrink-0 mt-0.5" />
                   <div className="min-w-0">
                     <div className="font-display font-black uppercase text-white text-[18px] leading-tight">Early Bird endet am {deadlineTxt}</div>
-                    <div className="text-[12.5px] text-white/60 mt-1">{cfg.deadlineBasis === 'payment' ? 'Maßgeblich ist der Zahlungseingang bis zu diesem Zeitpunkt.' : 'Maßgeblich ist der verbindliche Buchungsabschluss bis zu diesem Zeitpunkt.'} Danach kostet {twoLabel} {euro(cfg.prices.two)}.</div>
+                    <div className="text-[12.5px] text-white/60 mt-1">{cfg.deadlineBasis === 'payment' ? 'Maßgeblich ist der Zahlungseingang bis zu diesem Zeitpunkt.' : 'Maßgeblich ist der verbindliche Buchungsabschluss bis zu diesem Zeitpunkt.'} Danach kostet {twoLabel} {euro(net.two)}.</div>
                   </div>
                 </div>
                 <Countdown target={cfg.earlyBirdUntil} />
@@ -723,10 +751,27 @@ export default function Season2Landing({ teams, matches, players, trackingRows, 
                       ))}
                     </div>
                   )}
-                  <div className="mt-5 flex items-end gap-2 flex-wrap">
-                    <span className="font-display font-black text-[56px] leading-none tabular-nums">{euro(pl.cents)}</span>
-                    {pl.strike && <span className="text-[20px] font-bold text-rose-500 line-through decoration-2 tabular-nums mb-1.5">{euro(pl.strike)}</span>}
-                  </div>
+                  {/* Förderung als Rechnung: Teamgebühr – Partner = Ihr zahlt (Vertrag Gestalterbank § 4 Abs. 3). */}
+                  {pl.cut > 0 ? (
+                    <div className="mt-5 rounded-2xl border border-white/10 bg-white/[.03] px-4 py-3.5 text-[14px]">
+                      <div className="flex items-center justify-between gap-3 text-white/70">
+                        <span>Teamgebühr</span><span className="tabular-nums">{euro(pl.base)}</span>
+                      </div>
+                      <div className="mt-2 flex items-center justify-between gap-3 text-white/70">
+                        <span className="flex items-center gap-2 min-w-0"><PartnerMark name={partnerName} /> <span className="truncate">übernimmt</span></span>
+                        <span className="tabular-nums shrink-0">– {euro(pl.cut)}</span>
+                      </div>
+                      <div className="mt-3 pt-3 border-t border-white/15 flex items-end justify-between gap-3">
+                        <span className="text-white/70 mb-1">Ihr zahlt</span>
+                        <span className="font-display font-black text-[44px] leading-none tabular-nums text-white">{euro(pl.cents)}</span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="mt-5 flex items-end gap-2 flex-wrap">
+                      <span className="font-display font-black text-[56px] leading-none tabular-nums">{euro(pl.cents)}</span>
+                      {pl.strike && <span className="text-[20px] font-bold text-rose-500 line-through decoration-2 tabular-nums mb-1.5">{euro(pl.strike)}</span>}
+                    </div>
+                  )}
                   <div className="text-[13px] text-white/50 mt-1.5">{pl.id === 'one' ? 'pro Team' : `= ${euro(pl.perSeason)} pro Season`}</div>
                   <ul className="mt-6 space-y-2.5 flex-1">
                     {pl.points.map((pt) => (
@@ -749,7 +794,7 @@ export default function Season2Landing({ teams, matches, players, trackingRows, 
             ))}
           </div>
           <Reveal className="mt-6 text-center text-[12.5px] text-white/45 max-w-2xl mx-auto">
-            Alle Preise pro Team inkl. aller Leistungen. Bezahlt wird per Rechnung (Zahlungsziel {payDays} Tage) – bei der Buchung selbst fällt noch keine Zahlung an. Das Early-Bird-Angebot gilt ausschließlich für die gemeinsame Buchung von {twoLabel}{deadlineTxt ? ` bis ${deadlineTxt}` : ' – nur für kurze Zeit ab dem Start der Buchung'}.
+            Alle Preise pro Team inkl. aller Leistungen.{cutOne > 0 && ` ${partnerName.charAt(0).toUpperCase()}${partnerName.slice(1)} übernimmt für jedes Team ${euro(cutOne)} pro Season.`} Bezahlt wird per Rechnung (Zahlungsziel {payDays} Tage) – bei der Buchung selbst fällt noch keine Zahlung an. Das Early-Bird-Angebot gilt ausschließlich für die gemeinsame Buchung von {twoLabel}{deadlineTxt ? ` bis ${deadlineTxt}` : ' – nur für kurze Zeit ab dem Start der Buchung'}.
             {!canBook && (preregOpen
               ? <><br />Die verbindliche Buchung ist noch nicht geöffnet – registriert euch jetzt unverbindlich vor, dann melden wir uns zuerst bei euch.</>
               : <><br />Die verbindliche Buchung startet in Kürze.</>)}
@@ -826,7 +871,7 @@ export default function Season2Landing({ teams, matches, players, trackingRows, 
             <motion.div initial={{ y: 100 }} animate={{ y: 0 }} exit={{ y: 100 }} transition={{ type: 'spring', stiffness: 260, damping: 28 }} className="sm:hidden fixed inset-x-0 bottom-0 z-40 px-4 pt-3 bg-gradient-to-t from-[#04060E] via-[#04060E]/90 to-transparent" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + .75rem)' }}>
               {canBook && <div className="mb-1.5 text-center text-[12px] font-semibold text-[#E9FF9A]">Jetzt buchen – später per Rechnung zahlen</div>}
               <button onClick={mainAction} className="w-full inline-flex items-center justify-center gap-2 rounded-2xl px-5 py-4 font-display font-black uppercase tracking-wide text-[16px] text-[#06091A] cursor-pointer" style={{ background: S2.volt, boxShadow: '0 14px 40px -12px rgba(215,255,59,.55)' }}>
-                {canBook && earlyActive ? `Platz sichern · ab ${euro(Math.round(cfg.prices.twoEarly / 2))}/Season` : mainLabel} <ArrowRight className="w-4 h-4" />
+                {canBook && earlyActive ? `Platz sichern · ab ${euro(Math.round(net.twoEarly / 2))}/Season` : mainLabel} <ArrowRight className="w-4 h-4" />
               </button>
             </motion.div>
           )}

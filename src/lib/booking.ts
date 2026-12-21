@@ -29,7 +29,8 @@ export interface BookingPublicConfig {
   earlyBirdUntil: string; // ISO, '' = Stichtag noch nicht festgelegt
   earlyBirdActive: boolean;
   deadlineBasis: 'booking' | 'payment';
-  prices: { one: number; two: number; twoEarly: number }; // Cent
+  prices: { one: number; two: number; twoEarly: number }; // Cent (vor Partner-Förderung)
+  partner?: PartnerInfo | null; // Förderung je Team und Season; preview = nur Admins sehen sie
   minSquad: number;
   maxSquad: number;
   termsVersion: string;
@@ -41,6 +42,16 @@ export interface BookingPublicConfig {
   jerseyCheckbox: string;
   turnstileSiteKey: string;
 }
+
+// Ein Partner (z. B. die Gestalterbank) übernimmt einen Teil der Teamgebühr.
+export interface PartnerInfo {
+  name: string;
+  cents: number; // je Team und Season
+  preview: boolean; // noch nicht öffentlich – nur Admins sehen die Förderung
+}
+// Abzug für ein Paket (Doppelpaket = zwei Seasons).
+export const partnerCut = (cfg: Pick<BookingPublicConfig, 'partner'>, pkg: PackageId) =>
+  cfg.partner && cfg.partner.cents > 0 ? (pkg === 'one' ? cfg.partner.cents : cfg.partner.cents * 2) : 0;
 
 export interface BookingSummary {
   ref: string;
@@ -182,6 +193,7 @@ export interface BookingAdminConfig {
   priceOne: number;
   priceTwo: number;
   priceTwoEarly: number;
+  partner?: { name: string; cents: number; live: boolean }; // Partner-Förderung je Team und Season
   paymentDays: number;
   minSquad: number;
   maxSquad: number;
