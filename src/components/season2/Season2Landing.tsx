@@ -382,10 +382,6 @@ export default function Season2Landing({ teams, matches, players, trackingRows, 
   const cutTwo = partnerCut(cfg, 'two');
   const net = { one: cfg.prices.one - cutOne, two: cfg.prices.two - cutTwo, twoEarly: cfg.prices.twoEarly - cutTwo };
   const partnerName = cfg.partner?.name ?? '';
-  // Darstellung der Förderung: a = als Rechnung, b = dezent, c = eigener Streifen.
-  // Solange die Förderung nur in der Admin-Vorschau ist, per ?fv=a|b|c umschaltbar.
-  const fvParam = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('fv') : null;
-  const fv: 'a' | 'b' | 'c' = cfg.partner?.preview && (fvParam === 'b' || fvParam === 'c') ? fvParam : 'a';
   const shortDeadline = cfg.earlyBirdUntil
     ? new Date(cfg.earlyBirdUntil).toLocaleString('de-DE', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin' }).replace(',', ',') + ' Uhr'
     : '';
@@ -723,15 +719,6 @@ export default function Season2Landing({ teams, matches, players, trackingRows, 
             <PayLaterNote days={payDays} big />
           </Reveal>
 
-          {cutOne > 0 && fv === 'c' && (
-            <Reveal className="max-w-4xl mx-auto mb-6">
-              <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 rounded-2xl border border-white/15 px-4 py-3 text-[14px] text-white/85 text-center">
-                <PartnerMark name={partnerName} />
-                <span className="min-w-0">übernimmt {euro(cutOne)} pro Team und Season</span>
-              </div>
-            </Reveal>
-          )}
-
           <div className="relative grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch max-w-4xl mx-auto">
             {plans.map((pl, i) => (
               <Reveal key={pl.id} delay={i * 0.1} className={pl.hot ? 'md:-mt-4' : ''}>
@@ -764,7 +751,8 @@ export default function Season2Landing({ teams, matches, players, trackingRows, 
                       ))}
                     </div>
                   )}
-                  {pl.cut > 0 && fv === 'a' ? (
+                  {/* Förderung als Rechnung: Teamgebühr – Partner = Ihr zahlt (Vertrag Gestalterbank § 4 Abs. 3). */}
+                  {pl.cut > 0 ? (
                     <div className="mt-5 rounded-2xl border border-white/10 bg-white/[.03] px-4 py-3.5 text-[14px]">
                       <div className="flex items-center justify-between gap-3 text-white/70">
                         <span>Teamgebühr</span><span className="tabular-nums">{euro(pl.base)}</span>
@@ -785,9 +773,6 @@ export default function Season2Landing({ teams, matches, players, trackingRows, 
                     </div>
                   )}
                   <div className="text-[13px] text-white/50 mt-1.5">{pl.id === 'one' ? 'pro Team' : `= ${euro(pl.perSeason)} pro Season`}</div>
-                  {pl.cut > 0 && fv === 'b' && (
-                    <div className="mt-2.5 flex items-center gap-2 text-[12.5px] text-white/55">gefördert von <PartnerMark name={partnerName} /></div>
-                  )}
                   <ul className="mt-6 space-y-2.5 flex-1">
                     {pl.points.map((pt) => (
                       <li key={pt} className="flex items-start gap-2.5 text-[14px] text-white/75"><CheckCircle2 className="w-4 h-4 text-[#8FA8FF] shrink-0 mt-0.5" /><span className="min-w-0">{pt}</span></li>
