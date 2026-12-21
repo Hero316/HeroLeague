@@ -898,24 +898,15 @@ function PayLaterNote({ days, big = false }: { days: number; big?: boolean }) {
   );
 }
 
-// Knappheit erst zeigen, wenn sie wirklich da ist: „18 von 24 frei" klingt nach
-// „wir haben noch Zeit". Deshalb gestaffelt – und jede Stufe bleibt wahr.
-// Gerechnet wird mit EINER Liga (12 Teams): Ob es eine zweite Liga gibt, ist
-// offen – maxTeams (Buchungsgrenze) kann deshalb größer sein.
-//  • unter der Hälfte einer Liga gebucht → „Startplätze begrenzt"
-//  • ab der Hälfte einer Liga gebucht (6 Teams) → „Die Hälfte der Plätze ist weg"
-//  • höchstens ein Drittel der Buchungsgrenze frei → „Nur noch 7 von 24 Plätzen frei"
-const LEAGUE_SIZE = 12;
+// Zähler der vergebenen Startplätze: „11 von 18 Plätzen vergeben".
+// Gezählt werden nur verbindliche Buchungen (offen oder bezahlt, ohne
+// Storno/Test) plus reservierte Plätze – das rechnet der Server (slotsLeft).
 function SlotsBadge({ left, total, soldOut, big = false }: { left: number; total: number; soldOut: boolean; big?: boolean }) {
-  const booked = Math.max(0, total - left);
+  const booked = Math.min(total, Math.max(0, total - left));
   const text = soldOut || left <= 0 ? (
-    <>Ausgebucht – alle Plätze vergeben</>
-  ) : left <= Math.ceil(total / 3) ? (
-    <>Nur noch <span className="text-rose-300">{left}</span> von {total} Plätzen frei</>
-  ) : booked >= LEAGUE_SIZE / 2 ? (
-    <>Die Hälfte der Plätze ist weg</>
+    <>Ausgebucht – alle {total} Plätze vergeben</>
   ) : (
-    <>Startplätze begrenzt</>
+    <><span className="text-rose-300">{booked}</span> von {total} Plätzen vergeben</>
   );
   return (
     <motion.div

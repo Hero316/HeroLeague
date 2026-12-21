@@ -8,7 +8,8 @@ export type BookingStatus = 'pending' | 'paid' | 'cancelled';
 export interface BookingPublicConfig {
   visible: boolean; // false = noch nicht veröffentlicht (nur seasonLabel/startInfo kommen mit)
   maxTeams?: number; // Startplätze gesamt
-  slotsLeft?: number; // noch freie Startplätze
+  slotsLeft?: number; // noch freie Startplätze (Buchungen + reservierte Plätze abgezogen)
+  slotsTaken?: number; // vergebene Startplätze (verbindliche Buchungen + reservierte Plätze)
   soldOut?: boolean; // alle Plätze vergeben
   maxTeamsNext?: number; // Plätze der Folge-Season (Doppelpaket)
   slotsLeftNext?: number;
@@ -198,6 +199,7 @@ export interface BookingAdminConfig {
   maxSquad: number;
   maxTeams: number;
   maxTeamsNext: number;
+  reservedSlots?: number; // fest zugesagte Plätze ohne Online-Buchung (zählen in dieser Season als belegt)
   termsVersion: string;
   terms: string;
   rules: string;
