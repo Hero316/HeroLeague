@@ -22,6 +22,8 @@ import { badRequest } from './_lib/validate.js';
 //                                 { goalsByMatch: { [matchId]: Goal[] } } Tor-Markierungen vieler Spiele (kurze Antwort)
 //                                 { matchId, libraryId, videoId, quality?, goals? } Video setzen und gleich die Tor-Markierungen
 //                                   für dessen Zeitachse mitgeben (ein Aufruf statt zwei)
+//                                 { matchId, rawVideoId: uuid | null, rawQuality? } Roh-Fassung (ohne Einblendungen) für den
+//                                   Download setzen/entfernen; Hauptvideo = Stream-Bild
 //                                 short: true bei jedem Aufruf mit matchId → Antwort nur { ok, matchId, item } statt des ganzen Stores
 //
 // Clips: je Tor/Aktion ein eigenes kurzes Bunny-Video (gleiche Bibliothek, gleicher
@@ -43,6 +45,8 @@ type MatchVideo = {
   clips?: Clip[];
   goalsVideoId?: string;
   goals?: Goal[];
+  rawVideoId?: string;
+  rawQuality?: Quality;
 };
 type Store = { public: boolean; intro: boolean; cdnHost: string; items: Record<string, MatchVideo> };
 
@@ -120,12 +124,14 @@ function toStore(raw: unknown): Store {
   if (r.items && typeof r.items === 'object') {
     for (const [id, v] of Object.entries(r.items)) {
       if (!MATCH_ID.test(id) || !v || typeof v !== 'object') continue;
-      const { libraryId, videoId, addedAt, quality, clips, goalsVideoId, goals } = v as Partial<MatchVideo>;
+      const { libraryId, videoId, addedAt, quality, clips, goalsVideoId, goals, rawVideoId, rawQuality } = v as Partial<MatchVideo>;
       if (typeof libraryId === 'string' && LIBRARY_ID.test(libraryId) && typeof videoId === 'string' && VIDEO_ID.test(videoId)) {
         const q = toQuality(quality);
         const cl = toClips(clips, false) ?? [];
         const gv = typeof goalsVideoId === 'string' && VIDEO_ID.test(goalsVideoId) ? goalsVideoId : '';
         const gl = toGoals(goals, false) ?? [];
+        const rv = typeof rawVideoId === 'string' && VIDEO_ID.test(rawVideoId) ? rawVideoId : '';
+        const rq = toQuality(rawQuality);
         items[id] = {
           libraryId,
           videoId,
@@ -134,6 +140,7 @@ function toStore(raw: unknown): Store {
           ...(cl.length ? { clips: cl } : {}),
           ...(gv ? { goalsVideoId: gv } : {}),
           ...(gl.length ? { goals: gl } : {}),
+          ...(rv ? { rawVideoId: rv, ...(rq ? { rawQuality: rq } : {}) } : {}),
         };
       }
     }
@@ -201,6 +208,30 @@ const save = requireSuperadmin(async (req: VercelRequest, res: VercelResponse) =
   const reply = () => (b.short === true
     ? res.json({ ok: true, matchId, item: store.items[matchId] ?? null })
     : res.json(store));
+
+  // Roh-Fassung (ohne Einblendungen) eines bestehenden Eintrags setzen oder entfernen.
+  if (b.rawVideoId !== undefined && b.videoId === undefined) {
+    const existing = store.items[matchId];
+    if (!existing) return badRequest(res, 'Für dieses Spiel ist noch kein Video hinterlegt.');
+    const next: MatchVideo = { ...existing };
+    if (b.rawVideoId === null || b.rawVideoId === '') {
+      delete next.rawVideoId;
+      delete next.rawQuality;
+    } else if (typeof b.rawVideoId === 'string' && VIDEO_ID.test(b.rawVideoId.trim())) {
+      next.rawVideoId = b.rawVideoId.trim();
+      const rq = b.rawQuality === undefined || b.rawQuality === null || b.rawQuality === '' ? undefined : toQuality(b.rawQuality);
+      if (b.rawQuality !== undefined && b.rawQuality !== null && b.rawQuality !== '' && !rq) {
+        return badRequest(res, `Ungültige Qualität (erlaubt: ${QUALITIES.join(', ')}).`);
+      }
+      if (rq) next.rawQuality = rq;
+      else delete next.rawQuality;
+    } else {
+      return badRequest(res, 'Ungültige Bunny-Video-ID für die Roh-Fassung.');
+    }
+    store.items[matchId] = next;
+    await writeStore(store);
+    return reply();
+  }
 
   if (b.remove === true) {
     delete store.items[matchId];
@@ -273,6 +304,7 @@ const save = requireSuperadmin(async (req: VercelRequest, res: VercelResponse) =
     ...(quality ? { quality } : {}),
     ...(prev?.clips?.length ? { clips: prev.clips } : {}),
     ...(prev?.goalsVideoId ? { goalsVideoId: prev.goalsVideoId } : {}),
+    ...(prev?.rawVideoId ? { rawVideoId: prev.rawVideoId, ...(prev.rawQuality ? { rawQuality: prev.rawQuality } : {}) } : {}),
     ...(newGoals
       ? (newGoals.length ? { goals: newGoals } : {})
       : (sameVideo && prev?.goals?.length ? { goals: prev.goals } : {})),
@@ -310,6 +342,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             clips: item.clips ?? [],
             goalsVideoId: item.goalsVideoId ?? null,
             goals: item.goals ?? [],
+            rawVideoId: item.rawVideoId ?? null,
+            rawQuality: item.rawQuality ?? null,
           }
         : null;
       return res.json({ video, public: store.public, intro: store.intro });
