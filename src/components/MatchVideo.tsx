@@ -425,7 +425,7 @@ export default function MatchVideo({ matchId, className = '' }: { matchId: strin
         )}
       </div>
       {goals.length > 0 && (
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
           {goals.map((g, i) => {
             const { score, team } = splitGoalLabel(g.label);
             const active = activeGoal === i;
@@ -435,7 +435,7 @@ export default function MatchVideo({ matchId, className = '' }: { matchId: strin
                 type="button"
                 onClick={() => jumpTo(g.t, i)}
                 aria-label={`Zum Tor springen: ${g.label || 'Tor'} (${fmtTime(g.t)})`}
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold text-white transition duration-200 [transition-timing-function:var(--ease-out)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent-light ${
+                className={`inline-flex min-w-0 items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-xs font-bold text-white sm:shrink-0 sm:px-3 transition duration-200 [transition-timing-function:var(--ease-out)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent-light ${
                   active
                     ? 'border-brand-accent-light/60 bg-brand-accent-light/15'
                     : 'border-white/10 bg-[linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.02))] hover:bg-white/[.08]'
@@ -449,7 +449,7 @@ export default function MatchVideo({ matchId, className = '' }: { matchId: strin
                     <span className="tabular-nums">{score}</span>
                   </>
                 )}
-                {team && <span className="max-w-[9rem] truncate font-semibold text-white/60">{team}</span>}
+                {team && <span className="min-w-0 truncate font-semibold text-white/60 sm:max-w-[9rem]">{team}</span>}
               </button>
             );
           })}
