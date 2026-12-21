@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronsLeft, ChevronsRight, Download, Play, Volume1, Volume2, VolumeX } from 'lucide-react';
 import VideoIntro from './VideoIntro';
 import MatchDownloadSheet, { type MatchClip } from './MatchDownloadSheet';
-import { connectBunnyPlayer } from '../lib/bunnyPlayer';
+import { connectBunnyPlayer, type BunnyPlayer } from '../lib/bunnyPlayer';
 
 // Ganzes Spiel als Video (Bunny Stream) im Spielbericht – unter Ergebnis und
 // Torschützen, über der Team-Statistik. Die Zuordnung Spiel → Video kommt aus
@@ -21,6 +21,10 @@ import { connectBunnyPlayer } from '../lib/bunnyPlayer';
 // oben mittig in Prozent, Sprung links/rechts mittig (schnelles Mehrfachdrücken summiert).
 // Hat der Player selbst den Fokus (ins Video geklickt), greifen Bunnys eigene
 // Tasten (Leertaste/K, ←/→ 10 s, ↑/↓) – unsere Seite bekommt die Tasten dann nicht.
+// Tor-Leiste unter dem Video: ein Knopf je Tor-Markierung (/api/videos → goals).
+// Ein Tipp springt immer exakt auf die Markierung („magnetisch“) – anders als
+// Bunnys eigene Zeitleiste, die an die Mausposition springt. Läuft das Spiel noch
+// nicht, startet es (ggf. nach der Intro) und springt dann auf die Markierung.
 
 const SEEK_S = 5;
 const VOLUME_STEP = 10;
@@ -44,7 +48,33 @@ type Video = {
   quality?: string | null;
   clips?: MatchClip[];
   goalsVideoId?: string | null;
+  goals?: GoalMark[];
 };
+
+type GoalMark = { t: number; label: string };
+
+function fmtTime(sec: number): string {
+  const s = Math.max(0, Math.floor(sec));
+  const m = Math.floor(s / 60);
+  return `${m}:${String(s % 60).padStart(2, '0')}`;
+}
+
+// „1:0 Ninetys F.C.“ → Spielstand + Team (beides optional).
+function splitGoalLabel(label: string): { score: string; team: string } {
+  const m = /^(\d{1,2}:\d{1,2})\s*(.*)$/.exec(label.replace(/^⚽\s*/, ''));
+  return m ? { score: m[1], team: m[2] } : { score: '', team: label.replace(/^⚽\s*/, '') };
+}
+
+// Springt exakt auf t und prüft kurz nach; weicht der Player ab, einmal nachsetzen.
+async function seekExact(player: BunnyPlayer, t: number): Promise<void> {
+  player.call('setCurrentTime', t);
+  player.call('play');
+  await new Promise((r) => window.setTimeout(r, 450));
+  const cur = await player.get<number>('getCurrentTime', 500);
+  if (typeof cur === 'number' && Number.isFinite(cur) && Math.abs(cur - t) > 1.5) {
+    player.call('setCurrentTime', t);
+  }
+}
 
 export default function MatchVideo({ matchId, className = '' }: { matchId: string; className?: string }) {
   const [video, setVideo] = useState<Video | null>(null);
@@ -58,6 +88,10 @@ export default function MatchVideo({ matchId, className = '' }: { matchId: strin
   const [hud, setHud] = useState<Hud | null>(null);
   const [hudVisible, setHudVisible] = useState(false);
   const hudTimer = useRef<number | undefined>(undefined);
+  const playerRef = useRef<BunnyPlayer | null>(null);
+  // Tor-Sprung, der erst ausgeführt wird, sobald der Player läuft.
+  const pendingSeekRef = useRef<number | null>(null);
+  const [activeGoal, setActiveGoal] = useState<number | null>(null);
 
   useEffect(() => {
     pickOpenRef.current = pickOpen;
@@ -88,8 +122,26 @@ export default function MatchVideo({ matchId, className = '' }: { matchId: strin
     if (!box || !iframe) return;
 
     const player = connectBunnyPlayer(iframe);
+    playerRef.current = player;
     const me = {};
     activeVideo = me;
+
+    // Steht ein Tor-Sprung an (Tipp vor dem Start), warten bis der Player antwortet.
+    let pendingTimer: number | undefined;
+    let pendingTries = 0;
+    const runPending = async () => {
+      const t = pendingSeekRef.current;
+      if (t === null) return;
+      const d = await player.get<number>('getDuration', 400);
+      if (pendingSeekRef.current !== t) return;
+      if (typeof d === 'number' && Number.isFinite(d) && d > 0) {
+        pendingSeekRef.current = null;
+        await seekExact(player, Math.min(t, Math.max(0, d - 0.5)));
+        return;
+      }
+      if (++pendingTries < 40) pendingTimer = window.setTimeout(() => void runPending(), 300);
+    };
+    void runPending();
 
     let visible = true;
     const io =
@@ -212,8 +264,10 @@ export default function MatchVideo({ matchId, className = '' }: { matchId: strin
     return () => {
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('blur', onWindowBlur);
+      window.clearTimeout(pendingTimer);
       io?.disconnect();
       player.dispose();
+      if (playerRef.current === player) playerRef.current = null;
       if (activeVideo === me) activeVideo = null;
     };
   }, [phase, video?.videoId, showHud]);
@@ -222,6 +276,8 @@ export default function MatchVideo({ matchId, className = '' }: { matchId: strin
     let alive = true;
     setVideo(null);
     setPhase('vorschau');
+    setActiveGoal(null);
+    pendingSeekRef.current = null;
     fetch(`/api/videos?matchId=${encodeURIComponent(matchId)}`, { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
       .then((d: { video?: Video | null; public?: boolean; intro?: boolean } | null) => {
@@ -247,6 +303,19 @@ export default function MatchVideo({ matchId, className = '' }: { matchId: strin
   const downloadUrl = video.cdnHost ? `https://${video.cdnHost}/${vid}/original` : '';
   const clips = video.clips ?? [];
   const hasChoice = clips.length > 0 || !!video.goalsVideoId;
+  const goals = video.goals ?? [];
+
+  const jumpTo = (t: number, i: number) => {
+    setActiveGoal(i);
+    const player = playerRef.current;
+    if (phase === 'spiel' && player) {
+      pendingSeekRef.current = null;
+      void seekExact(player, t);
+      return;
+    }
+    pendingSeekRef.current = t;
+    if (phase === 'vorschau') setPhase(introOn ? 'intro' : 'spiel');
+  };
   const downloadClass =
     'inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/15 bg-white/[.06] px-3.5 py-2 text-xs font-bold uppercase tracking-wider text-white transition hover:bg-white/[.12] active:scale-[0.97]';
 
@@ -329,6 +398,37 @@ export default function MatchVideo({ matchId, className = '' }: { matchId: strin
           </div>
         )}
       </div>
+      {goals.length > 0 && (
+        <div className="mt-3 -mx-1 flex gap-2 overflow-x-auto px-1 py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {goals.map((g, i) => {
+            const { score, team } = splitGoalLabel(g.label);
+            const active = activeGoal === i;
+            return (
+              <button
+                key={`${g.t}-${i}`}
+                type="button"
+                onClick={() => jumpTo(g.t, i)}
+                aria-label={`Zum Tor springen: ${g.label || 'Tor'} (${fmtTime(g.t)})`}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold text-white transition duration-200 [transition-timing-function:var(--ease-out)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent-light ${
+                  active
+                    ? 'border-brand-accent-light/60 bg-brand-accent-light/15'
+                    : 'border-white/10 bg-[linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.02))] hover:bg-white/[.08]'
+                }`}
+              >
+                <span aria-hidden>⚽</span>
+                <span className="tabular-nums">{fmtTime(g.t)}</span>
+                {score && (
+                  <>
+                    <span className="text-white/35" aria-hidden>·</span>
+                    <span className="tabular-nums">{score}</span>
+                  </>
+                )}
+                {team && <span className="max-w-[9rem] truncate font-semibold text-white/60">{team}</span>}
+              </button>
+            );
+          })}
+        </div>
+      )}
       {downloadUrl && (
         <div className="mt-3 flex flex-wrap justify-end">
           {hasChoice ? (
