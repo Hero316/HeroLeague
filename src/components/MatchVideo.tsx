@@ -58,12 +58,6 @@ type Video = {
 
 type GoalMark = { t: number; label: string };
 
-function fmtTime(sec: number): string {
-  const s = Math.max(0, Math.floor(sec));
-  const m = Math.floor(s / 60);
-  return `${m}:${String(s % 60).padStart(2, '0')}`;
-}
-
 // „1:0 Ninetys F.C.“ → Spielstand + Team (beides optional).
 function splitGoalLabel(label: string): { score: string; team: string } {
   const m = /^(\d{1,2}:\d{1,2})\s*(.*)$/.exec(label.replace(/^⚽\s*/, ''));
@@ -425,7 +419,7 @@ export default function MatchVideo({ matchId, className = '' }: { matchId: strin
         )}
       </div>
       {goals.length > 0 && (
-        <div className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+        <div className="mt-3 grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
           {goals.map((g, i) => {
             const { score, team } = splitGoalLabel(g.label);
             const active = activeGoal === i;
@@ -434,22 +428,16 @@ export default function MatchVideo({ matchId, className = '' }: { matchId: strin
                 key={`${g.t}-${i}`}
                 type="button"
                 onClick={() => jumpTo(g.t, i)}
-                aria-label={`Zum Tor springen: ${g.label || 'Tor'} (${fmtTime(g.t)})`}
-                className={`inline-flex min-w-0 items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-xs font-bold text-white sm:shrink-0 sm:px-3 transition duration-200 [transition-timing-function:var(--ease-out)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent-light ${
+                aria-label={`Zum Tor springen: ${g.label || 'Tor'}`}
+                className={`inline-flex min-w-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-left text-xs font-bold text-white sm:shrink-0 transition duration-200 [transition-timing-function:var(--ease-out)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent-light ${
                   active
                     ? 'border-brand-accent-light/60 bg-brand-accent-light/15'
                     : 'border-white/10 bg-[linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.02))] hover:bg-white/[.08]'
                 }`}
               >
                 <span aria-hidden>⚽</span>
-                <span className="tabular-nums">{fmtTime(g.t)}</span>
-                {score && (
-                  <>
-                    <span className="text-white/35" aria-hidden>·</span>
-                    <span className="tabular-nums">{score}</span>
-                  </>
-                )}
-                {team && <span className="min-w-0 truncate font-semibold text-white/60 sm:max-w-[9rem]">{team}</span>}
+                {score && <span className="tabular-nums">{score}</span>}
+                {team && <span className="min-w-0 break-words font-semibold text-white/70">{team}</span>}
               </button>
             );
           })}
