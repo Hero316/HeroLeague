@@ -7,7 +7,7 @@ import { requirePermission, requireMatchWrite, requireSuperadmin, getSession, ha
 import { applyRosterToMatches, type RosterTeamIn } from './_lib/roster.js';
 import { managerRequestCode, managerVerify, managerGetRoster, managerSaveRoster, adminGetManagers, adminSaveManagers, adminGetManagerConfig, adminSaveManagerConfig } from './_lib/managers.js';
 import { getStudio, saveStudio } from './_lib/studio.js';
-import { getTips, submitTip, registerRequestCode, registerVerify, adminListTippUsers, getBonus, submitBonus, adminSetBonusSolution, acceptTerms } from './_lib/tippgame.js';
+import { getTips, submitTip, registerRequestCode, registerVerify, adminListTippUsers, getBonus, submitBonus, adminSetBonusSolution, acceptTerms, getTippLocksPublic, adminSetTippLock, adminRemoveTips } from './_lib/tippgame.js';
 
 const DEFAULT_TWITCH = { channel: '', isLive: false };
 const DEFAULT_STREAMS = { active: false, field1: '', field2: '' };
@@ -1125,6 +1125,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (resource === 'tips') return getTips(req, res);
       if (resource === 'tipp-users') return adminListTippUsers(req, res);
       if (resource === 'tipp-bonus') return getBonus(req, res);
+      if (resource === 'tipp-locks') return getTippLocksPublic(req, res);
       if (resource === 'sponsor-clicks') {
         // Auswertung nur mit Recht „Partner“ (interne Analytics).
         const session = await getSession(req);
@@ -1170,6 +1171,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (resource === 'tipp-bonus') return submitBonus(req, res);
       if (resource === 'tipp-bonus-solution') return adminSetBonusSolution(req, res);
       if (resource === 'tipp-accept-terms') return acceptTerms(req, res);
+      if (resource === 'tipp-lock') return adminSetTippLock(req, res);
+      if (resource === 'tipp-remove') return adminRemoveTips(req, res);
       return saveTwitch(req, res);
     }
     return res.status(405).json({ error: 'Nicht unterstützt' });

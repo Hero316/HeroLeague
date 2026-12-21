@@ -44,7 +44,7 @@ export function mondayOpenAfter(dateStr: string): Date {
 
 // Aktuell zum Tippen OFFENER Spieltag (freigegeben & vor Tippschluss 19:00),
 // oder null. Für die Startseiten-Erinnerung.
-export function openTippMatchday(matches: Match[]): { matchday: number; seasonId: string } | null {
+export function openTippMatchday(matches: Match[], locks: TippLocks = {}): { matchday: number; seasonId: string } | null {
   const geplant = matches.filter((m) => m.status === 'geplant');
   if (geplant.length === 0) return null;
   const dateByDayAll = new Map<number, string>();
@@ -67,7 +67,9 @@ export function openTippMatchday(matches: Match[]): { matchday: number; seasonId
   }
   if (nowMs < openAt) return null; // noch nicht freigegeben
   if (nowMs >= tipDeadline(date).getTime()) return null; // schon gesperrt
-  return { matchday: day, seasonId: geplant.find((m) => m.matchday === day)?.seasonId ?? '' };
+  const seasonId = geplant.find((m) => m.matchday === day)?.seasonId ?? '';
+  if (isMatchdayLocked(locks, seasonId, day)) return null; // vom Admin gesperrt
+  return { matchday: day, seasonId };
 }
 
 // „Bereits gesehen"-Merker der Startseiten-Erinnerung (pro Saison + Spieltag),
@@ -250,6 +252,24 @@ export async function publicVoterId(voterId: string): Promise<string> {
   if (!voterId || !globalThis.crypto?.subtle) return '';
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`tipp-pub:${voterId}`));
   return 'p-' + [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 16);
+}
+
+// Vom Admin gesperrte Spieltage (übersteuern die automatische Montags-Freigabe).
+export type TippLocks = Record<string, number[]>; // seasonId -> Spieltage
+export async function fetchTippLocks(): Promise<TippLocks> {
+  try {
+    const d = await apiFetch<{ locks?: TippLocks }>('/api/twitch?resource=tipp-locks');
+    return d.locks && typeof d.locks === 'object' ? d.locks : {};
+  } catch {
+    return {};
+  }
+}
+export function isMatchdayLocked(locks: TippLocks, seasonId: string, matchday: number): boolean {
+  return (locks[seasonId] ?? []).includes(matchday);
+}
+// Admin: Spieltag sperren/freigeben (ohne seasonId = aktuelle Saison).
+export async function setTippLock(matchday: number, locked: boolean): Promise<{ ok: boolean; locks: TippLocks }> {
+  return apiFetch('/api/twitch?resource=tipp-lock', { method: 'POST', body: JSON.stringify({ matchday, locked }) });
 }
 
 export async function fetchTips(): Promise<Tip[]> {
