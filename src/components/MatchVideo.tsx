@@ -25,8 +25,11 @@ import { connectBunnyPlayer, type BunnyPlayer } from '../lib/bunnyPlayer';
 // Ein Tipp springt immer exakt auf die Markierung („magnetisch“) – anders als
 // Bunnys eigene Zeitleiste, die an die Mausposition springt. Läuft das Spiel noch
 // nicht, startet es (ggf. nach der Intro) und springt dann auf die Markierung.
+// Die Tor-Leiste bricht um (mehrzeilig), damit niemand seitlich wischen muss.
+// Tempo: 0,5× bis 2× unter dem Video; die Wahl gilt auch, wenn das Spiel erst danach startet.
 
 const SEEK_S = 5;
+const SPEEDS = [0.5, 1, 1.5, 2] as const;
 const VOLUME_STEP = 10;
 const HUD_SHOW_MS = 700;
 
@@ -94,6 +97,9 @@ export default function MatchVideo({ matchId, className = '' }: { matchId: strin
   // Tor-Sprung, der erst ausgeführt wird, sobald der Player läuft.
   const pendingSeekRef = useRef<number | null>(null);
   const [activeGoal, setActiveGoal] = useState<number | null>(null);
+  const [speed, setSpeed] = useState<number>(1);
+  const speedRef = useRef(1);
+  speedRef.current = speed;
 
   useEffect(() => {
     pickOpenRef.current = pickOpen;
@@ -144,6 +150,19 @@ export default function MatchVideo({ matchId, className = '' }: { matchId: strin
       if (++pendingTries < 40) pendingTimer = window.setTimeout(() => void runPending(), 300);
     };
     void runPending();
+
+    // Gewähltes Tempo setzen, sobald der Player antwortet.
+    let speedTimer: number | undefined;
+    let speedTries = 0;
+    const applySpeed = async () => {
+      const d = await player.get<number>('getDuration', 400);
+      if (typeof d === 'number' && Number.isFinite(d) && d > 0) {
+        if (speedRef.current !== 1) player.call('setPlaybackRate', speedRef.current);
+        return;
+      }
+      if (++speedTries < 40) speedTimer = window.setTimeout(() => void applySpeed(), 300);
+    };
+    void applySpeed();
 
     let visible = true;
     const io =
@@ -267,6 +286,7 @@ export default function MatchVideo({ matchId, className = '' }: { matchId: strin
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('blur', onWindowBlur);
       window.clearTimeout(pendingTimer);
+      window.clearTimeout(speedTimer);
       io?.disconnect();
       player.dispose();
       if (playerRef.current === player) playerRef.current = null;
@@ -317,6 +337,10 @@ export default function MatchVideo({ matchId, className = '' }: { matchId: strin
     }
     pendingSeekRef.current = t;
     if (phase === 'vorschau') setPhase(introOn ? 'intro' : 'spiel');
+  };
+  const changeSpeed = (s: number) => {
+    setSpeed(s);
+    playerRef.current?.call('setPlaybackRate', s);
   };
   const downloadClass =
     'inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/15 bg-white/[.06] px-3.5 py-2 text-xs font-bold uppercase tracking-wider text-white transition hover:bg-white/[.12] active:scale-[0.97]';
@@ -401,7 +425,7 @@ export default function MatchVideo({ matchId, className = '' }: { matchId: strin
         )}
       </div>
       {goals.length > 0 && (
-        <div className="mt-3 -mx-1 flex gap-2 overflow-x-auto px-1 py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="mt-3 flex flex-wrap gap-2">
           {goals.map((g, i) => {
             const { score, team } = splitGoalLabel(g.label);
             const active = activeGoal === i;
@@ -431,8 +455,24 @@ export default function MatchVideo({ matchId, className = '' }: { matchId: strin
           })}
         </div>
       )}
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+        <div role="group" aria-label="Tempo" className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[.04] p-1">
+          {SPEEDS.map((s) => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => changeSpeed(s)}
+              aria-pressed={speed === s}
+              className={`rounded-full px-2.5 py-1 text-xs font-bold tabular-nums transition duration-200 [transition-timing-function:var(--ease-out)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent-light ${
+                speed === s ? 'bg-white/[.14] text-white' : 'text-white/55 hover:text-white'
+              }`}
+            >
+              {String(s).replace('.', ',')}×
+            </button>
+          ))}
+        </div>
       {downloadUrl && (
-        <div className="mt-3 flex flex-wrap justify-end">
+        <div className="flex flex-wrap justify-end">
           {hasChoice ? (
             <button
               type="button"
@@ -457,6 +497,7 @@ export default function MatchVideo({ matchId, className = '' }: { matchId: strin
           )}
         </div>
       )}
+      </div>
       {hasChoice && video.cdnHost && (
         <MatchDownloadSheet
           open={pickOpen}
