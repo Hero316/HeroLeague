@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { fetchSignupConfig } from '../lib/register';
 import { fetchBookingConfig } from '../lib/booking';
+import { LightString, SnowCap, SnowDrift } from './Winter';
 
 // ===========================================================================
 // Startbild der Startseite: „DEINE KLEINFELD-LIGA" – damit jeder, der neu auf
@@ -14,10 +15,11 @@ interface Props {
   image?: string; // Hintergrundbild (später ggf. Video)
   onNavigate: (path: string) => void;
   onOpenSchedule: () => void;
+  winter?: boolean; // Lichterkette, Schneehaube und Schneewehe
   children?: React.ReactNode; // z. B. der Countdown – sitzt im Verlauf unten
 }
 
-export default function HomeIntro({ image, onNavigate, onOpenSchedule, children }: Props) {
+export default function HomeIntro({ image, onNavigate, onOpenSchedule, winter = false, children }: Props) {
   const heroRef = useRef<HTMLElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -108,8 +110,7 @@ export default function HomeIntro({ image, onNavigate, onOpenSchedule, children 
             src={image || '/assets/home-hero.webp'}
             alt=""
             fetchPriority="high"
-            className="w-full h-full object-cover"
-            style={{ objectPosition: '50% 20%' }}
+            className="w-full h-full object-cover object-[69%_20%] sm:object-[50%_20%]"
             onError={(e) => {
               (e.currentTarget as HTMLImageElement).src = '/assets/hero-stadium.webp';
             }}
@@ -128,7 +129,7 @@ export default function HomeIntro({ image, onNavigate, onOpenSchedule, children 
         }}
       />
 
-      <div ref={topRef} className="hl-intro-top relative z-[2] max-w-[1320px] xl:max-w-[1600px] 2xl:max-w-[1780px] mx-auto px-4 sm:px-10 pt-[clamp(72px,12vw,168px)] pb-[clamp(14px,2.6vw,32px)]">
+      <div ref={topRef} className="hl-intro-top relative z-[2] flex flex-col justify-end min-h-[66svh] sm:min-h-[72svh] max-w-[1320px] xl:max-w-[1600px] 2xl:max-w-[1780px] mx-auto px-4 sm:px-10 pt-[clamp(72px,12vw,168px)] pb-[clamp(14px,2.6vw,32px)]">
         <div ref={boxRef} className="w-full">
           <h1
             ref={titleRef}
@@ -149,13 +150,17 @@ export default function HomeIntro({ image, onNavigate, onOpenSchedule, children 
             </span>
           </h1>
         </div>
+        <p className="hl-intro-actions mt-4 sm:mt-5 font-display font-black uppercase leading-[1.02] text-white text-[clamp(22px,6.2vw,30px)] sm:text-[34px] lg:text-[42px] [text-shadow:0_4px_24px_rgba(0,0,0,.6)]">
+          Sonntagabends im Soccer Center VS
+        </p>
         <div className="hl-intro-actions mt-5 sm:mt-7 flex flex-wrap gap-2.5 sm:gap-3">
           {joinPath && (
             <button
               type="button"
               onClick={() => onNavigate(joinPath)}
-              className="inline-flex items-center gap-2 px-5 py-3 sm:px-6 sm:py-[15px] rounded-[11px] sm:rounded-[13px] bg-brand-accent-light text-[#062018] font-sans font-extrabold text-xs sm:text-sm tracking-wider uppercase shadow-[0_10px_30px_rgba(34,223,201,.32)] transition-[transform,box-shadow] duration-150 hover:-translate-y-0.5 hover:shadow-[0_16px_42px_rgba(34,223,201,.45)] active:scale-[.97] cursor-pointer"
+              className="relative inline-flex items-center gap-2 px-5 py-3 sm:px-6 sm:py-[15px] rounded-[11px] sm:rounded-[13px] bg-brand-accent-light text-[#062018] font-sans font-extrabold text-xs sm:text-sm tracking-wider uppercase shadow-[0_10px_30px_rgba(34,223,201,.32)] transition-[transform,box-shadow] duration-150 hover:-translate-y-0.5 hover:shadow-[0_16px_42px_rgba(34,223,201,.45)] active:scale-[.97] cursor-pointer"
             >
+              {winter && <SnowCap className="left-1 -top-[7px] w-[calc(100%-8px)] h-[14px]" />}
               Jetzt dabei sein <span aria-hidden="true">→</span>
             </button>
           )}
@@ -170,6 +175,8 @@ export default function HomeIntro({ image, onNavigate, onOpenSchedule, children 
       </div>
 
       {children && <div className="relative z-[2]">{children}</div>}
+      {winter && <LightString />}
+      {winter && <SnowDrift />}
     </header>
   );
 }
