@@ -42,7 +42,7 @@ export function ShowHeader({ cfg }: { cfg: TicketConfig }) {
         {cfg.title}
       </motion.h1>
       {cfg.highlight && (
-        <motion.div {...rise(0.18)} className="mt-2 font-display font-black uppercase leading-[.9] tracking-tight text-[clamp(2.3rem,12.5vw,4.2rem)]" style={{ color: 'var(--tk)' }}>
+        <motion.div {...rise(0.18)} className="mt-2 font-display font-black uppercase leading-[.9] tracking-tight text-[clamp(2.3rem,12.5vw,4.2rem)] text-balance" style={{ color: 'var(--tk)' }}>
           {cfg.highlight}
         </motion.div>
       )}
@@ -69,14 +69,11 @@ function Front({ cfg, name, quantity, code, stamped }: TicketFace & { stamped?: 
         <div className="min-w-0">
           <div className="font-display font-black uppercase leading-[.84] tracking-tight text-[clamp(1.9rem,10vw,3.3rem)] truncate pr-1">{cfg.title}</div>
           {cfg.highlight && (
-            <div className="mt-[3%] flex items-center gap-2 font-display font-black uppercase leading-none text-[clamp(.95rem,4.6vw,1.4rem)]">
-              {cfg.highlight}
-              {/* Name geschwärzt – wer kommt, verrät das Ticket nicht. */}
-              <span aria-hidden="true" className="hl-gt-secret h-[1em] flex-1 max-w-[46%]" />
-            </div>
+            <div className="mt-[3%] truncate font-display font-black uppercase leading-none text-[clamp(1rem,5.2vw,1.55rem)]">{cfg.highlight}</div>
           )}
         </div>
         <div className="min-w-0">
+          <div className="font-sans font-semibold leading-tight text-[clamp(.68rem,2.9vw,.8rem)]">Ticket für</div>
           <div className={`truncate font-sans font-bold leading-tight ${name.length > 20 ? 'text-[clamp(.82rem,3.7vw,1.1rem)]' : 'text-[clamp(1rem,4.6vw,1.35rem)]'} ${name ? '' : 'opacity-45'}`}>{name || 'Dein Name'}</div>
           <div className="mt-0.5 truncate font-sans font-semibold leading-tight text-[clamp(.7rem,3vw,.85rem)]">
             {code ? <span className="font-mono font-bold tracking-[.08em]">{code}</span> : cfg.dateLabel}

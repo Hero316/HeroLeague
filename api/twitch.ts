@@ -298,6 +298,8 @@ const saveCountdown = requirePermission('homepage')(async (req: VercelRequest, r
     title: typeof b.title === 'string' ? b.title.trim().slice(0, 60) : DEFAULT_COUNTDOWN.title,
     // Kleine Zeile über den Zahlen (leer = gleicher Text wie das große Wort dahinter).
     kicker: str(b.kicker, 60),
+    // Großes, halb durchsichtiges Wort hinter den Zahlen (leer = keins).
+    backdrop: str(b.backdrop, 24),
     // Opening Night: goldene Farbwelt + Anmelde-Taste direkt unter dem Timer.
     gold: Boolean(b.gold),
     ctaLabel: str(b.ctaLabel, 40),
