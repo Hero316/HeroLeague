@@ -3,13 +3,13 @@ import { motion, AnimatePresence } from 'motion/react';
 import {
   Ticket as TicketIcon, Trash2, Settings2, Save, Loader2, RefreshCw, Download,
   CheckCircle2, Circle, CircleDot, Users, Heart, ShieldCheck, ChevronRight, X, Mail, Search,
-  CalendarDays, Plus, Wand2,
+  CalendarDays, Plus, Wand2, ScanLine, Copy,
 } from 'lucide-react';
 import { ModalPortal } from './ui';
 import { useBackClose } from '../lib/backStack';
 import { usePolling } from '../lib/usePolling';
 import {
-  ticketAdminList, ticketAdminArrived, ticketAdminDelete, ticketAdminSave, ticketAdminMatchdays, ticketAdminDeleteEvent,
+  ticketAdminList, ticketAdminArrived, ticketAdminDelete, ticketAdminSave, ticketAdminMatchdays, ticketAdminDeleteEvent, ticketAdminScanner,
   type TicketAdminData, type TicketAdminConfig, type TicketRow, type TicketMatchdayOption,
 } from '../lib/register';
 
@@ -453,7 +453,7 @@ export default function TicketAdmin() {
         ))}
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <button onClick={() => load()} className="flex items-center gap-1.5 text-[12px] font-bold text-hl-mute hover:text-white cursor-pointer px-3 py-2 rounded-xl bg-white/[.04]"><RefreshCw className="w-3.5 h-3.5" /> Aktualisieren</button>
         {selfCheckinOn && (
           <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-300">
@@ -463,6 +463,8 @@ export default function TicketAdmin() {
         {confirmedRows.length > 0 && <button onClick={exportCsv} className="flex items-center gap-1.5 text-[12px] font-bold text-hl-mute hover:text-white cursor-pointer px-3 py-2 rounded-xl bg-white/[.04]"><Download className="w-3.5 h-3.5" /> CSV</button>}
         <button onClick={() => setShowConfig((v) => !v)} className={`ml-auto flex items-center gap-1.5 text-[12px] font-bold cursor-pointer px-3 py-2 rounded-xl ${showConfig ? 'text-[#ff7ac4] bg-[#E6238E]/10' : 'text-hl-mute bg-white/[.04] hover:text-white'}`}><Settings2 className="w-3.5 h-3.5" /> Einstellungen</button>
       </div>
+
+      {cfg && <ScannerLink key={cfg.eventKey} eventKey={cfg.eventKey} />}
 
       <AnimatePresence>
         {showConfig && cfg && (
@@ -738,6 +740,39 @@ export default function TicketAdmin() {
           />
         )}
       </AnimatePresence>
+    </div>
+  );
+}
+
+// Einlass-Scanner: selbst öffnen oder den Link an Helfer geben. Der Link braucht
+// kein Login und zeigt nur Tickets dieser Veranstaltung.
+function ScannerLink({ eventKey }: { eventKey: string }) {
+  const [link, setLink] = useState('');
+  const [copied, setCopied] = useState(false);
+  const load = (renew: boolean) =>
+    ticketAdminScanner(eventKey, renew)
+      .then((r) => { setCopied(false); setLink(`${window.location.origin}/scanner#e=${encodeURIComponent(eventKey)}&k=${r.key}`); })
+      .catch(() => window.alert('Scanner-Link konnte nicht geladen werden.'));
+  const copy = () => navigator.clipboard.writeText(link).then(() => setCopied(true)).catch(() => window.prompt('Link kopieren:', link));
+  const renew = () => { if (window.confirm('Neuen Link erzeugen? Der alte funktioniert dann bei allen Helfern sofort nicht mehr.')) void load(true); };
+  const btn = 'flex-1 min-w-[130px] flex items-center justify-center gap-2 rounded-xl px-3 py-3 text-[14px] font-bold cursor-pointer';
+  if (!link) {
+    return (
+      <button type="button" onClick={() => load(false)} className="w-full flex items-center justify-center gap-2 rounded-2xl py-3.5 text-[15px] font-bold text-white bg-white/[.07] hover:bg-white/[.11] cursor-pointer">
+        <ScanLine className="w-5 h-5 text-hl-gold" /> Einlass-Scanner
+      </button>
+    );
+  }
+  return (
+    <div className="hl-card rounded-2xl p-4">
+      <div className="flex flex-wrap gap-2">
+        <a href={link} target="_blank" rel="noopener noreferrer" className={`${btn} bg-hl-gold text-black`}><ScanLine className="w-4 h-4" /> Scanner öffnen</a>
+        <button type="button" onClick={copy} className={`${btn} bg-white/10 text-white`}><Copy className="w-4 h-4" /> {copied ? 'Kopiert' : 'Link für Helfer'}</button>
+      </div>
+      <p className="mt-3 text-[13px] text-hl-mute leading-snug">
+        Wer den Link hat, kann Tickets dieser Veranstaltung prüfen und einlassen, ohne Zugang zum Backoffice.{' '}
+        <button type="button" onClick={renew} className="font-bold text-white underline cursor-pointer">Link erneuern</button>
+      </p>
     </div>
   );
 }

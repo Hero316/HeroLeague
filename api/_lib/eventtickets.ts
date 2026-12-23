@@ -4,7 +4,7 @@
 // Wegwerf-Mail-Sperre, optional Turnstile. Bezahlen ist bewusst getrennt:
 // optionaler Spendenlink in der Bestätigungs-Mail (kostenlos bleibt kostenlos).
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { randomUUID, randomInt } from 'node:crypto';
+import { randomBytes, randomUUID, randomInt, timingSafeEqual } from 'node:crypto';
 import { sql, getTeams } from './db.js';
 import { getSession, hasPermission } from './auth.js';
 import { badRequest } from './validate.js';
@@ -12,6 +12,7 @@ import {
   checkCode, clientIp, codeBlock, isDisposableEmail, isEmail, issueCode, mailButton,
   normEmail, sendBrandedMail, tooManyAttempts, verifyTurnstile,
 } from './publicforms.js';
+import { qrPng } from './qr.js';
 
 const PURPOSE_PREFIX = 'event-ticket:';
 const FROM = 'Hero League – Tickets <tickets@hero-league.de>';
@@ -85,7 +86,7 @@ const MEDIA_NOTICE =
   'Social-Media-Kanälen veröffentlicht werden. Zuschauer können außerdem im Livestream zu sehen sein.';
 
 // Steht in der Bestätigungs-Mail, wenn die Ticketkontrolle eingeschaltet ist.
-const CHECK_NOTICE = 'Bitte halte deinen Ticket-Code bereit.';
+const CHECK_NOTICE = 'Bitte halte deinen QR-Code bereit.';
 
 const DEFAULT_DONATION_TITLE = 'Kurze Bitte 💚';
 const DEFAULT_DONATION_TEXT =
@@ -551,8 +552,11 @@ async function confirm(req: VercelRequest, res: VercelResponse) {
       layout: {
         preheader: `Dein Ticket-Code: ${code}`,
         heading: 'Dein Ticket ist bestätigt! 🎟️', accent: cfg.accent, accentDark: cfg.accentDark,
-        intro: `Wir sehen uns ${cfg.show ? 'bei' : 'beim'} „${cfg.title}" am ${cfg.dateLabel}${cfg.locationLabel ? ` · ${cfg.locationLabel}` : ''}. Zeig diesen Code am Einlass:`,
-        bodyHtml: `${codeBlock(code, cfg.accent)}
+        intro: `Wir sehen uns ${cfg.show ? 'bei' : 'beim'} „${cfg.title}" am ${cfg.dateLabel}${cfg.locationLabel ? ` · ${cfg.locationLabel}` : ''}. Zeig diesen QR-Code am Einlass:`,
+        bodyHtml: `<div style="text-align:center;">
+            <img src="cid:ticket-qr" width="230" height="230" alt="QR-Code ${code}" style="display:block;margin:0 auto;width:230px;height:230px;border:1px solid #e2ecea;border-radius:14px;" />
+            <div style="font-family:'Courier New',monospace;font-size:20px;font-weight:700;letter-spacing:3px;color:#1b2624;margin-top:10px;">${code}</div>
+          </div>
           <p style="font-family:Arial,Helvetica,sans-serif;color:#3a4441;font-size:14px;line-height:1.6;margin:16px 0 0;text-align:center;">
             Gültig für <strong>${row.quantity} Person${row.quantity === 1 ? '' : 'en'}</strong>${
               row.block ? `<br/>Einlass: <strong>${blockLabel(cfg, row.block)}</strong>` : ''
@@ -567,6 +571,7 @@ async function confirm(req: VercelRequest, res: VercelResponse) {
           </div>`,
         footnote: 'Bitte diese E-Mail am Einlass bereithalten.',
       },
+      attachments: [{ filename: 'ticket-qr.png', content: qrPng(code).toString('base64'), content_id: 'ticket-qr' }],
       text: `Ticket bestätigt für „${cfg.title}" (${cfg.dateLabel}).\nCode: ${code}\nGültig für ${row.quantity} Person(en).${row.block ? `\nEinlass: ${blockLabel(cfg, row.block)}` : ''}${cfg.admission ? `\nEinlass ab ${cfg.admission} Uhr` : ''}${cfg.ticketCheck ? `\nTicketkontrolle am Eingang: ${CHECK_NOTICE}` : ''}\n\nHinweis: ${MEDIA_NOTICE}${cfg.donationUrl ? `\n\nFreiwillig unterstützen: ${cfg.donationUrl}` : ''}`,
     });
   } catch { /* Mail optional */ }
@@ -634,6 +639,107 @@ async function selfCheckin(req: VercelRequest, res: VercelResponse) {
   const upd = await sql`UPDATE event_tickets SET arrived = ${n}, checked_in = true, updated_at = now()
     WHERE id = ${row.id} RETURNING arrived`;
   return res.json({ ok: true, arrived: Number(upd[0]?.arrived ?? n), quantity: row.quantity, code: row.code });
+}
+
+// --- Einlass-Scanner --------------------------------------------------------
+// Helfer am Eingang öffnen einen Link mit geheimem Schlüssel (je Veranstaltung,
+// aus dem Backend) – kein Login, kein Zugriff aufs Backoffice. Sie sehen nur
+// Name, Personenzahl und Einlass-Stand zu einem konkreten Code. Der Schlüssel
+// gilt bis zum Tag nach der Veranstaltung und ist jederzeit erneuerbar.
+const SCANNER_SETTING = 'event_ticket_scanners'; // { [eventKey]: Schlüssel }
+const SCANNER_GRACE_MS = 36 * 60 * 60 * 1000;
+
+async function scannerAccess(req: VercelRequest, res: VercelResponse): Promise<TicketConfig | null> {
+  const eventKey = clamp(req.body?.eventKey, 60);
+  const given = Buffer.from(clamp(req.body?.key, 80));
+  const cfg = eventKey ? await getEvent(eventKey) : null;
+  if (cfg && given.length > 0) {
+    const rows = await sql`SELECT value ->> ${eventKey}::text AS key FROM settings WHERE key = ${SCANNER_SETTING}`;
+    const want = Buffer.from(String(rows[0]?.key ?? ''));
+    const start = berlinTime(cfg.startsAt || '');
+    const expired = Number.isFinite(start) && Date.now() > start + SCANNER_GRACE_MS;
+    if (want.length > 0 && want.length === given.length && timingSafeEqual(want, given)) {
+      if (!expired) return cfg;
+      res.status(403).json({ error: 'Diese Veranstaltung ist vorbei.' });
+      return null;
+    }
+  }
+  if (await tooManyAttempts('ticket-scanner', clientIp(req), 20, 10)) {
+    res.status(429).json({ error: 'Zu viele Versuche. Bitte kurz warten.' });
+    return null;
+  }
+  res.status(403).json({ error: 'Dieser Scanner-Link gilt nicht mehr. Hol dir einen neuen.' });
+  return null;
+}
+
+async function scanStats(eventKey: string) {
+  const rows = await sql`SELECT COALESCE(SUM(quantity), 0)::int AS sold,
+      COALESCE(SUM(COALESCE(arrived, CASE WHEN checked_in THEN quantity ELSE 0 END)), 0)::int AS inside
+    FROM event_tickets WHERE event_key = ${eventKey} AND status = 'confirmed'`;
+  return { sold: Number(rows[0]?.sold || 0), inside: Number(rows[0]?.inside || 0) };
+}
+
+async function scanFind(code: string) {
+  const rows = await sql`SELECT id, event_key AS "eventKey", name, quantity, code, block, updated_at AS "updatedAt",
+      COALESCE(arrived, CASE WHEN checked_in THEN quantity ELSE 0 END)::int AS arrived
+    FROM event_tickets WHERE status = 'confirmed' AND code = ${code}`;
+  return rows;
+}
+const scanTicket = (cfg: TicketConfig, r: Record<string, unknown>) => ({
+  code: String(r.code), name: String(r.name || 'Ohne Namen'), quantity: Number(r.quantity), arrived: Number(r.arrived),
+  blockLabel: blockLabel(cfg, String(r.block || '')), lastAt: Number(r.arrived) > 0 ? r.updatedAt : null,
+});
+const scanCode = (req: VercelRequest) => clamp(req.body?.code, 20).toUpperCase();
+
+async function scanInfo(req: VercelRequest, res: VercelResponse) {
+  const cfg = await scannerAccess(req, res);
+  if (!cfg) return;
+  return res.json({ title: cfg.title, ...(await scanStats(cfg.eventKey)) });
+}
+
+async function scanLookup(req: VercelRequest, res: VercelResponse) {
+  const cfg = await scannerAccess(req, res);
+  if (!cfg) return;
+  const [rows, stats] = await Promise.all([scanFind(scanCode(req)), scanStats(cfg.eventKey)]);
+  const mine = rows.find((r) => r.eventKey === cfg.eventKey);
+  if (mine) return res.json({ ticket: scanTicket(cfg, mine), stats });
+  const other = rows[0] ? await getEvent(String(rows[0].eventKey)) : null;
+  return res.json({ ticket: null, otherEvent: rows[0] ? other?.title || 'einer anderen Veranstaltung' : undefined, stats });
+}
+
+// `expected` = Stand, den der Scanner angezeigt hat. Hat inzwischen ein zweiter
+// Scanner gebucht, wird NICHT überschrieben, sondern der neue Stand gezeigt.
+async function scanCheckin(req: VercelRequest, res: VercelResponse) {
+  const cfg = await scannerAccess(req, res);
+  if (!cfg) return;
+  const total = clampInt(req.body?.arrived, 0, 1000);
+  const expected = clampInt(req.body?.expected, 0, 1000);
+  if (total === null || expected === null) return badRequest(res, 'Personenzahl fehlt.');
+  const code = scanCode(req);
+  const upd = await sql`UPDATE event_tickets
+    SET arrived = ${total}, checked_in = ${total > 0}, updated_at = now()
+    WHERE event_key = ${cfg.eventKey} AND status = 'confirmed' AND code = ${code} AND quantity >= ${total}
+      AND COALESCE(arrived, CASE WHEN checked_in THEN quantity ELSE 0 END) = ${expected}
+    RETURNING id`;
+  const [rows, stats] = await Promise.all([scanFind(code), scanStats(cfg.eventKey)]);
+  const mine = rows.find((r) => r.eventKey === cfg.eventKey);
+  if (!mine) return res.status(404).json({ error: 'Dieses Ticket gibt es nicht mehr.' });
+  return res.json({ ok: upd.length > 0, ticket: scanTicket(cfg, mine), stats });
+}
+
+// Schlüssel für den Helfer-Link holen (legt ihn beim ersten Mal an) oder mit
+// `renew` erneuern – der alte Link ist dann sofort ungültig.
+async function adminScanner(req: VercelRequest, res: VercelResponse) {
+  const eventKey = clamp(req.body?.eventKey, 60);
+  if (!eventKey || !(await getEvent(eventKey))) return res.status(404).json({ error: 'Unbekannte Veranstaltung.' });
+  const fresh = randomBytes(18).toString('base64url');
+  const renew = req.body?.renew === true;
+  const rows = await sql`INSERT INTO settings (key, value) VALUES (${SCANNER_SETTING}, jsonb_build_object(${eventKey}::text, ${fresh}::text))
+    ON CONFLICT (key) DO UPDATE SET value = CASE
+      WHEN ${renew}::boolean OR NOT jsonb_exists(settings.value, ${eventKey}::text) THEN settings.value || EXCLUDED.value
+      ELSE settings.value END
+    RETURNING value ->> ${eventKey}::text AS key`;
+  return res.json({ key: String(rows[0]?.key ?? '') });
 }
 
 // --- Admin ------------------------------------------------------------------
@@ -735,6 +841,7 @@ async function adminDeleteEvent(req: VercelRequest, res: VercelResponse) {
   const events = prev.events.filter((e) => e.eventKey !== key);
   await sql`INSERT INTO settings (key, value) VALUES ('event_tickets', ${JSON.stringify({ events })}::jsonb)
     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
+  await sql`UPDATE settings SET value = value - ${key}::text WHERE key = ${SCANNER_SETTING}`;
   const del = await sql`DELETE FROM event_tickets WHERE event_key = ${key} RETURNING 1`;
   return res.json({ ok: true, deletedTickets: del.length, events });
 }
@@ -835,10 +942,15 @@ export async function eventTickets(req: VercelRequest, res: VercelResponse) {
   if (req.method === 'POST' && action === 'self-lookup') return selfLookup(req, res);
   if (req.method === 'POST' && action === 'self-checkin') return selfCheckin(req, res);
 
+  if (req.method === 'POST' && action === 'scan-info') return scanInfo(req, res);
+  if (req.method === 'POST' && action === 'scan-lookup') return scanLookup(req, res);
+  if (req.method === 'POST' && action === 'scan-checkin') return scanCheckin(req, res);
+
   if (action.startsWith('admin')) {
     if (!(await requireSuper(req, res))) return;
     if (req.method === 'GET' && action === 'admin-list') return adminList(req, res);
     if (req.method === 'POST' && action === 'admin-checkin') return adminCheckin(req, res);
+    if (req.method === 'POST' && action === 'admin-scanner') return adminScanner(req, res);
     if (req.method === 'POST' && action === 'admin-delete') return adminDelete(req, res);
     if (req.method === 'POST' && action === 'admin-config') return adminSaveConfig(req, res);
     if (req.method === 'GET' && action === 'admin-matchdays') return adminMatchdays(req, res);

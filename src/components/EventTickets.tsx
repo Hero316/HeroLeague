@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { useBackClose } from '../lib/backStack';
 import { TeamLogoImg } from './ui';
+import { QrCode } from './QrCode';
 import { LiveTicket, ShowDone, ShowHeader, StageLights } from './TicketShow';
 import {
   fetchTicketConfig, requestTicketCode, confirmTicket, useTurnstile, type TicketConfig, type TicketBlockPublic,
@@ -376,7 +377,7 @@ export default function EventTickets({
                     {cfg.ticketCheck && (
                       <div className="flex items-start gap-3 rounded-2xl border px-4 py-3.5" style={{ borderColor: `${accent}73`, background: `${accent}14` }}>
                         <ScanLine className="w-5 h-5 shrink-0 mt-0.5" style={{ color: accent }} />
-                        <p className="text-[14px] text-hl-text leading-snug"><b className="text-white">Ticketkontrolle am Eingang.</b> Halte deinen Ticket-Code bereit, du bekommst ihn gleich per E-Mail.</p>
+                        <p className="text-[14px] text-hl-text leading-snug"><b className="text-white">Ticketkontrolle am Eingang.</b> Halte deinen QR-Code bereit, du bekommst ihn gleich per E-Mail.</p>
                       </div>
                     )}
                     {cfg.turnstileSiteKey && <div ref={turnstile.ref} className="flex justify-center" />}
@@ -427,9 +428,9 @@ export default function EventTickets({
                 )}
 
                 <div className="hl-card rounded-2xl p-5">
-                  <div className="text-[11px] font-mono uppercase tracking-wider text-hl-dim mb-1.5">Dein Ticket-Code</div>
-                  <div className="font-mono font-black text-3xl tracking-[.2em] text-white">{result.code}</div>
-                  <div className="text-[12px] text-hl-faint mt-2">Zeig diesen Code am Einlass.</div>
+                  <QrCode text={result.code} className="mx-auto w-[210px]" />
+                  <div className="mt-3 font-mono font-bold text-[18px] tracking-[.14em] text-white">{result.code}</div>
+                  <div className="text-[14px] text-hl-soft mt-1">Zeig diesen QR-Code am Einlass.</div>
                 </div>
 
                 {doneFooter}

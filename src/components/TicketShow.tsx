@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { animate, motion, useMotionValue, useReducedMotion, useSpring } from 'motion/react';
 import { CalendarDays, DoorOpen, MapPin } from 'lucide-react';
 import type { TicketConfig } from '../lib/register';
+import { QrCode } from './QrCode';
 
 // ===========================================================================
 // Besondere Ticketseite (im Backend: „Besondere Ticketseite", z. B. Final Night).
@@ -224,13 +225,13 @@ export function ShowDone({ cfg, name, quantity, code, blockLabel, children }: Ti
         {first ? `Bis bald, ${first}. ` : ''}Dein Ticket ist auch per E-Mail unterwegs.
       </motion.p>
       <motion.div {...at(2.25)} className="mt-6 hl-card rounded-2xl p-5">
-        <div className="text-[13px] text-hl-mute">Dein Ticket-Code</div>
-        <div className="mt-1 font-mono font-black text-[clamp(1.6rem,8.4vw,2.1rem)] tracking-[.14em]" style={{ color: 'var(--tk)' }}>{code}</div>
+        <QrCode text={code} className="mx-auto w-[210px]" />
+        <div className="mt-3 font-mono font-bold text-[18px] tracking-[.14em]" style={{ color: 'var(--tk)' }}>{code}</div>
         <div className="mt-2 text-[14px] text-hl-text leading-relaxed">
           {cfg.dateLabel}
           {blockLabel ? <><br />{blockLabel}</> : null}
           {cfg.admission && <><br />Einlass ab {cfg.admission} Uhr</>}
-          {cfg.ticketCheck && <><br />Ticketkontrolle am Eingang: Code bereithalten.</>}
+          {cfg.ticketCheck && <><br />Ticketkontrolle am Eingang: QR-Code bereithalten.</>}
         </div>
       </motion.div>
       <motion.div {...at(2.4)} className="mt-5 space-y-5">{children}</motion.div>

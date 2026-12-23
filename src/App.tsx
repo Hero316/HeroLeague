@@ -62,6 +62,7 @@ import { isWinter } from './lib/winter';
 import HomeMatchRow from './components/HomeMatchRow';
 const EventTickets = lazyPage(() => import('./components/EventTickets'));
 const SelfCheckin = lazyPage(() => import('./components/SelfCheckin'));
+const TicketScanner = lazyPage(() => import('./components/TicketScanner'));
 const ManagerKader = lazyPage(() => import('./components/ManagerKader'));
 const SignupAdmin = lazyPage(() => import('./components/SignupAdmin'));
 const TicketAdmin = lazyPage(() => import('./components/TicketAdmin'));
@@ -1508,6 +1509,9 @@ export default function App() {
   if (currentPath.startsWith('/kader') || currentPath.startsWith('/manager')) {
     return <ManagerKader onNavigate={navigateTo} />;
   }
+
+  // ROUTE: /scanner – Einlass-Scanner für Helfer (Link mit Schlüssel aus dem Backoffice).
+  if (currentPath.startsWith('/scanner')) return <TicketScanner />;
 
   // ROUTE: /einchecken (auch /checkin) – Selbst-Check-in am Eingang über den
   // QR-Code auf dem Plakat. Optional ?e=<eventKey>; sonst die eine Veranstaltung,
