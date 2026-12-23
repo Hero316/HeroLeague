@@ -314,6 +314,30 @@ const saveCountdown = requirePermission('homepage')(async (req: VercelRequest, r
   return res.json(cfg);
 });
 
+// YouTube-Video auf der Startseite speichern. Nur echte YouTube-Video-Links.
+const DEFAULT_HOME_VIDEO = { active: false, url: '', kicker: '', title: '', text: '' };
+const YT_VIDEO_LINK = /^https?:\/\/((www\.|m\.)?youtube\.com\/(watch\?([^#]*&)?v=|shorts\/|embed\/)|youtu\.be\/)[\w-]{11}(?![\w-])/i;
+const saveHomeVideo = requirePermission('homepage')(async (req: VercelRequest, res: VercelResponse) => {
+  const b = req.body ?? {};
+  const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+  const cfg = {
+    active: Boolean(b.active),
+    url: normalizeUrl(b.url).slice(0, 300),
+    kicker: str(b.kicker, 60),
+    title: str(b.title, 60),
+    text: str(b.text, 240),
+  };
+  if (cfg.url && !YT_VIDEO_LINK.test(cfg.url)) return res.status(400).json({ error: 'Das ist kein YouTube-Video-Link.' });
+  if (cfg.active && !cfg.url) return res.status(400).json({ error: 'Bitte erst einen YouTube-Link einfügen.' });
+
+  await sql`
+    INSERT INTO settings (key, value) VALUES ('home-video', ${JSON.stringify(cfg)}::jsonb)
+    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
+  `;
+
+  return res.json(cfg);
+});
+
 // News-Liste säubern: nur Einträge mit Text übernehmen, jeweils gekürzt.
 function normalizeNews(body: unknown) {
   const b = (body ?? {}) as Record<string, unknown>;
@@ -1109,6 +1133,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const rows = await sql`SELECT value FROM settings WHERE key = 'countdown'`;
         return res.json({ ...DEFAULT_COUNTDOWN, ...(rows[0]?.value ?? {}) });
       }
+      if (resource === 'home-video') {
+        const rows = await sql`SELECT value FROM settings WHERE key = 'home-video'`;
+        const cfg = { ...DEFAULT_HOME_VIDEO, ...(rows[0]?.value ?? {}) };
+        // Ausgeschaltet: der Link (evtl. noch nicht veröffentlicht) bleibt intern.
+        if (!cfg.active && !hasPermission(await getSession(req), 'homepage')) return res.json(DEFAULT_HOME_VIDEO);
+        return res.json(cfg);
+      }
       if (resource === 'news') {
         const rows = await sql`SELECT value FROM settings WHERE key = 'news'`;
         return res.json(rows[0]?.value ? normalizeNews(rows[0].value) : DEFAULT_NEWS);
@@ -1156,6 +1187,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (resource === 'highlights') return saveHighlights(req, res);
       if (resource === 'hero') return saveHero(req, res);
       if (resource === 'countdown') return saveCountdown(req, res);
+      if (resource === 'home-video') return saveHomeVideo(req, res);
       if (resource === 'news') return saveNews(req, res);
       if (resource === 'roster') return saveRoster(req, res);
       if (resource === 'manager-code') return managerRequestCode(req, res);

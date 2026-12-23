@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePolling } from './lib/usePolling';
 import { fetchTicketConfig } from './lib/register';
-import { Absence, BestPlayer, Goalkeeper, Match, PlayerStat, Scorer, Season, SessionUser, Team, ActiveTab, EventArchive, HighlightsConfig, HeroImages, CountdownConfig, NewsItem, RosterMap, EveningRoster, PlayerOfMonth, MatchPlayerStat, ScoringConfig, StreamsConfig, RefereeMatchPatch } from './types';
+import { Absence, BestPlayer, Goalkeeper, Match, PlayerStat, Scorer, Season, SessionUser, Team, ActiveTab, EventArchive, HighlightsConfig, HeroImages, CountdownConfig, HomeVideoConfig, NewsItem, RosterMap, EveningRoster, PlayerOfMonth, MatchPlayerStat, ScoringConfig, StreamsConfig, RefereeMatchPatch } from './types';
 import { apiFetch, setUnauthorizedHandler } from './lib/api';
 import { fetchPublicStats, fetchEventStats, fetchScoring, saveEventMatch, saveEventAttendance, FEATURE_STARTING_FIVE, FEATURE_TEAMS_OF_SEASON } from './lib/stats';
 import { eventTeamsAsTeams, eventMatchesAsMatches, eventPlayers } from './lib/eventView';
@@ -42,6 +42,7 @@ const LegalPage = lazyPage(() => import('./components/LegalPage'));
 import PageBackground from './components/PageBackground';
 import MobileDock from './components/MobileDock';
 import Countdown from './components/Countdown';
+import HomeVideo from './components/HomeVideo';
 import EventPage, { EventTab } from './components/EventPage';
 import EventBanner from './components/EventBanner';
 const SeasonSignup = lazyPage(() => import('./components/SeasonSignup'));
@@ -382,6 +383,14 @@ export default function App() {
       .catch(() => {
         /* nicht konfiguriert – Countdown bleibt aus */
       });
+  }, []);
+
+  // YouTube-Video der Startseite (unkritisch – Fallback: aus)
+  const [homeVideo, setHomeVideo] = useState<HomeVideoConfig | null>(null);
+  useEffect(() => {
+    apiFetch<HomeVideoConfig>('/api/twitch?resource=home-video')
+      .then(setHomeVideo)
+      .catch(() => { /* nicht konfiguriert – Abschnitt bleibt aus */ });
   }, []);
 
   // Ticket-Stand der mit dem Countdown verknüpften Zuschauer-Anmeldung
@@ -2378,6 +2387,17 @@ export default function App() {
           </HomeIntro>
           {/* Wer wir sind: Teams, Spiele, Tore und alle Wappen */}
           <HomeNumbers teams={currentSeasonTeams} matches={currentSeasonMatches} onSelectTeam={openTeamDetail} />
+          {/* Großes YouTube-Video (Backoffice → Startseite) */}
+          {homeVideo?.active && (
+            <HomeVideo
+              config={homeVideo}
+              onTickets={
+                shownCountdown.active && shownCountdown.ctaLabel && shownCountdown.ctaTicketKey && (countdownTickets?.remaining ?? 0) > 0
+                  ? () => navigateTo(`/tickets/${encodeURIComponent(shownCountdown.ctaTicketKey!)}`)
+                  : undefined
+              }
+            />
+          )}
           {/* 2. Spieler & Torwart des Spieltages als eigener Abschnitt */}
           {/* Abschnitte darunter blenden beim Reinscrollen sanft ein (Hero nur per
               Opacity – dort sitzt Glas/Unschärfe, die ein Transform auf Safari stört). */}

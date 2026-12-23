@@ -202,6 +202,16 @@ function Datenschutz() {
         wenn du den Link anklickst und Twitch aufrufst, gelten die Datenschutzbestimmungen von Twitch.
       </P>
 
+      <H>YouTube-Videos</H>
+      <P>
+        Auf einigen Seiten (z. B. der Startseite) binden wir Videos von YouTube ein. Anbieter ist die Google Ireland
+        Limited, Gordon House, Barrow Street, Dublin 4, Irland. Wir nutzen den erweiterten Datenschutzmodus
+        (youtube-nocookie.com). Sobald ein Video-Abschnitt geladen wird, wird eine Verbindung zu Servern von Google
+        aufgebaut und dabei u. a. deine IP-Adresse übertragen, auch in die USA. Rechtsgrundlage ist unser berechtigtes
+        Interesse an einer ansprechenden Darstellung unserer Inhalte (Art. 6 Abs. 1 lit. f DSGVO). Mehr dazu in der
+        Datenschutzerklärung von Google: https://policies.google.com/privacy
+      </P>
+
       <H>SSL-/TLS-Verschlüsselung</H>
       <P>
         Diese Seite nutzt aus Sicherheitsgründen eine SSL-/TLS-Verschlüsselung (erkennbar an „https://" in der
