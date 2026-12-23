@@ -135,7 +135,7 @@ export interface TicketAdminConfig {
   blocks?: TicketBlockConfig[]; // ab 2 Blöcken: blockweise Tickets
   allowFull?: boolean;
   show?: boolean; // besondere Ticketseite (Scheinwerfer, goldenes Ticket, Animation)
-  highlight?: string; // großes Wort unter dem Titel, z. B. „Stargast"
+  highlight?: string; // großes Wort unter dem Titel, z. B. „Ein Stargast kommt"
   admission?: string; // Einlass ab 'HH:MM'
   ticketCheck?: boolean; // Hinweis auf die Ticketkontrolle
   hideSeats?: boolean; // öffentlich nur „Begrenzte Plätze"

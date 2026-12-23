@@ -4,6 +4,7 @@ interface CountdownProps {
   target: string; // lokale datetime-local-Zeichenkette, z. B. "2026-10-04T19:00"
   title: string; // Überschrift über dem Countdown (z. B. „3. Spieltag")
   kicker?: string; // kleine Zeile unter der Überschrift (z. B. Datum + Uhrzeit)
+  backdrop?: string; // großes, halb durchsichtiges Wort hinter den Zahlen (leer = keins)
   gold?: boolean; // goldene Opening-Night-Farbwelt statt Türkis
   ctaLabel?: string; // Taste unter dem Timer (leer = keine Taste)
   onCta?: () => void;
@@ -18,7 +19,7 @@ interface CountdownProps {
 // Fetter Countdown oben auf der Startseite bis zum Anstoß. Rechnet live gegen
 // den Zielzeitpunkt – egal wie oft an-/ausgeschaltet wird. Nach Ablauf bleibt
 // er (rot glühend) stehen, bis er im Backend deaktiviert wird.
-export default function Countdown({ target, title, kicker: kickerText, gold = false, ctaLabel, onCta, tickets, blend = false }: CountdownProps) {
+export default function Countdown({ target, title, kicker: kickerText, backdrop, gold = false, ctaLabel, onCta, tickets, blend = false }: CountdownProps) {
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -56,12 +57,10 @@ export default function Countdown({ target, title, kicker: kickerText, gold = fa
   const sold = hasTickets ? Math.min(tickets!.capacity, Math.max(0, tickets!.capacity - tickets!.remaining)) : 0;
   const soldOut = (hasTickets || !!tickets?.hidden) && tickets!.remaining <= 0;
 
-  // Überschrift + kleine Zeile darunter. Früher stand der Titel als riesiges,
-  // halb durchsichtiges Wort HINTER den Zahlen – am Handy lief es mitten durch
-  // „Tage / Stunden …". Jetzt ist er eine normale Überschrift. Ohne Texte
-  // bleiben nur die Zahlen. Nach Ablauf ersetzt „Anpfiff" die kleine Zeile.
+  // Überschrift + kleine Zeile darunter. Ohne Texte bleiben nur die Zahlen. Nach Ablauf ersetzt „Anpfiff" die kleine Zeile.
   const heading = (title || '').trim();
   const line = (kickerText || '').trim();
+  const word = (backdrop || '').trim();
   const sub = expired ? (heading || line ? 'Anpfiff — es geht los!' : '') : line;
   const soldPct = hasTickets ? Math.round((sold / tickets!.capacity) * 100) : 0;
 
@@ -85,7 +84,7 @@ export default function Countdown({ target, title, kicker: kickerText, gold = fa
       />
 
       <div
-        className={`relative max-w-[1320px] mx-auto px-4 sm:px-10 text-center hl-fade ${
+        className={`relative z-0 max-w-[1320px] mx-auto px-4 sm:px-10 text-center hl-fade ${
           showCta ? 'py-7 sm:py-6 lg:py-7' : 'py-5'
         }`}
       >
@@ -108,7 +107,21 @@ export default function Countdown({ target, title, kicker: kickerText, gold = fa
           </div>
         )}
 
-        <div className={`flex items-start justify-center gap-1.5 sm:gap-4 mx-auto ${showCta ? 'max-w-[560px]' : 'max-w-[460px]'}`}>
+        <div className={`relative flex items-start justify-center gap-1.5 sm:gap-4 mx-auto ${showCta ? 'max-w-[560px]' : 'max-w-[460px]'}`}>
+          {/* Großes Wort hinter den Zahlen. Es steht auf der Unterkante der Ziffern,
+              damit es nie durch „Tage / Stunden …" läuft; die Größe richtet sich
+              nach der Textlänge, damit es am Handy nicht abgeschnitten wird. */}
+          {word && !expired && (
+            <span
+              aria-hidden="true"
+              className={`absolute left-1/2 bottom-[calc(100%-31px)] sm:bottom-[calc(100%-41px)] lg:bottom-[calc(100%-48px)] -translate-x-1/2 -z-10 h-[.72em] leading-[.72] whitespace-nowrap pointer-events-none select-none font-display font-black uppercase tracking-tight bg-clip-text text-transparent bg-linear-to-b ${
+                gold ? 'from-hl-gold/30 to-hl-gold/10' : 'from-white/25 to-white/[.07]'
+              }`}
+              style={{ fontSize: `min(${(90 / (Math.max(6, word.length) * 0.47)).toFixed(1)}vw, 180px)` }}
+            >
+              {word}
+            </span>
+          )}
           {cells.map((c, i) => (
             <React.Fragment key={c.l}>
               {i > 0 && (

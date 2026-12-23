@@ -591,6 +591,7 @@ export default function AdminPanel({
   const [countdownTitle, setCountdownTitle] = useState('Till Season begins');
   const [countdownKicker, setCountdownKicker] = useState(''); // kleine Zeile oben (leer = wie Text dahinter)
   // Opening Night: goldene Farbwelt + Anmelde-Taste unter dem Timer.
+  const [countdownBackdrop, setCountdownBackdrop] = useState(''); // großes Wort hinter den Zahlen
   const [countdownGold, setCountdownGold] = useState(false);
   const [countdownCtaLabel, setCountdownCtaLabel] = useState('');
   const [countdownCtaKey, setCountdownCtaKey] = useState('');
@@ -1033,12 +1034,13 @@ export default function AdminPanel({
 
   // Countdown laden
   useEffect(() => {
-    apiFetch<{ active: boolean; target: string; title: string; kicker?: string; gold?: boolean; ctaLabel?: string; ctaTicketKey?: string }>('/api/twitch?resource=countdown')
+    apiFetch<{ active: boolean; target: string; title: string; kicker?: string; backdrop?: string; gold?: boolean; ctaLabel?: string; ctaTicketKey?: string }>('/api/twitch?resource=countdown')
       .then((data) => {
         setCountdownActive(!!data.active);
         setCountdownTarget(data.target || '2026-10-04T19:00');
         setCountdownTitle(typeof data.title === 'string' ? data.title : 'Till Season begins');
         setCountdownKicker(typeof data.kicker === 'string' ? data.kicker : '');
+        setCountdownBackdrop(typeof data.backdrop === 'string' ? data.backdrop : '');
         setCountdownGold(!!data.gold);
         setCountdownCtaLabel(typeof data.ctaLabel === 'string' ? data.ctaLabel : '');
         setCountdownCtaKey(typeof data.ctaTicketKey === 'string' ? data.ctaTicketKey : '');
@@ -1055,7 +1057,7 @@ export default function AdminPanel({
         method: 'POST',
         body: JSON.stringify({
           active: nextActive, target: countdownTarget.trim(), title: countdownTitle.trim(), kicker: countdownKicker.trim(),
-          gold: countdownGold, ctaLabel: countdownCtaLabel.trim(), ctaTicketKey: countdownCtaKey.trim(),
+          backdrop: countdownBackdrop.trim(), gold: countdownGold, ctaLabel: countdownCtaLabel.trim(), ctaTicketKey: countdownCtaKey.trim(),
         }),
       });
       setCountdownActive(!!saved.active);
@@ -2945,6 +2947,20 @@ export default function AdminPanel({
                   value={countdownKicker}
                   onChange={(e) => setCountdownKicker(e.target.value)}
                   placeholder="leer = keine Zeile · z.B. Sonntag, 4. Oktober · 19 Uhr"
+                  className={inputClass}
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label htmlFor="countdown-backdrop" className="block text-xs font-mono text-gray-400 mb-1.5 uppercase tracking-wider">
+                  Große Schrift im Hintergrund
+                </label>
+                <input
+                  id="countdown-backdrop"
+                  type="text"
+                  value={countdownBackdrop}
+                  onChange={(e) => setCountdownBackdrop(e.target.value)}
+                  maxLength={24}
+                  placeholder="leer = keine · z.B. Final Night"
                   className={inputClass}
                 />
               </div>

@@ -53,7 +53,7 @@ interface TicketConfig {
   allowFull: boolean;
   // Auftritt der Ticketseite, je Veranstaltung im Backend einstellbar:
   show: boolean; // besondere Ticketseite (Scheinwerfer, goldenes Ticket, Animation)
-  highlight: string; // großes Wort unter dem Titel, z.B. „Stargast"
+  highlight: string; // großes Wort unter dem Titel, z.B. „Ein Stargast kommt"
   admission: string; // Einlass ab 'HH:MM' (leer = nicht anzeigen)
   ticketCheck: boolean; // Hinweis auf die Ticketkontrolle am Eingang
   // Platzzahlen verbergen: öffentlich steht nur „Begrenzte Plätze". Die echten

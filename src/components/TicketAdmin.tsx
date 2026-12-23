@@ -802,7 +802,7 @@ function ShowEditor({ cfg, setCfg }: { cfg: TicketAdminConfig; setCfg: (c: Ticke
     <div className="rounded-xl border border-white/10 bg-white/[.03] p-3 space-y-4">
       {row('Besondere Ticketseite', 'Scheinwerfer, goldenes Ticket und große Bestätigungs-Animation, z. B. für die Final Night.', 'show')}
       <div className="grid grid-cols-2 gap-3">
-        <label className="block min-w-0"><span className="block text-[11px] font-mono uppercase tracking-wider text-hl-dim mb-1">Großes Wort</span><input value={cfg.highlight ?? ''} maxLength={24} placeholder="z. B. Stargast" onChange={(e) => setCfg({ ...cfg, highlight: e.target.value })} className={inp} /></label>
+        <label className="block min-w-0"><span className="block text-[11px] font-mono uppercase tracking-wider text-hl-dim mb-1">Großes Wort</span><input value={cfg.highlight ?? ''} maxLength={24} placeholder="z. B. Ein Stargast kommt" onChange={(e) => setCfg({ ...cfg, highlight: e.target.value })} className={inp} /></label>
         <label className="block min-w-0"><span className="block text-[11px] font-mono uppercase tracking-wider text-hl-dim mb-1">Einlass ab</span><input type="time" value={cfg.admission ?? ''} onChange={(e) => setCfg({ ...cfg, admission: e.target.value })} className={inp} /></label>
       </div>
       {row('Platzzahlen verbergen', 'Gäste sehen nur „Begrenzte Plätze", auch auf der Startseite. Hier im Backoffice bleiben die Zahlen sichtbar.', 'hideSeats')}

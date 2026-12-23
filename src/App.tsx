@@ -371,6 +371,7 @@ export default function App() {
           target: data.target || '2026-10-04T19:00',
           title: typeof data.title === 'string' ? data.title : 'Till Season begins',
           kicker: typeof data.kicker === 'string' ? data.kicker : '',
+          backdrop: typeof data.backdrop === 'string' ? data.backdrop : '',
           // Diese drei wurden hier früher verschluckt – dadurch blieb der
           // Countdown türkis und ohne Taste, obwohl im Backend alles stand.
           gold: !!data.gold,
@@ -2363,6 +2364,7 @@ export default function App() {
                 target={shownCountdown.target}
                 title={shownCountdown.title}
                 kicker={shownCountdown.kicker}
+                backdrop={shownCountdown.backdrop}
                 gold={shownCountdown.gold}
                 ctaLabel={shownCountdown.ctaLabel}
                 tickets={countdownTickets}
