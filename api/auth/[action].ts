@@ -4,10 +4,11 @@ import {
   clearSessionCookie,
   createAgentToken,
   createSessionToken,
-  getAgentState,
+  getAgentStates,
   getSession,
-  primeAgentState,
   primeSessionsValidFrom,
+  removeAgentState,
+  saveAgentState,
   sessionCookie,
 } from '../_lib/auth.js';
 import { getUserByEmail, sql } from '../_lib/db.js';
@@ -408,8 +409,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const session = await getSession(req);
       if (!session) return res.status(401).json({ error: 'Nicht angemeldet' });
       if (session.role !== 'superadmin') return res.status(403).json({ error: 'Keine Berechtigung für diese Aktion.' });
-      const state = await getAgentState(true);
-      return res.json({ active: !!state, createdAt: state?.createdAt ?? null, createdBy: state?.name ?? null, self: !!session.agent });
+      const states = await getAgentStates(true);
+      return res.json({
+        keys: states.map((s) => ({ userId: s.userId, name: s.name, createdAt: s.createdAt, own: s.userId === session.userId })),
+        self: !!session.agent,
+      });
     }
 
     if (action === 'agent-token' && req.method === 'POST') {
@@ -417,11 +421,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!session) return res.status(401).json({ error: 'Nicht angemeldet' });
       if (session.role !== 'superadmin' || session.agent) return res.status(403).json({ error: 'Keine Berechtigung für diese Aktion.' });
       const state = { jti: randomUUID(), userId: session.userId, name: session.name, createdAt: new Date().toISOString() };
-      await sql`
-        INSERT INTO settings (key, value) VALUES ('agent', ${JSON.stringify(state)}::jsonb)
-        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
-      `;
-      primeAgentState(state);
+      await saveAgentState(state);
       const token = await createAgentToken(session, state.jti);
       return res.json({ ok: true, token, createdAt: state.createdAt });
     }
@@ -430,8 +430,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const session = await getSession(req);
       if (!session) return res.status(401).json({ error: 'Nicht angemeldet' });
       if (session.role !== 'superadmin' || session.agent) return res.status(403).json({ error: 'Keine Berechtigung für diese Aktion.' });
-      await sql`DELETE FROM settings WHERE key = 'agent'`;
-      primeAgentState(null);
+      // Ohne Angabe den eigenen Schlüssel; ein Super-Admin darf jeden einzelnen entziehen.
+      const userId = req.body?.userId === undefined ? session.userId : req.body.userId;
+      if (typeof userId !== 'string' || !userId) return res.status(400).json({ error: 'Ungültige Angabe.' });
+      await removeAgentState(userId);
       return res.json({ ok: true });
     }
 
