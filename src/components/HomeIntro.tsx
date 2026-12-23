@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { fetchSignupConfig } from '../lib/register';
 import { fetchBookingConfig } from '../lib/booking';
+import { LightString, SnowCap, SnowDrift } from './Winter';
 
 // ===========================================================================
 // Startbild der Startseite: „DEINE KLEINFELD-LIGA" – damit jeder, der neu auf
@@ -14,10 +15,11 @@ interface Props {
   image?: string; // Hintergrundbild (später ggf. Video)
   onNavigate: (path: string) => void;
   onOpenSchedule: () => void;
+  winter?: boolean; // Lichterkette, Schneehaube und Schneewehe
   children?: React.ReactNode; // z. B. der Countdown – sitzt im Verlauf unten
 }
 
-export default function HomeIntro({ image, onNavigate, onOpenSchedule, children }: Props) {
+export default function HomeIntro({ image, onNavigate, onOpenSchedule, winter = false, children }: Props) {
   const heroRef = useRef<HTMLElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -157,8 +159,9 @@ export default function HomeIntro({ image, onNavigate, onOpenSchedule, children 
             <button
               type="button"
               onClick={() => onNavigate(joinPath)}
-              className="inline-flex items-center gap-2 px-5 py-3 sm:px-6 sm:py-[15px] rounded-[11px] sm:rounded-[13px] bg-brand-accent-light text-[#062018] font-sans font-extrabold text-xs sm:text-sm tracking-wider uppercase shadow-[0_10px_30px_rgba(34,223,201,.32)] transition-[transform,box-shadow] duration-150 hover:-translate-y-0.5 hover:shadow-[0_16px_42px_rgba(34,223,201,.45)] active:scale-[.97] cursor-pointer"
+              className="relative inline-flex items-center gap-2 px-5 py-3 sm:px-6 sm:py-[15px] rounded-[11px] sm:rounded-[13px] bg-brand-accent-light text-[#062018] font-sans font-extrabold text-xs sm:text-sm tracking-wider uppercase shadow-[0_10px_30px_rgba(34,223,201,.32)] transition-[transform,box-shadow] duration-150 hover:-translate-y-0.5 hover:shadow-[0_16px_42px_rgba(34,223,201,.45)] active:scale-[.97] cursor-pointer"
             >
+              {winter && <SnowCap className="left-1 -top-[7px] w-[calc(100%-8px)] h-[14px]" />}
               Jetzt dabei sein <span aria-hidden="true">→</span>
             </button>
           )}
@@ -173,6 +176,8 @@ export default function HomeIntro({ image, onNavigate, onOpenSchedule, children 
       </div>
 
       {children && <div className="relative z-[2]">{children}</div>}
+      {winter && <LightString />}
+      {winter && <SnowDrift />}
     </header>
   );
 }

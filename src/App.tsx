@@ -57,6 +57,8 @@ import { FadeIn, Reveal } from './components/anim';
 import HomeIntro from './components/HomeIntro';
 import HomeNumbers from './components/HomeNumbers';
 import { withNextMatchday } from './lib/nextMatchday';
+import { Snowfall } from './components/Winter';
+import { isWinter } from './lib/winter';
 import HomeMatchRow from './components/HomeMatchRow';
 const EventTickets = lazyPage(() => import('./components/EventTickets'));
 const SelfCheckin = lazyPage(() => import('./components/SelfCheckin'));
@@ -2297,6 +2299,7 @@ export default function App() {
   return (
     <div className="min-h-screen text-hl-text font-sans overflow-x-hidden">
       <PageBackground page={activeTab} />
+      {activeTab === 'home' && isWinter() && <Snowfall />}
       {renderMobileDock()}
       <LiveBanner />
       <Navbar
@@ -2349,7 +2352,7 @@ export default function App() {
             onOpenTable={() => goToTab('tabelle')}
           />
           {/* 1. Startbild „Deine Kleinfeld-Liga" – der Countdown sitzt im Verlauf unten */}
-          <HomeIntro onNavigate={navigateTo} onOpenSchedule={() => goToTab('spielplan')}>
+          <HomeIntro winter={isWinter()} onNavigate={navigateTo} onOpenSchedule={() => goToTab('spielplan')}>
             {shownCountdown.active && (
               <Countdown
                 blend
