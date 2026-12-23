@@ -31,16 +31,46 @@ interface Props {
 
 const KEY_STORE = 'hl-s2-key';
 
+// Handy/Tablet ohne Maus: weniger und kürzere Effekte, damit nichts nachlädt oder ruckelt.
+const FINE_POINTER = typeof window !== 'undefined' && !!window.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
+const LOGO = '/assets/hero-league-logo-klein.webp';
+
+// Hochgeladene Fotos liegen mit 1600 px im Speicher. Hier werden sie klein
+// gezeigt, also liefert Vercel eine kleine Fassung (Regeln: vercel.json → images).
+const smallPhoto = (u: string) =>
+  /^https:\/\/[^/]+\.public\.blob\.vercel-storage\.com\/uploads\//.test(u) ? `/_vercel/image?url=${encodeURIComponent(u)}&w=640&q=70` : u;
+function Photo({ src, className }: { src: string; className: string }) {
+  return (
+    <img
+      src={smallPhoto(src)}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      className={className}
+      onError={(e) => {
+        // Kleine Fassung nicht verfügbar → einmal das Original laden.
+        const img = e.currentTarget;
+        if (img.dataset.full) return;
+        img.dataset.full = '1';
+        img.src = src;
+      }}
+    />
+  );
+}
+
 // --- kleine Bausteine -------------------------------------------------------
 
+// Einblenden beim Scrollen – nur am Computer. Am Handy steht der Inhalt sofort
+// da: Beim zügigen Wischen wirkte die Seite sonst, als würde sie noch laden.
 function Reveal({ children, delay = 0, className = '' }: { children: React.ReactNode; delay?: number; className?: string }) {
+  if (!FINE_POINTER) return <div className={className}>{children}</div>;
   return (
     <motion.div
       className={className}
       initial={{ opacity: 0, y: 32 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: '-60px' }}
-      transition={{ duration: 0.7, delay, ease: [0.22, 1, 0.36, 1] }}
+      transition={{ duration: 0.6, delay, ease: [0.22, 1, 0.36, 1] }}
     >
       {children}
     </motion.div>
@@ -68,9 +98,12 @@ function Counter({ value, suffix = '', decimals = 0 }: { value: number; suffix?:
   return <span ref={ref} className="tabular-nums">{n.toLocaleString('de-DE', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}{suffix}</span>;
 }
 
-// Endloses Laufband. Der Inhalt wird mehrfach aneinandergereiht, damit auch
-// auf sehr breiten Monitoren nie eine Lücke entsteht.
-function Marquee({ children, duration = 40, reverse = false, copies = 4 }: { children: React.ReactNode; duration?: number; reverse?: boolean; copies?: number }) {
+// Endloses Laufband (reines CSS, läuft ohne JavaScript flüssig). Am Computer
+// wird der Inhalt mehrfach aneinandergereiht, damit auch auf sehr breiten
+// Monitoren keine Lücke entsteht. Am Handy reicht `phoneCopies`: Riesige Bänder
+// aus Fotos machen das Scrollen auf dem iPhone zäh.
+function Marquee({ children, duration = 40, reverse = false, phoneCopies = 1 }: { children: React.ReactNode; duration?: number; reverse?: boolean; phoneCopies?: number }) {
+  const copies = FINE_POINTER || window.innerWidth > 700 ? 4 : phoneCopies;
   const half = (hidden: boolean) => (
     <div className="flex shrink-0" aria-hidden={hidden || undefined}>
       {Array.from({ length: copies }, (_, i) => <Fragment key={i}>{children}</Fragment>)}
@@ -78,16 +111,19 @@ function Marquee({ children, duration = 40, reverse = false, copies = 4 }: { chi
   );
   return (
     <div className="relative overflow-hidden">
-      <motion.div
-        className="flex w-max"
-        animate={{ x: reverse ? ['-50%', '0%'] : ['0%', '-50%'] }}
-        transition={{ duration: duration * copies, ease: 'linear', repeat: Infinity }}
-      >
+      <div className="hl-s2-band flex w-max" style={{ animationDuration: `${duration * copies}s`, animationDirection: reverse ? 'reverse' : undefined }}>
         {half(false)}
         {half(true)}
-      </motion.div>
+      </div>
     </div>
   );
+}
+
+// Inhalt erst laden, wenn man in die Nähe scrollt (hält Platz frei, nichts springt).
+function NearView({ children, className = '' }: { children: React.ReactNode; className?: string }) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const near = useInView(ref, { once: true, margin: '1500px 0px 1500px 0px' });
+  return <div ref={ref} className={className}>{near ? children : null}</div>;
 }
 
 // Live-Countdown bis zum Ende des Early Bird.
@@ -206,7 +242,7 @@ function PartnerMark({ name }: { name: string }) {
   if (/gestalterbank|volksbank/i.test(name)) {
     return (
       <span className="inline-flex shrink-0 items-center rounded-md bg-white px-1.5 py-1">
-        <img src="/assets/partners/volksbank-gestalterbank.png" alt="Volksbank – Die Gestalterbank" className="h-4 w-auto" />
+        <img src="/assets/partners/volksbank-gestalterbank-klein.webp" alt="Volksbank – Die Gestalterbank" className="h-4 w-auto" />
       </span>
     );
   }
@@ -295,6 +331,13 @@ export default function Season2Landing({ teams, matches, players, trackingRows, 
   }, [highlights]);
   // Fester Hintergrund oben: Foto aus der Halle (Season 1).
   const heroBg = '/assets/season2-hero.webp';
+  // Am Handy der kleinere Hochkant-Ausschnitt – gleiche Bedingung wie der Preload in season2.html.
+  const heroPicture = (
+    <picture>
+      <source media="(max-width: 640px) and (orientation: portrait)" srcSet="/assets/season2-hero-mobil.webp" />
+      <img src={heroBg} alt="" fetchPriority="high" className="w-full h-full object-cover" />
+    </picture>
+  );
   const logos = teams.filter((t) => t.logoUrl);
   const topScorers = useMemo(() => [...players].filter((p) => p.goals > 0).sort((a, b) => b.goals - a.goals).slice(0, 3), [players]);
 
@@ -306,7 +349,7 @@ export default function Season2Landing({ teams, matches, players, trackingRows, 
   const titleOpacity = useTransform(scrollYProgress, [0, 0.8], [1, 0]);
   // Parallax nur am Computer – am Handy ruckelt ein an das Scrollen gekoppelter
   // Effekt und lässt weichgezeichnete Leisten (iOS) flackern.
-  const finePointer = useMemo(() => typeof window !== 'undefined' && !!window.matchMedia?.('(hover: hover) and (pointer: fine)').matches, []);
+  const finePointer = FINE_POINTER;
 
   const canBook = Boolean(cfg?.canBook);
   // Vorregistrierung noch offen? (im Backoffice abschaltbar) – sonst keine
@@ -336,12 +379,12 @@ export default function Season2Landing({ teams, matches, players, trackingRows, 
   if (!cfg || !cfg.visible) {
     return (
       <div className="min-h-[100svh] text-white font-sans relative overflow-hidden flex flex-col" style={{ background: S2.bg }}>
-        <div className="absolute inset-0 opacity-25 bg-cover bg-center" style={{ backgroundImage: `url(${heroBg})` }} />
+        <div className={`absolute inset-0 ${!cfg && !loadErr ? 'scale-[1.08]' : 'opacity-25'}`}>{heroPicture}</div>
         <div className="absolute inset-0" style={{ background: `radial-gradient(80% 60% at 50% 30%, rgba(47,91,255,.35), transparent 70%), linear-gradient(180deg, rgba(4,6,14,.55), ${S2.bg} 85%)` }} />
         <header className="relative px-4" style={{ paddingTop: 'calc(env(safe-area-inset-top) + .9rem)' }}>
           <div className="max-w-6xl mx-auto flex items-center justify-between">
             <button onClick={() => onNavigate('/')} className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-white/60 hover:text-white cursor-pointer"><ArrowLeft className="w-4 h-4" /> Zur Website</button>
-            <img src="/assets/hero-league-logo.png" alt="Hero League" className="h-8 w-auto" />
+            <img src={LOGO} alt="Hero League" className="h-8 w-auto" />
           </div>
         </header>
         <main className="relative flex-1 grid place-items-center px-4 py-16 text-center">
@@ -468,7 +511,7 @@ export default function Season2Landing({ teams, matches, players, trackingRows, 
           <div className="h-2.5" />
           <div className="max-w-6xl mx-auto px-4 pb-2.5 flex items-center gap-3">
             <button onClick={() => onNavigate('/')} className="shrink-0 flex items-center gap-2 cursor-pointer" aria-label="Zur Website">
-              <img src="/assets/hero-league-logo.png" alt="Hero League" className="h-8 sm:h-9 w-auto" />
+              <img src={LOGO} alt="Hero League" className="h-8 sm:h-9 w-auto" />
             </button>
             <div className="flex-1" />
             <button onClick={() => openFlow('prereg')} className="shrink-0 inline-flex items-center gap-1.5 rounded-full px-3 sm:px-4 py-2 text-[12px] sm:text-[13px] font-bold text-white hover:brightness-110 cursor-pointer" style={{ background: S2.blue }}>
@@ -483,30 +526,30 @@ export default function Season2Landing({ teams, matches, players, trackingRows, 
         {/* HERO */}
         <section ref={heroRef} className="relative min-h-[100svh] flex items-end overflow-hidden">
           <motion.div className="absolute inset-0" style={finePointer ? { y: bgY, scale: bgScale } : { scale: 1.08 }}>
-            <img src={heroBg} alt="" className="w-full h-full object-cover" onError={(e) => { (e.currentTarget as HTMLImageElement).src = '/assets/hero-stadium.webp'; }} />
+            {heroPicture}
           </motion.div>
           <div className="absolute inset-0" style={{ background: `linear-gradient(180deg, rgba(4,6,14,.55) 0%, rgba(4,6,14,.35) 35%, rgba(4,6,14,.85) 75%, ${S2.bg} 100%)` }} />
           <div className="absolute inset-0 opacity-[.13]" style={{ backgroundImage: 'linear-gradient(rgba(255,255,255,.5) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.5) 1px, transparent 1px)', backgroundSize: '64px 64px', maskImage: 'radial-gradient(70% 60% at 50% 40%, #000, transparent)' }} />
           {/* schwebende Lichtkugeln */}
-          <motion.div className="absolute -top-24 -left-24 w-[420px] h-[420px] rounded-full blur-[90px]" style={{ background: 'rgba(47,91,255,.45)' }} animate={finePointer ? { x: [0, 80, 0], y: [0, 40, 0] } : undefined} transition={{ duration: 14, repeat: Infinity, ease: 'easeInOut' }} />
-          <motion.div className="absolute top-1/3 -right-32 w-[380px] h-[380px] rounded-full blur-[100px]" style={{ background: 'rgba(215,255,59,.16)' }} animate={finePointer ? { x: [0, -60, 0], y: [0, -50, 0] } : undefined} transition={{ duration: 18, repeat: Infinity, ease: 'easeInOut' }} />
+          <motion.div className={`absolute -top-24 -left-24 w-[420px] h-[420px] rounded-full ${finePointer ? 'blur-[90px]' : ''}`} style={{ background: finePointer ? 'rgba(47,91,255,.45)' : 'radial-gradient(closest-side, rgba(47,91,255,.42), transparent)' }} animate={finePointer ? { x: [0, 80, 0], y: [0, 40, 0] } : undefined} transition={{ duration: 14, repeat: Infinity, ease: 'easeInOut' }} />
+          <motion.div className={`absolute top-1/3 -right-32 w-[380px] h-[380px] rounded-full ${finePointer ? 'blur-[100px]' : ''}`} style={{ background: finePointer ? 'rgba(215,255,59,.16)' : 'radial-gradient(closest-side, rgba(215,255,59,.15), transparent)' }} animate={finePointer ? { x: [0, -60, 0], y: [0, -50, 0] } : undefined} transition={{ duration: 18, repeat: Infinity, ease: 'easeInOut' }} />
           {/* Lichtstrahl */}
           {finePointer && (
             <motion.div className="absolute inset-y-0 w-1/3 -skew-x-12" style={{ background: 'linear-gradient(90deg, transparent, rgba(255,255,255,.07), transparent)' }} initial={{ left: '-40%' }} animate={{ left: ['-40%', '140%'] }} transition={{ duration: 6, repeat: Infinity, repeatDelay: 3, ease: 'easeInOut' }} />
           )}
 
           <motion.div className="relative w-full max-w-6xl mx-auto px-4 pb-14 sm:pb-20 pt-32" style={finePointer ? { y: titleY, opacity: titleOpacity } : undefined}>
-            <motion.div className="mb-5" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1, duration: 0.5 }}>
+            <motion.div className="mb-5" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }}>
               <RegDeadline />
             </motion.div>
             {cfg.maxTeams ? (
-              <motion.div initial={{ opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.15, duration: 0.5 }}>
+              <motion.div initial={{ opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.04, duration: 0.35 }}>
                 <SlotsBadge left={cfg.slotsLeft ?? 0} total={cfg.maxTeams} soldOut={soldOut} />
               </motion.div>
             ) : null}
             <h1 className="mt-5 font-display font-black uppercase tracking-tight leading-[.8]">
               <span className="block overflow-hidden">
-                <motion.span className="block text-[clamp(3.6rem,17vw,10rem)]" initial={{ y: '105%' }} animate={{ y: 0 }} transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1], delay: 0.15 }}>
+                <motion.span className="block text-[clamp(3.6rem,17vw,10rem)]" initial={{ y: '105%' }} animate={{ y: 0 }} transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}>
                   {seasonWord}
                 </motion.span>
               </span>
@@ -516,17 +559,17 @@ export default function Season2Landing({ teams, matches, players, trackingRows, 
                   style={{ backgroundImage: `linear-gradient(160deg, ${S2.volt} 0%, ${S2.volt} 40%, #ffffff 70%, ${S2.blueLight} 100%)` }}
                   initial={{ y: '105%' }}
                   animate={{ y: 0 }}
-                  transition={{ duration: 1, ease: [0.22, 1, 0.36, 1], delay: 0.3 }}
+                  transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1], delay: 0.06 }}
                 >
                   {seasonNum}
                 </motion.span>
               </span>
             </h1>
-            <motion.p initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.7, duration: 0.7 }} className="mt-5 max-w-xl text-[17px] sm:text-[20px] text-white/80 leading-snug">
+            <motion.p initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.12, duration: 0.4 }} className="mt-5 max-w-xl text-[17px] sm:text-[20px] text-white/80 leading-snug">
               Euer Team. Echte Daten. Große Bühne.{' '}
               <span className="text-white/55">Jedes Spiel getrackt, jede Aktion gezählt{cfg.startInfo ? ` – ${cfg.startInfo}.` : '.'}</span>
             </motion.p>
-            <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.85, duration: 0.7 }} className="mt-7 flex flex-wrap gap-3">
+            <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.16, duration: 0.4 }} className="mt-7 flex flex-wrap gap-3">
               <button onClick={mainAction} className="group inline-flex items-center gap-2 rounded-2xl px-6 py-4 font-display font-black uppercase tracking-wide text-[17px] text-[#06091A] cursor-pointer active:scale-[.98] transition-transform" style={{ background: S2.volt, boxShadow: '0 18px 50px -16px rgba(215,255,59,.6)' }}>
                 {mainLabel} <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
               </button>
@@ -534,7 +577,7 @@ export default function Season2Landing({ teams, matches, players, trackingRows, 
                 <NotebookPen className="w-5 h-5" /> Schon vorregistriert?
               </button>
             </motion.div>
-            <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1, duration: 0.6 }} className="mt-4">
+            <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2, duration: 0.4 }} className="mt-4">
               <PayLaterNote days={payDays} />
             </motion.div>
             <AnimatePresence>
@@ -551,7 +594,7 @@ export default function Season2Landing({ teams, matches, players, trackingRows, 
             {earlyActive && cfg.earlyBirdUntil && (
               <motion.button
                 onClick={() => scrollTo('preise')}
-                initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1.1 }}
+                initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.24 }}
                 className="mt-6 inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-full border border-[#D7FF3B]/40 bg-[#D7FF3B]/10 px-4 py-2 text-[13px] text-[#E9FF9A] cursor-pointer text-left"
               >
                 <Clock className="w-4 h-4 shrink-0" /> Early Bird {euro(net.twoEarly)} endet in <strong className="text-white"><Countdown target={cfg.earlyBirdUntil} compact /></strong>
@@ -631,7 +674,7 @@ export default function Season2Landing({ teams, matches, players, trackingRows, 
                         src={p.cutoutUrl || p.imageUrl}
                         alt=""
                         className={`absolute bottom-0 right-0 h-[92%] w-auto max-w-[62%] object-contain object-bottom ${p.cutoutUrl ? '' : 'rounded-tl-3xl opacity-80'}`}
-                        initial={{ x: 30, opacity: 0 }}
+                        initial={finePointer ? { x: 30, opacity: 0 } : false}
                         whileInView={{ x: 0, opacity: 1 }}
                         viewport={{ once: true }}
                         transition={{ duration: 0.8, delay: 0.2 + i * 0.1 }}
@@ -651,7 +694,7 @@ export default function Season2Landing({ teams, matches, players, trackingRows, 
               {images.slice(0, 10).map((u, i) => (
                 <div key={u} className="pr-3">
                   <div className={`w-[240px] sm:w-[340px] aspect-[4/3] overflow-hidden rounded-2xl border border-white/10 ${i % 2 ? 'rotate-1' : '-rotate-1'}`}>
-                    <img src={u} alt="" loading="lazy" className="w-full h-full object-cover" />
+                    <Photo src={u} className="w-full h-full object-cover" />
                   </div>
                 </div>
               ))}
@@ -661,7 +704,7 @@ export default function Season2Landing({ teams, matches, players, trackingRows, 
                 {images.slice(10, 20).concat(images.slice(0, Math.max(0, 6 - images.slice(10, 20).length))).map((u, i) => (
                   <div key={`${u}-${i}`} className="pr-3">
                     <div className="w-[200px] sm:w-[280px] aspect-[4/3] overflow-hidden rounded-2xl border border-white/10 opacity-70">
-                      <img src={u} alt="" loading="lazy" className="w-full h-full object-cover" />
+                      <Photo src={u} className="w-full h-full object-cover" />
                     </div>
                   </div>
                 ))}
@@ -676,8 +719,8 @@ export default function Season2Landing({ teams, matches, players, trackingRows, 
             <Reveal>
               <div className="text-[11px] font-mono uppercase tracking-[.22em] text-white/45">Diese Teams sind bereits dabei</div>
             </Reveal>
-            <div className="mt-6 -mx-4">
-              <Marquee duration={35}>
+            <NearView className="mt-6 -mx-4 min-h-14 sm:min-h-20">
+              <Marquee duration={35} phoneCopies={logos.length < 8 ? 3 : 1}>
                 {logos.map((t) => (
                   <div key={t.id} className="px-4 sm:px-6">
                     <span title={t.name} className="block">
@@ -686,7 +729,7 @@ export default function Season2Landing({ teams, matches, players, trackingRows, 
                   </div>
                 ))}
               </Marquee>
-            </div>
+            </NearView>
           </section>
         )}
 
@@ -837,7 +880,7 @@ export default function Season2Landing({ teams, matches, players, trackingRows, 
         <section className="relative px-4 pt-24 sm:pt-32 pb-16">
           <Reveal className="max-w-5xl mx-auto">
             <div className="relative overflow-hidden rounded-[36px] border border-white/10 px-6 py-14 sm:py-20 text-center">
-              <img src={images[1] || '/assets/hero-crowd.webp'} alt="" className="absolute inset-0 w-full h-full object-cover opacity-30" loading="lazy" />
+              <Photo src={images[1] || '/assets/hero-crowd.webp'} className="absolute inset-0 w-full h-full object-cover opacity-30" />
               <div className="absolute inset-0" style={{ background: `radial-gradient(70% 80% at 50% 100%, rgba(47,91,255,.55), transparent 70%), linear-gradient(180deg, rgba(4,6,14,.6), rgba(4,6,14,.9))` }} />
               <div className="relative">
                 <h2 className="font-display font-black uppercase tracking-tight text-white text-[44px] sm:text-[84px] leading-[.85]">Seid dabei,<br /><span className="text-[#D7FF3B]">wenn’s losgeht.</span></h2>
@@ -856,7 +899,7 @@ export default function Season2Landing({ teams, matches, players, trackingRows, 
 
         <footer className="border-t border-white/[.07] px-4 pt-8" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 2rem)' }}>
           <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-4 text-[12.5px] text-white/45">
-            <img src="/assets/hero-league-logo.png" alt="Hero League" className="h-7 w-auto opacity-80" />
+            <img src={LOGO} alt="Hero League" className="h-7 w-auto opacity-80" />
             <div className="flex flex-wrap gap-4">
               <button onClick={() => onNavigate('/')} className="hover:text-white cursor-pointer">Zur Website</button>
               <button onClick={() => onNavigate('/impressum')} className="hover:text-white cursor-pointer">Impressum</button>

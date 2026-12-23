@@ -1,36 +1,8 @@
-// Zentraler Fetch-Helfer: JSON-Header, Fehlertexte vom Server, 401-Behandlung
+// Bild- und Datei-Uploads; der Fetch-Helfer selbst liegt in apiFetch.ts
 import { upload as blobUpload } from '@vercel/blob/client';
+import { apiFetch } from './apiFetch';
 
-let onUnauthorized: (() => void) | null = null;
-
-export function setUnauthorizedHandler(handler: () => void) {
-  onUnauthorized = handler;
-}
-
-export async function apiFetch<T = unknown>(path: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(path, {
-    headers: { 'Content-Type': 'application/json' },
-    ...options,
-  });
-
-  if (res.status === 401) {
-    onUnauthorized?.();
-    throw new Error('Sitzung abgelaufen – bitte neu anmelden.');
-  }
-
-  if (!res.ok) {
-    let message = `Fehler (${res.status})`;
-    try {
-      const data = await res.json();
-      if (data?.error) message = data.error;
-    } catch {
-      // Antwort war kein JSON – Statustext reicht
-    }
-    throw new Error(message);
-  }
-
-  return res.json();
-}
+export { apiFetch, setUnauthorizedHandler } from './apiFetch';
 
 const MAX_UPLOAD_BYTES = 3 * 1024 * 1024; // Server-Limit für den fertigen Upload
 const MAX_SOURCE_BYTES = 15 * 1024 * 1024; // Originaldatei – wird vor dem Upload stark verkleinert

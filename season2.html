@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Season 2 – Startplatz sichern | Hero League</title>
+    <meta name="description" content="Hero League – Spielplan, Tabelle, Torschützen und Statistiken der Fußballliga, live und immer aktuell." />
+    <meta name="robots" content="index, follow" />
+    <meta name="google-site-verification" content="V0ED7ORSzBZFRPfdLpa4djfquGyn17fH5kDBlHHnksg" />
+    <link rel="canonical" href="https://www.hero-league.de/" />
+    <meta name="theme-color" content="#060E0F" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Hero League" />
+    <meta property="og:title" content="Hero League" />
+    <meta property="og:description" content="Spielplan, Tabelle, Torschützen und Statistiken der Hero League – live." />
+    <meta property="og:url" content="https://www.hero-league.de/" />
+    <meta property="og:image" content="https://www.hero-league.de/assets/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <!-- Hero-Schrift (Saira Condensed 900) vorab laden: sonst tauscht der Browser
+         die große Überschrift erst spät aus, die Kopfzeile springt in der Höhe und
+         das Hero-Bild „ploppt" beim (Neu-)Start kurz von klein auf groß. -->
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/EJRLQgErUN8XuHNEtX81i9TmEkrnIcxQ962f.woff2" crossorigin />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" type="image/png" href="/assets/icon-192.png" />
+    <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Hero League" />
+
+    <!-- Buchungsseite: eigener schlanker Einstieg (src/season2-main.tsx). Bild oben,
+         Textschrift und Buchungsdaten laden sofort, parallel zum Skript. -->
+    <link rel="preload" as="image" type="image/webp" href="/assets/season2-hero-mobil.webp" media="(max-width: 640px) and (orientation: portrait)" fetchpriority="high" />
+    <link rel="preload" as="image" type="image/webp" href="/assets/season2-hero.webp" media="not all and (max-width: 640px) and (orientation: portrait)" fetchpriority="high" />
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/memjYa2wxmKQyPMrZX79wwYZQMhsyuSLiIvS.woff2" crossorigin />
+    <style>
+      html, body { background: #04060E; }
+    </style>
+    <script>
+      (function () {
+        try {
+          // Mit Vorab-Zugang (?zugang=…) holt die Seite die Daten selbst mit Schlüssel.
+          if (/[?&]zugang=/.test(location.search) || sessionStorage.getItem('hl-s2-key')) return;
+          window.__s2cfg = fetch('/api/signup?action=booking-config')
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .catch(function () { return null; });
+        } catch (e) {}
+      })();
+    </script>
+
+    <!-- Strukturierte Daten für Google: Name, Website und Logo (hilft für Knowledge-Panel/Logo in der Suche) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SportsOrganization",
+        "name": "Hero League",
+        "sport": "Fußball",
+        "url": "https://www.hero-league.de/",
+        "logo": "https://www.hero-league.de/assets/hero-league-logo.png",
+        "image": "https://www.hero-league.de/assets/og-image.png",
+        "description": "Fußballliga mit Spielplan, Tabelle, Torschützen und Statistiken – live und immer aktuell."
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        "name": "Hero League",
+        "url": "https://www.hero-league.de/"
+      }
+    </script>
+    <!-- Selbstheilung: Bleibt die Seite nach einem Deploy leer (Haupt-Skript
+         konnte nicht geladen werden, z. B. veralteter Service-Worker-Cache),
+         dann SW abmelden, Caches leeren und EINMAL sauber neu laden. Verhindert
+         den "leeren/dunklen Bildschirm", ohne dass man x-mal aktualisieren muss. -->
+    <script>
+      (function () {
+        var recovered = false;
+        function hlRecover() {
+          if (recovered) return;
+          recovered = true;
+          try {
+            if (sessionStorage.getItem('hl-recovered')) return; // pro Sitzung nur 1x
+            sessionStorage.setItem('hl-recovered', '1');
+          } catch (e) {}
+          var reload = function () { try { location.reload(); } catch (e) {} };
+          var tasks = [];
+          try {
+            if ('serviceWorker' in navigator) {
+              tasks.push(
+                navigator.serviceWorker.getRegistrations().then(function (rs) {
+                  return Promise.all(rs.map(function (r) { return r.unregister(); }));
+                })
+              );
+            }
+            if (window.caches && caches.keys) {
+              tasks.push(
+                caches.keys().then(function (keys) {
+                  return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+                })
+              );
+            }
+          } catch (e) {}
+          Promise.all(tasks).then(reload, reload);
+          setTimeout(reload, 2500); // Sicherheitsnetz
+        }
+        // 1) Haupt-Skript/CSS konnte nicht laden (404/MIME) -> sofort heilen.
+        window.addEventListener(
+          'error',
+          function (e) {
+            var t = e && e.target;
+            if (t && (t.tagName === 'SCRIPT' || t.tagName === 'LINK') && (t.src || t.href) &&
+                String(t.src || t.href).indexOf('/assets/') !== -1) {
+              hlRecover();
+            }
+          },
+          true
+        );
+        // 2) Wächter: Ist #root nach ein paar Sekunden noch leer, ebenfalls heilen.
+        window.addEventListener('load', function () {
+          setTimeout(function () {
+            var root = document.getElementById('root');
+            if (root && root.childElementCount === 0) hlRecover();
+          }, 7000);
+        });
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/season2-main.tsx"></script>
+  </body>
+</html>
