@@ -110,8 +110,7 @@ export default function HomeIntro({ image, onNavigate, onOpenSchedule, winter = 
             src={image || '/assets/home-hero.webp'}
             alt=""
             fetchPriority="high"
-            className="w-full h-full object-cover"
-            style={{ objectPosition: '50% 20%' }}
+            className="w-full h-full object-cover object-[69%_20%] sm:object-[50%_20%]"
             onError={(e) => {
               (e.currentTarget as HTMLImageElement).src = '/assets/hero-stadium.webp';
             }}
