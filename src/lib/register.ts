@@ -113,6 +113,9 @@ export interface TicketConfig {
   events?: TicketConfig[]; // alle offenen Veranstaltungen (ohne ?key=)
   blocks?: TicketBlockPublic[]; // nur bei Block-Tickets (ab 2 Blöcken)
   allowFull?: boolean; // „Ganzer Abend" wählbar
+  // Auftritt (im Backend je Veranstaltung einstellbar)
+  show?: boolean; highlight?: string; admission?: string; ticketCheck?: boolean;
+  hideSeats?: boolean; // Platzzahlen verborgen: capacity = 0, remaining nur „frei" (> 0) oder 0
 }
 export interface TicketPayload {
   eventKey?: string;
@@ -131,6 +134,11 @@ export interface TicketAdminConfig {
   link?: { seasonId: string; matchday: number } | null; // verknüpfter Liga-Spieltag
   blocks?: TicketBlockConfig[]; // ab 2 Blöcken: blockweise Tickets
   allowFull?: boolean;
+  show?: boolean; // besondere Ticketseite (Scheinwerfer, goldenes Ticket, Animation)
+  highlight?: string; // großes Wort unter dem Titel, z. B. „Stargast"
+  admission?: string; // Einlass ab 'HH:MM'
+  ticketCheck?: boolean; // Hinweis auf die Ticketkontrolle
+  hideSeats?: boolean; // öffentlich nur „Begrenzte Plätze"
 }
 export interface TicketOverviewRow {
   id: string; eventKey: string; title: string; dateLabel: string;
@@ -199,6 +207,21 @@ export const selfLookup = (eventKey: string, query: string) =>
 export const selfCheckin = (eventKey: string, query: string, arrived: number) =>
   apiFetch<{ ok: boolean; arrived: number; quantity: number; code: string | null }>(
     '/api/event-tickets?action=self-checkin', { method: 'POST', body: JSON.stringify({ eventKey, query, arrived }) });
+
+// --- Einlass-Scanner (/scanner) ----------------------------------------------
+export interface ScanAccess { eventKey: string; key: string }
+export interface ScanStats { sold: number; inside: number }
+export interface ScanInfo extends ScanStats { title: string }
+export interface ScanTicket { code: string; name: string; quantity: number; arrived: number; blockLabel: string; lastAt: string | null }
+const scanPost = <T,>(action: string, body: object) =>
+  apiFetch<T>(`/api/event-tickets?action=${action}`, { method: 'POST', body: JSON.stringify(body) });
+export const scanInfo = (a: ScanAccess) => scanPost<ScanInfo>('scan-info', a);
+export const scanLookup = (a: ScanAccess, code: string) =>
+  scanPost<{ ticket: ScanTicket | null; otherEvent?: string; stats: ScanStats }>('scan-lookup', { ...a, code });
+// `expected` = angezeigter Stand; ok:false heißt, ein anderer Scanner war schneller.
+export const scanCheckin = (a: ScanAccess, code: string, arrived: number, expected: number) =>
+  scanPost<{ ok: boolean; ticket: ScanTicket; stats: ScanStats }>('scan-checkin', { ...a, code, arrived, expected });
+export const ticketAdminScanner = (eventKey: string, renew = false) => scanPost<{ key: string }>('admin-scanner', { eventKey, renew });
 
 // --- Cloudflare Turnstile (optional) ----------------------------------------
 // Lädt das Widget nur, wenn ein Site-Key da ist. Ohne Key: kein Widget, Token

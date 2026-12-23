@@ -27,7 +27,7 @@ export async function sendMail(opts: {
   text: string;
   from?: string;
   replyTo?: string;
-  attachments?: { filename: string; content: string }[]; // content = Base64
+  attachments?: { filename: string; content: string; content_id?: string }[]; // content = Base64; content_id = im HTML als cid:… eingebettet
   bcc?: string[]; // unsichtbare Kopie (z. B. Rechnungs-Kopie an die Liga)
 }): Promise<void> {
   const apiKey = process.env.RESEND_API_KEY;

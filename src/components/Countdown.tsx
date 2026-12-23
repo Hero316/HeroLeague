@@ -9,7 +9,8 @@ interface CountdownProps {
   onCta?: () => void;
   // Ticket-Stand der verknüpften Zuschauer-Anmeldung (optional): darunter ein
   // schmaler Balken und „52 / 75"; ausverkauft → Taste zeigt „Ausverkauft", darunter „75 / 75".
-  tickets?: { capacity: number; remaining: number } | null;
+  // `hidden`: Platzzahlen sind verborgen → kein Balken, nur „Begrenzte Plätze".
+  tickets?: { capacity: number; remaining: number; hidden?: boolean } | null;
   // Sitzt im Verlauf des Startbilds: ohne eigene Kante/Linie, Farbschimmer läuft weich aus.
   blend?: boolean;
 }
@@ -53,7 +54,7 @@ export default function Countdown({ target, title, kicker: kickerText, gold = fa
   const showCta = !!(ctaLabel && onCta) && !expired;
   const hasTickets = !!tickets && tickets.capacity > 0;
   const sold = hasTickets ? Math.min(tickets!.capacity, Math.max(0, tickets!.capacity - tickets!.remaining)) : 0;
-  const soldOut = hasTickets && tickets!.remaining <= 0;
+  const soldOut = (hasTickets || !!tickets?.hidden) && tickets!.remaining <= 0;
 
   // Überschrift + kleine Zeile darunter. Früher stand der Titel als riesiges,
   // halb durchsichtiges Wort HINTER den Zahlen – am Handy lief es mitten durch
@@ -153,6 +154,9 @@ export default function Countdown({ target, title, kicker: kickerText, gold = fa
                 {ctaLabel}
                 <span aria-hidden="true">→</span>
               </button>
+            )}
+            {tickets?.hidden && !soldOut && (
+              <div className="mt-3 font-sans font-bold text-[11px] sm:text-[12px] tracking-[1.5px] text-hl-gold">Begrenzte Plätze</div>
             )}
             {hasTickets && (
               <div className="mt-3 w-full max-w-[220px]">

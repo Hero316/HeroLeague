@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   ArrowLeft, ArrowRight, Ticket as TicketIcon, Mail, KeyRound, CheckCircle2, AlertCircle,
-  Loader2, RefreshCw, Minus, Plus, CalendarDays, MapPin, Heart, PartyPopper, Camera, X, Check,
+  Loader2, RefreshCw, Minus, Plus, CalendarDays, MapPin, Heart, PartyPopper, Camera, X, Check, ScanLine,
 } from 'lucide-react';
 import { useBackClose } from '../lib/backStack';
 import { TeamLogoImg } from './ui';
+import { QrCode } from './QrCode';
+import { LiveTicket, ShowDone, ShowHeader, StageLights } from './TicketShow';
 import {
   fetchTicketConfig, requestTicketCode, confirmTicket, useTurnstile, type TicketConfig, type TicketBlockPublic,
 } from '../lib/register';
@@ -30,10 +32,10 @@ function ErrorMsg({ children }: { children: React.ReactNode }) {
 const inputCls =
   'w-full bg-white/[.05] border border-white/10 rounded-xl px-4 py-3 text-[15px] text-white placeholder-hl-faint focus:border-[color:var(--tk)] focus:outline-none focus:ring-2 focus:ring-[color:var(--tk)]/25 transition-colors';
 
-const PrimaryBtn = ({ children, disabled, onClick, grad }: { children: React.ReactNode; disabled?: boolean; onClick?: () => void; grad: string }) => (
+const PrimaryBtn = ({ children, disabled, onClick, grad, ink }: { children: React.ReactNode; disabled?: boolean; onClick?: () => void; grad: string; ink?: boolean }) => (
   <button type="button" disabled={disabled} onClick={onClick}
-    className="w-full flex items-center justify-center gap-2 rounded-2xl py-3.5 text-[15px] font-display font-black uppercase tracking-wide text-white transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed active:scale-[.99]"
-    style={{ background: grad, boxShadow: '0 12px 30px -14px rgba(0,0,0,.6)' }}>
+    className="w-full flex items-center justify-center gap-2 rounded-2xl py-3.5 text-[15px] font-display font-black uppercase tracking-wide transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed active:scale-[.99]"
+    style={{ color: ink ? '#0A1415' : '#fff', background: grad, boxShadow: '0 12px 30px -14px rgba(0,0,0,.6)' }}>
     {children}
   </button>
 );
@@ -57,6 +59,7 @@ export default function EventTickets({
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [qty, setQty] = useState(1);
+  const [moreHint, setMoreHint] = useState(false); // mehr als erlaubt angetippt
   const [code, setCode] = useState('');
   // Einwilligung zur Datenspeicherung – Pflicht, bevor Daten abgeschickt werden.
   const [consent, setConsent] = useState(false);
@@ -70,6 +73,8 @@ export default function EventTickets({
   const [donation, setDonation] = useState<{ url: string; title: string; text: string } | null>(null);
   useBackClose(donation !== null, () => setDonation(null));
   const honeypot = useRef('');
+  const donationTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(donationTimer.current), []);
 
   const turnstile = useTurnstile(cfg?.turnstileSiteKey);
 
@@ -104,7 +109,9 @@ export default function EventTickets({
   // Farben kommen pro Veranstaltung aus dem Backend.
   const accent = cfg?.accent || FALLBACK_ACCENT;
   const accentDark = cfg?.accentDark || FALLBACK_DARK;
-  const grad = `linear-gradient(135deg,${accentDark},${accent})`;
+  // Besondere Seite: helles Ticket-Gold mit dunkler Schrift, sonst wie gehabt.
+  const show = !!cfg?.show;
+  const grad = show ? `linear-gradient(135deg,color-mix(in srgb,${accent} 60%,white),${accent})` : `linear-gradient(135deg,${accentDark},${accent})`;
 
   const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
   const maxPer = cfg?.maxPerEmail ?? 4;
@@ -118,12 +125,14 @@ export default function EventTickets({
     : cfg?.remaining ?? 0;
   const block = blocks ? blocks.filter((b) => picked.includes(b.id)).map((b) => b.id).join(',') : '';
 
+  const hideSeats = !!cfg?.hideSeats;
+
   const requestCode = async () => {
     if (!name.trim()) { setErr('Bitte deinen Namen angeben.'); return; }
     if (!emailValid) { setErr('Bitte eine gültige E-Mail-Adresse eingeben.'); return; }
     if (!consent) { setErr('Bitte die Einwilligung zur Datenspeicherung bestätigen.'); return; }
     if (blocks && !block) { setErr('Bitte wähle, wann du kommst (mindestens einen Block).'); return; }
-    if (blocks && qty > pickedFree) { setErr(`In ${picked.length > 1 ? 'einem der gewählten Blöcke' : 'diesem Block'} sind nur noch ${pickedFree} Plätze frei.`); return; }
+    if (blocks && !hideSeats && qty > pickedFree) { setErr(`In ${picked.length > 1 ? 'einem der gewählten Blöcke' : 'diesem Block'} sind nur noch ${pickedFree} Plätze frei.`); return; }
     if (!turnstile.ready) { setErr('Bitte kurz die Bot-Prüfung abschließen.'); return; }
     setBusy(true); setErr('');
     try {
@@ -155,7 +164,8 @@ export default function EventTickets({
       setStep('done'); window.scrollTo(0, 0);
       if (r.donationPopup && r.donationUrl) {
         const d = { url: r.donationUrl, title: r.donationTitle || 'Kurze, ehrliche Bitte', text: r.donationText || '' };
-        setTimeout(() => setDonation(d), 900); // erst kurz das bestätigte Ticket zeigen
+        // Erst das bestätigte Ticket zeigen (die besondere Seite braucht länger).
+        donationTimer.current = window.setTimeout(() => setDonation(d), cfg?.show ? 9000 : 900);
       }
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Bestätigung fehlgeschlagen.');
@@ -165,13 +175,34 @@ export default function EventTickets({
   const closed = cfg && !cfg.open;
   const soldOut = cfg && cfg.open && remaining <= 0;
 
+  // Spende + Zurück-Knopf: gleich auf der normalen und der besonderen Seite.
+  const doneFooter = result && (
+    <>
+      {result.donationUrl && (
+        <div className="hl-card rounded-2xl p-5 text-left">
+          <div className="flex items-center gap-2 text-white font-display font-black uppercase tracking-tight"><Heart className="w-4 h-4" style={{ color: accent }} /> Uns unterstützen?</div>
+          <p className="text-[13px] text-hl-mute mt-1 mb-3">Die Tickets sind kostenlos. Wenn du magst, freuen wir uns über einen freiwilligen Beitrag – jeder Euro hilft der Liga. 💚</p>
+          <a href={result.donationUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-[14px] font-bold cursor-pointer" style={{ background: grad, color: show ? '#0A1415' : '#fff' }}>
+            <Heart className="w-4 h-4" /> Freiwillig unterstützen
+          </a>
+        </div>
+      )}
+
+      <button onClick={() => onNavigate(backTo)} className="inline-flex items-center gap-2 rounded-2xl px-6 py-3 mt-1 text-[14px] font-display font-black uppercase tracking-wide cursor-pointer" style={{ background: grad, color: show ? '#0A1415' : '#fff' }}>
+        {backLabel} <ArrowRight className="w-4 h-4" />
+      </button>
+    </>
+  );
+
   return (
     <div
       className="min-h-screen bg-brand-dark text-hl-text font-sans flex flex-col relative overflow-hidden"
       style={{ ['--tk' as string]: accent } as React.CSSProperties}
     >
+      {show ? <StageLights key={step === 'done' ? 'an' : 'ruhig'} burst={step === 'done'} /> : <>
       <div className="pointer-events-none absolute inset-x-0 top-0 h-[440px]" style={{ background: `radial-gradient(120% 100% at 50% -10%, ${accent}3d, transparent 60%)` }} />
       <div className="pointer-events-none absolute inset-x-0 top-0 h-[440px]" style={{ background: `radial-gradient(90% 80% at 100% 0%, ${accentDark}59, transparent 55%)` }} />
+      </>}
 
       <header className="relative border-b border-white/[.07] backdrop-blur-xl" style={{ paddingTop: 'calc(env(safe-area-inset-top) + .75rem)' }}>
         <div className="max-w-3xl mx-auto px-4 pb-3 flex items-center justify-between">
@@ -211,7 +242,7 @@ export default function EventTickets({
                     <div className="font-display font-black text-lg text-white">{c.title}</div>
                     {c.dateLabel && <div className="text-[13px] text-hl-soft mt-0.5">{c.dateLabel}</div>}
                     <div className="text-[12px] mt-1.5" style={{ color: c.accent }}>
-                      Noch {c.remaining} von {c.capacity} Plätzen frei
+                      {c.hideSeats ? (c.remaining > 0 ? 'Begrenzte Plätze' : 'Ausverkauft') : `Noch ${c.remaining} von ${c.capacity} Plätzen frei`}
                     </div>
                   </button>
                 ))}
@@ -220,6 +251,12 @@ export default function EventTickets({
 
             {step === 'form' && !choices && (
               <div className="space-y-5">
+                {show && cfg ? (
+                  <>
+                    <ShowHeader cfg={cfg} />
+                    <div className="py-2"><LiveTicket cfg={cfg} name={name} quantity={qty} /></div>
+                  </>
+                ) : (
                 <div>
                   <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider mb-3" style={{ background: `${accent}29`, color: `${accent}`, border: `1px solid ${accent}59` }}>
                     <TicketIcon className="w-3.5 h-3.5" /> Zuschauer-Tickets
@@ -231,6 +268,7 @@ export default function EventTickets({
                   </div>
                   {cfg?.note && <p className="text-hl-soft text-[14px] mt-2 leading-relaxed">{cfg.note}</p>}
                 </div>
+                )}
 
                 {!cfg ? (
                   <div className="flex justify-center py-10"><Loader2 className="w-6 h-6 animate-spin text-hl-mute" /></div>
@@ -239,7 +277,7 @@ export default function EventTickets({
                 ) : soldOut ? (
                   <div className="hl-card rounded-2xl p-6 text-center">
                     <div className="font-display font-black text-xl text-white uppercase">Ausverkauft 🎉</div>
-                    <p className="text-hl-mute text-[14px] mt-1">Alle {cfg.capacity} Plätze sind vergeben.</p>
+                    <p className="text-hl-mute text-[14px] mt-1">Alle {hideSeats ? '' : `${cfg.capacity} `}Plätze sind vergeben.</p>
                   </div>
                 ) : (
                   <>
@@ -248,6 +286,7 @@ export default function EventTickets({
                         blocks={blocks}
                         value={picked}
                         accent={accent}
+                        hideSeats={hideSeats}
                         onToggle={(id) => {
                           const next = picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id];
                           setPicked(next);
@@ -255,6 +294,8 @@ export default function EventTickets({
                           if (free > 0) setQty((q) => Math.max(1, Math.min(q, free)));
                         }}
                       />
+                    ) : hideSeats ? (
+                      !show && <div className="hl-card rounded-2xl px-4 py-3 text-center font-display font-black uppercase text-lg text-white">Begrenzte Plätze</div>
                     ) : (
                       <div className="flex items-center justify-between hl-card rounded-2xl px-4 py-3">
                         <span className="text-[13px] text-hl-mute">Noch verfügbar</span>
@@ -273,11 +314,17 @@ export default function EventTickets({
                     <div>
                       <span className="block text-[11px] font-mono uppercase tracking-wider text-hl-dim mb-1.5">Mit wie vielen kommst du? (max. {maxPer})</span>
                       <div className="flex items-center gap-4">
-                        <button type="button" onClick={() => setQty((q) => Math.max(1, q - 1))} className="w-11 h-11 rounded-xl grid place-items-center bg-white/[.06] text-white hover:bg-white/10 cursor-pointer active:scale-95 disabled:opacity-30" disabled={qty <= 1}><Minus className="w-5 h-5" /></button>
+                        <button type="button" aria-label="Eine Person weniger" onClick={() => { setMoreHint(false); setQty((q) => Math.max(1, q - 1)); }} className="w-11 h-11 rounded-xl grid place-items-center bg-white/[.06] text-white hover:bg-white/10 cursor-pointer active:scale-95 disabled:opacity-30" disabled={qty <= 1}><Minus className="w-5 h-5" /></button>
                         <span className="font-display font-black text-3xl text-white tabular-nums w-10 text-center">{qty}</span>
-                        <button type="button" onClick={() => setQty((q) => Math.min(maxPer, Math.min(remaining, q + 1)))} className="w-11 h-11 rounded-xl grid place-items-center bg-white/[.06] text-white hover:bg-white/10 cursor-pointer active:scale-95 disabled:opacity-30" disabled={qty >= Math.min(maxPer, remaining)}><Plus className="w-5 h-5" /></button>
+                        <button type="button" aria-label="Eine Person mehr" onClick={() => { if (qty >= maxPer) setMoreHint(true); else setQty((q) => Math.min(maxPer, remaining, q + 1)); }} className="w-11 h-11 rounded-xl grid place-items-center bg-white/[.06] text-white hover:bg-white/10 cursor-pointer active:scale-95 disabled:opacity-30" disabled={qty >= remaining && qty < maxPer}><Plus className="w-5 h-5" /></button>
                         <span className="text-[13px] text-hl-mute">Person{qty === 1 ? '' : 'en'}</span>
                       </div>
+                      {moreHint && (
+                        <p role="status" className="hl-fade mt-3 text-[14px] text-hl-text leading-relaxed">
+                          Pro E-Mail-Adresse gibt es höchstens {maxPer} {maxPer === 1 ? 'Ticket' : 'Tickets'}. Ihr seid mehr? Dann meldet die
+                          anderen einfach mit einer weiteren E-Mail-Adresse an.
+                        </p>
+                      )}
                     </div>
                     {/* Einwilligung: Pflicht-Haken, Wortlaut aufklappbar zum Lesen.
                         Gespeichert wird später, WANN und WELCHEM Text zugestimmt wurde. */}
@@ -327,8 +374,14 @@ export default function EventTickets({
                         </p>
                       </div>
                     </div>
+                    {cfg.ticketCheck && (
+                      <div className="flex items-start gap-3 rounded-2xl border px-4 py-3.5" style={{ borderColor: `${accent}73`, background: `${accent}14` }}>
+                        <ScanLine className="w-5 h-5 shrink-0 mt-0.5" style={{ color: accent }} />
+                        <p className="text-[14px] text-hl-text leading-snug"><b className="text-white">Ticketkontrolle am Eingang.</b> Halte deinen QR-Code bereit, du bekommst ihn gleich per E-Mail.</p>
+                      </div>
+                    )}
                     {cfg.turnstileSiteKey && <div ref={turnstile.ref} className="flex justify-center" />}
-                    <PrimaryBtn grad={grad} onClick={requestCode} disabled={busy || !name.trim() || !emailValid || !consent}>
+                    <PrimaryBtn ink={show} grad={grad} onClick={requestCode} disabled={busy || !name.trim() || !emailValid || !consent}>
                       {busy ? <Loader2 className="w-5 h-5 animate-spin" /> : <><TicketIcon className="w-4 h-4" /> Tickets sichern</>}
                     </PrimaryBtn>
                     <p className="text-[12px] text-hl-faint text-center">Kostenlos · wir schicken dir einen Bestätigungs-Code per E-Mail.</p>
@@ -339,8 +392,9 @@ export default function EventTickets({
 
             {step === 'verify' && (
               <div className="space-y-5">
+                {show && cfg && <div className="pb-2"><LiveTicket cfg={cfg} name={name} quantity={qty} /></div>}
                 <div className="text-center">
-                  <div className="w-14 h-14 rounded-2xl grid place-items-center mx-auto mb-3" style={{ background: `${accent}29`, border: `1px solid ${accent}59` }}>
+                  <div className={`w-14 ${show ? 'hidden' : ''} h-14 rounded-2xl grid place-items-center mx-auto mb-3`} style={{ background: `${accent}29`, border: `1px solid ${accent}59` }}>
                     <KeyRound className="w-7 h-7" style={{ color: accent }} />
                   </div>
                   <h2 className="font-display font-black text-2xl uppercase tracking-tight text-white">E-Mail bestätigen</h2>
@@ -350,7 +404,7 @@ export default function EventTickets({
                 {err && <ErrorMsg>{err}</ErrorMsg>}
                 <input value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code"
                   placeholder="••••••" className={`${inputCls} text-center text-[26px] tracking-[.5em] font-mono font-bold`} autoFocus />
-                <PrimaryBtn grad={grad} onClick={confirm} disabled={busy || code.length !== 6}>
+                <PrimaryBtn ink={show} grad={grad} onClick={confirm} disabled={busy || code.length !== 6}>
                   {busy ? <Loader2 className="w-5 h-5 animate-spin" /> : <><CheckCircle2 className="w-4 h-4" /> Ticket bestätigen</>}
                 </PrimaryBtn>
                 <button onClick={resend} disabled={busy} className="w-full flex items-center justify-center gap-1.5 text-[13px] text-hl-mute hover:text-white transition-colors cursor-pointer">
@@ -359,7 +413,10 @@ export default function EventTickets({
               </div>
             )}
 
-            {step === 'done' && result && (
+            {step === 'done' && result && show && cfg && (
+              <ShowDone cfg={cfg} name={name} quantity={result.quantity} code={result.code} blockLabel={result.blockLabel}>{doneFooter}</ShowDone>
+            )}
+            {step === 'done' && result && !show && (
               <motion.div initial={{ scale: .9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: 'spring', stiffness: 300, damping: 20 }} className="text-center py-6 space-y-4">
                 <div className="w-20 h-20 rounded-full grid place-items-center mx-auto" style={{ background: grad, boxShadow: `0 20px 50px -18px ${accent}d9` }}>
                   <PartyPopper className="w-11 h-11 text-white" />
@@ -371,24 +428,12 @@ export default function EventTickets({
                 )}
 
                 <div className="hl-card rounded-2xl p-5">
-                  <div className="text-[11px] font-mono uppercase tracking-wider text-hl-dim mb-1.5">Dein Ticket-Code</div>
-                  <div className="font-mono font-black text-3xl tracking-[.2em] text-white">{result.code}</div>
-                  <div className="text-[12px] text-hl-faint mt-2">Zeig diesen Code am Einlass.</div>
+                  <QrCode text={result.code} className="mx-auto w-[210px]" />
+                  <div className="mt-3 font-mono font-bold text-[18px] tracking-[.14em] text-white">{result.code}</div>
+                  <div className="text-[14px] text-hl-soft mt-1">Zeig diesen QR-Code am Einlass.</div>
                 </div>
 
-                {result.donationUrl && (
-                  <div className="hl-card rounded-2xl p-5 text-left">
-                    <div className="flex items-center gap-2 text-white font-display font-black uppercase tracking-tight"><Heart className="w-4 h-4" style={{ color: accent }} /> Uns unterstützen?</div>
-                    <p className="text-[13px] text-hl-mute mt-1 mb-3">Die Tickets sind kostenlos. Wenn du magst, freuen wir uns über einen freiwilligen Beitrag – jeder Euro hilft der Liga. 💚</p>
-                    <a href={result.donationUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-[14px] font-bold text-white cursor-pointer" style={{ background: grad }}>
-                      <Heart className="w-4 h-4" /> Freiwillig unterstützen
-                    </a>
-                  </div>
-                )}
-
-                <button onClick={() => onNavigate(backTo)} className="inline-flex items-center gap-2 rounded-2xl px-6 py-3 mt-1 text-[14px] font-display font-black uppercase tracking-wide text-white cursor-pointer" style={{ background: grad }}>
-                  {backLabel} <ArrowRight className="w-4 h-4" />
-                </button>
+                {doneFooter}
               </motion.div>
             )}
           </motion.div>
@@ -432,8 +477,8 @@ export default function EventTickets({
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={() => setDonation(null)}
-                className="mt-6 w-full inline-flex items-center justify-center gap-2 rounded-2xl px-5 py-3.5 text-[15px] font-display font-black uppercase tracking-wide text-white cursor-pointer"
-                style={{ background: grad }}
+                className="mt-6 w-full inline-flex items-center justify-center gap-2 rounded-2xl px-5 py-3.5 text-[15px] font-display font-black uppercase tracking-wide cursor-pointer"
+                style={{ background: grad, color: show ? '#0A1415' : '#fff' }}
               >
                 <Heart className="w-4 h-4" /> Jetzt spenden
               </a>
@@ -465,11 +510,13 @@ function BlockPicker({
   blocks,
   value,
   accent,
+  hideSeats,
   onToggle,
 }: {
   blocks: TicketBlockPublic[];
   value: string[];
   accent: string;
+  hideSeats: boolean;
   onToggle: (id: string) => void;
 }) {
   const options = blocks.map((b) => ({ id: b.id, title: b.label, time: `${b.from}–${b.to} Uhr`, free: b.remaining, teams: b.teams }));
@@ -506,7 +553,7 @@ function BlockPicker({
                   <span className="block text-[12px] text-hl-mute">{o.time}</span>
                 </span>
                 <span className={`shrink-0 text-[12px] font-bold tabular-nums ${full ? 'text-rose-300' : 'text-hl-soft'}`}>
-                  {full ? 'Ausgebucht' : `${o.free} frei`}
+                  {full ? 'Ausgebucht' : hideSeats ? '' : `${o.free} frei`}
                 </span>
               </div>
               {o.teams.length > 0 && (
