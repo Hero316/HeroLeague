@@ -69,6 +69,11 @@
 .hl-marquee-track { display: inline-flex; width: max-content; animation: hlMarquee 22s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .hl-marquee-track { animation: none; } }
 
+/* Laufbänder auf der Buchungsseite (/season2); Dauer und Richtung stehen im Bauteil. */
+.hl-s2-band { animation: hlS2Band linear infinite; will-change: transform; }
+@keyframes hlS2Band { to { transform: translate3d(-50%, 0, 0); } }
+@media (prefers-reduced-motion: reduce) { .hl-s2-band { animation: none; } }
+
 /* Tippspiel-Button: dezenter Licht-Sweep, damit die Taste „lebt" und auffällt. */
 @keyframes tippShine {
   0% { transform: translateX(-130%) skewX(-20deg); }

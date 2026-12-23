@@ -1,4 +1,17 @@
 {
+  "images": {
+    "sizes": [640],
+    "qualities": [70],
+    "formats": ["image/webp"],
+    "minimumCacheTTL": 2678400,
+    "remotePatterns": [
+      {
+        "protocol": "https",
+        "hostname": "tex0dm5xyx3n9dmd.public.blob.vercel-storage.com",
+        "pathname": "/uploads/**"
+      }
+    ]
+  },
   "rewrites": [
     {
       "source": "/chat",
@@ -11,6 +24,10 @@
     {
       "source": "/(partner|partner-werden|sponsoring)",
       "destination": "/partner.html"
+    },
+    {
+      "source": "/(season2|season-2|saison2|saison-2)",
+      "destination": "/season2.html"
     },
     {
       "source": "/((?!api/).*)",
@@ -50,6 +67,24 @@
       ]
     },
     {
+      "source": "/assets/(season2-hero|season2-hero-mobil|hero-league-logo-klein|partners/volksbank-gestalterbank-klein).webp",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400, stale-while-revalidate=604800"
+        }
+      ]
+    },
+    {
+      "source": "/fonts/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
       "source": "/sw.js",
       "headers": [
         {
@@ -59,7 +94,7 @@
       ]
     },
     {
-      "source": "/((?!api/|assets/|sw.js).*)",
+      "source": "/((?!api/|assets/|fonts/|sw.js).*)",
       "headers": [
         {
           "key": "Cache-Control",

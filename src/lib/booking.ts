@@ -1,6 +1,6 @@
 // Client-Helfer für die VERBINDLICHE Season-2-Buchung (Landingpage /season2).
 // Läuft über den bestehenden Endpunkt /api/signup?action=booking-…
-import { apiFetch } from './api';
+import { apiFetch } from './apiFetch';
 
 export type PackageId = 'one' | 'two';
 export type BookingStatus = 'pending' | 'paid' | 'cancelled';
@@ -213,7 +213,14 @@ export function setAccessKey(k: string) {
 const url = (action: string) => `/api/signup?action=${action}${accessKey ? `&key=${encodeURIComponent(accessKey)}` : ''}`;
 const post = <T,>(action: string, body: unknown) => apiFetch<T>(url(action), { method: 'POST', body: JSON.stringify(body) });
 
-export const fetchBookingConfig = () => apiFetch<BookingPublicConfig>(url('booking-config'));
+// season2.html startet diese Abfrage schon im <head> (parallel zum Skript). Das
+// Ergebnis hier einmal übernehmen; mit Vorab-Zugang oder bei Fehlern normal laden.
+export const fetchBookingConfig = async (): Promise<BookingPublicConfig> => {
+  const w = window as unknown as { __s2cfg?: Promise<BookingPublicConfig | null> };
+  const early = accessKey ? undefined : w.__s2cfg;
+  delete w.__s2cfg;
+  return (early && (await early)) || apiFetch<BookingPublicConfig>(url('booking-config'));
+};
 export const requestBookingCode = (body: { email: string; website?: string; turnstileToken?: string }) =>
   post<{ ok: boolean; devCode?: string }>('booking-request-code', body);
 export const verifyBookingCode = (email: string, code: string) =>

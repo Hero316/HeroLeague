@@ -55,13 +55,15 @@ export default defineConfig({
   },
   build: {
     rollupOptions: {
-      // Zwei Einstiegsseiten mit derselben React-App:
+      // Einstiegsseiten:
       //  • index.html  → öffentliche Website + Backoffice
       //  • chat.html   → Team-App (/chat), eigene feste App-Identität fürs iPhone
+      //  • season2.html → Buchungsseite /season2, eigener schlanker Einstieg (lädt am Handy schnell)
       // (partner.html entsteht zusätzlich aus index.html, siehe partnerSeoPage)
       input: {
         main: path.resolve(__dirname, 'index.html'),
         chat: path.resolve(__dirname, 'chat.html'),
+        season2: path.resolve(__dirname, 'season2.html'),
       },
     },
   },
