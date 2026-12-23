@@ -315,7 +315,7 @@ const saveCountdown = requirePermission('homepage')(async (req: VercelRequest, r
 });
 
 // YouTube-Video auf der Startseite speichern. Nur echte YouTube-Video-Links.
-const DEFAULT_HOME_VIDEO = { active: false, url: '', kicker: '', title: '', text: '' };
+const DEFAULT_HOME_VIDEO = { active: false, url: '', title: 'Unser Jahr 2026' };
 const YT_VIDEO_LINK = /^https?:\/\/((www\.|m\.)?youtube\.com\/(watch\?([^#]*&)?v=|shorts\/|embed\/)|youtu\.be\/)[\w-]{11}(?![\w-])/i;
 const saveHomeVideo = requirePermission('homepage')(async (req: VercelRequest, res: VercelResponse) => {
   const b = req.body ?? {};
@@ -323,9 +323,7 @@ const saveHomeVideo = requirePermission('homepage')(async (req: VercelRequest, r
   const cfg = {
     active: Boolean(b.active),
     url: normalizeUrl(b.url).slice(0, 300),
-    kicker: str(b.kicker, 60),
-    title: str(b.title, 60),
-    text: str(b.text, 240),
+    title: str(b.title, 40),
   };
   if (cfg.url && !YT_VIDEO_LINK.test(cfg.url)) return res.status(400).json({ error: 'Das ist kein YouTube-Video-Link.' });
   if (cfg.active && !cfg.url) return res.status(400).json({ error: 'Bitte erst einen YouTube-Link einfügen.' });

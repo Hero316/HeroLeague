@@ -113,13 +113,11 @@ export interface CountdownConfig {
   ctaTicketKey?: string; // Event-Schlüssel der Ticket-Anmeldung, auf die die Taste führt
 }
 
-// Großes YouTube-Video auf der Startseite (Link wie von YouTube kopiert).
+// YouTube-Video ganz oben auf der Startseite statt „Deine Kleinfeld-Liga" (Link wie von YouTube kopiert).
 export interface HomeVideoConfig {
   active: boolean;
   url: string;
-  kicker: string; // kleine Zeile über der Überschrift (leer = keine)
   title: string;
-  text: string; // kurzer Text unter der Überschrift (leer = keiner)
 }
 
 // News-Laufband unter der Navigation. Jede Nachricht ist ein eigener Eintrag
