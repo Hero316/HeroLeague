@@ -55,6 +55,8 @@ const Season2BookingAdmin = lazyPage(() => import('./components/Season2BookingAd
 const StorageAdmin = lazyPage(() => import('./components/StorageAdmin'));
 import { FadeIn, Reveal } from './components/anim';
 import HomeIntro from './components/HomeIntro';
+import HomeNumbers from './components/HomeNumbers';
+import { withNextMatchday } from './lib/nextMatchday';
 import HomeMatchRow from './components/HomeMatchRow';
 const EventTickets = lazyPage(() => import('./components/EventTickets'));
 const SelfCheckin = lazyPage(() => import('./components/SelfCheckin'));
@@ -300,6 +302,7 @@ export default function App() {
     [matches, currentSeason]
   );
 
+  const shownCountdown = useMemo(() => withNextMatchday(countdown, currentSeasonMatches), [countdown, currentSeasonMatches]);
   const hasLiveMatch = useMemo(() => currentSeasonMatches.some((m) => m.status === 'live'), [currentSeasonMatches]);
 
   // Nur die NEUESTE Abfrage darf die Daten setzen: Eine ältere (z. B. ein
@@ -2347,23 +2350,25 @@ export default function App() {
           />
           {/* 1. Startbild „Deine Kleinfeld-Liga" – der Countdown sitzt im Verlauf unten */}
           <HomeIntro onNavigate={navigateTo} onOpenSchedule={() => goToTab('spielplan')}>
-            {countdown.active && (
+            {shownCountdown.active && (
               <Countdown
                 blend
-                target={countdown.target}
-                title={countdown.title}
-                kicker={countdown.kicker}
-                gold={countdown.gold}
-                ctaLabel={countdown.ctaLabel}
+                target={shownCountdown.target}
+                title={shownCountdown.title}
+                kicker={shownCountdown.kicker}
+                gold={shownCountdown.gold}
+                ctaLabel={shownCountdown.ctaLabel}
                 tickets={countdownTickets}
                 onCta={
-                  countdown.ctaLabel
-                    ? () => navigateTo(countdown.ctaTicketKey ? `/tickets/${encodeURIComponent(countdown.ctaTicketKey)}` : '/tickets')
+                  shownCountdown.ctaLabel
+                    ? () => navigateTo(shownCountdown.ctaTicketKey ? `/tickets/${encodeURIComponent(shownCountdown.ctaTicketKey)}` : '/tickets')
                     : undefined
                 }
               />
             )}
           </HomeIntro>
+          {/* Wer wir sind: Teams, Spiele, Tore und alle Wappen */}
+          <HomeNumbers teams={currentSeasonTeams} matches={currentSeasonMatches} onSelectTeam={openTeamDetail} />
           {/* 2. Spieler & Torwart des Spieltages als eigener Abschnitt */}
           {/* Abschnitte darunter blenden beim Reinscrollen sanft ein (Hero nur per
               Opacity – dort sitzt Glas/Unschärfe, die ein Transform auf Safari stört). */}

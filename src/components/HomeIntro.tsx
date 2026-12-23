@@ -128,7 +128,7 @@ export default function HomeIntro({ image, onNavigate, onOpenSchedule, children 
         }}
       />
 
-      <div ref={topRef} className="hl-intro-top relative z-[2] max-w-[1320px] xl:max-w-[1600px] 2xl:max-w-[1780px] mx-auto px-4 sm:px-10 pt-[clamp(72px,12vw,168px)] pb-[clamp(14px,2.6vw,32px)]">
+      <div ref={topRef} className="hl-intro-top relative z-[2] flex flex-col justify-end min-h-[66svh] sm:min-h-[72svh] max-w-[1320px] xl:max-w-[1600px] 2xl:max-w-[1780px] mx-auto px-4 sm:px-10 pt-[clamp(72px,12vw,168px)] pb-[clamp(14px,2.6vw,32px)]">
         <div ref={boxRef} className="w-full">
           <h1
             ref={titleRef}
@@ -149,6 +149,9 @@ export default function HomeIntro({ image, onNavigate, onOpenSchedule, children 
             </span>
           </h1>
         </div>
+        <p className="hl-intro-actions mt-4 sm:mt-5 font-display font-black uppercase leading-[1.02] text-white text-[clamp(22px,6.2vw,30px)] sm:text-[34px] lg:text-[42px] [text-shadow:0_4px_24px_rgba(0,0,0,.6)]">
+          Sonntagabends im Soccer Center VS
+        </p>
         <div className="hl-intro-actions mt-5 sm:mt-7 flex flex-wrap gap-2.5 sm:gap-3">
           {joinPath && (
             <button
