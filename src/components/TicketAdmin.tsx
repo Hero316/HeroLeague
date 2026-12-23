@@ -500,6 +500,7 @@ export default function TicketAdmin() {
                 <label className="block"><span className="block text-[11px] font-mono uppercase tracking-wider text-hl-dim mb-1">Max. Plätze</span><input type="number" value={cfg.capacity} onChange={(e) => setCfg({ ...cfg, capacity: Number(e.target.value) })} className={inp} /></label>
                 <label className="block"><span className="block text-[11px] font-mono uppercase tracking-wider text-hl-dim mb-1">Max. pro E-Mail</span><input type="number" value={cfg.maxPerEmail} onChange={(e) => setCfg({ ...cfg, maxPerEmail: Number(e.target.value) })} className={inp} /></label>
               </div>
+              <ShowEditor cfg={cfg} setCfg={setCfg} />
               <BlockEditor cfg={cfg} setCfg={setCfg} options={mdOptions} />
               <label className="block">
                 <span className="block text-[11px] font-mono uppercase tracking-wider text-hl-dim mb-1">Beginn (schließt den Verkauf automatisch)</span>
@@ -737,6 +738,40 @@ export default function TicketAdmin() {
           />
         )}
       </AnimatePresence>
+    </div>
+  );
+}
+
+function Toggle({ on, onClick, label }: { on: boolean; onClick: () => void; label: string }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} aria-label={label} onClick={onClick}
+      className={`shrink-0 relative w-12 h-7 rounded-full transition-colors cursor-pointer ${on ? 'bg-emerald-500' : 'bg-white/15'}`}>
+      <span className={`absolute top-1 w-5 h-5 rounded-full bg-white transition-all ${on ? 'left-6' : 'left-1'}`} />
+    </button>
+  );
+}
+
+// Auftritt der öffentlichen Ticketseite: besondere Seite (Final Night & Co.),
+// großes Wort, Einlass, Ticketkontrolle und verborgene Platzzahlen.
+function ShowEditor({ cfg, setCfg }: { cfg: TicketAdminConfig; setCfg: (c: TicketAdminConfig) => void }) {
+  const row = (label: string, hint: string, key: 'show' | 'hideSeats' | 'ticketCheck') => (
+    <div className="flex items-center justify-between gap-3">
+      <span className="min-w-0">
+        <span className="block text-[14px] font-semibold text-white">{label}</span>
+        <span className="block text-[11px] text-hl-faint leading-snug mt-0.5">{hint}</span>
+      </span>
+      <Toggle label={label} on={!!cfg[key]} onClick={() => setCfg({ ...cfg, [key]: !cfg[key] })} />
+    </div>
+  );
+  return (
+    <div className="rounded-xl border border-white/10 bg-white/[.03] p-3 space-y-4">
+      {row('Besondere Ticketseite', 'Scheinwerfer, goldenes Ticket und große Bestätigungs-Animation, z. B. für die Final Night.', 'show')}
+      <div className="grid grid-cols-2 gap-3">
+        <label className="block min-w-0"><span className="block text-[11px] font-mono uppercase tracking-wider text-hl-dim mb-1">Großes Wort</span><input value={cfg.highlight ?? ''} maxLength={24} placeholder="z. B. Stargast" onChange={(e) => setCfg({ ...cfg, highlight: e.target.value })} className={inp} /></label>
+        <label className="block min-w-0"><span className="block text-[11px] font-mono uppercase tracking-wider text-hl-dim mb-1">Einlass ab</span><input type="time" value={cfg.admission ?? ''} onChange={(e) => setCfg({ ...cfg, admission: e.target.value })} className={inp} /></label>
+      </div>
+      {row('Platzzahlen verbergen', 'Gäste sehen nur „Begrenzte Plätze", auch auf der Startseite. Hier im Backoffice bleiben die Zahlen sichtbar.', 'hideSeats')}
+      {row('Hinweis auf Ticketkontrolle', 'Steht auf der Ticketseite und in der Bestätigungs-Mail.', 'ticketCheck')}
     </div>
   );
 }

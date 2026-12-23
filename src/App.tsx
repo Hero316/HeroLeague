@@ -384,7 +384,7 @@ export default function App() {
 
   // Ticket-Stand der mit dem Countdown verknüpften Zuschauer-Anmeldung
   // („52 von 75 Tickets vergeben" bzw. „Ausverkauft" unter der Taste).
-  const [countdownTickets, setCountdownTickets] = useState<{ capacity: number; remaining: number } | null>(null);
+  const [countdownTickets, setCountdownTickets] = useState<{ capacity: number; remaining: number; hidden?: boolean } | null>(null);
   useEffect(() => {
     const key = countdown.active && countdown.ctaLabel ? countdown.ctaTicketKey : '';
     if (!key) {
@@ -394,7 +394,7 @@ export default function App() {
     let alive = true;
     fetchTicketConfig(key)
       .then((c) => {
-        if (alive && c && typeof c.capacity === 'number') setCountdownTickets({ capacity: c.capacity, remaining: c.remaining });
+        if (alive && c && typeof c.capacity === 'number') setCountdownTickets({ capacity: c.capacity, remaining: c.remaining, hidden: c.hideSeats });
       })
       .catch(() => { /* kein Ticket-Stand – Taste bleibt wie gehabt */ });
     return () => {

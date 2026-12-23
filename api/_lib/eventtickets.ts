@@ -50,6 +50,14 @@ interface TicketConfig {
   // (wenn allowFull) „Ganzer Abend" – das belegt in JEDEM Block einen Platz.
   blocks: TicketBlock[];
   allowFull: boolean;
+  // Auftritt der Ticketseite, je Veranstaltung im Backend einstellbar:
+  show: boolean; // besondere Ticketseite (Scheinwerfer, goldenes Ticket, Animation)
+  highlight: string; // großes Wort unter dem Titel, z.B. „Stargast"
+  admission: string; // Einlass ab 'HH:MM' (leer = nicht anzeigen)
+  ticketCheck: boolean; // Hinweis auf die Ticketkontrolle am Eingang
+  // Platzzahlen verbergen: öffentlich steht nur „Begrenzte Plätze". Die echten
+  // Zahlen verlassen den Server dann gar nicht erst.
+  hideSeats: boolean;
 }
 interface TicketBlock {
   id: string; // 'b1', 'b2', …
@@ -75,6 +83,9 @@ const DEFAULT_CONSENT =
 const MEDIA_NOTICE =
   'Bei der Veranstaltung werden Fotos und Videos gemacht, die auf unserer Website und unseren ' +
   'Social-Media-Kanälen veröffentlicht werden. Zuschauer können außerdem im Livestream zu sehen sein.';
+
+// Steht in der Bestätigungs-Mail, wenn die Ticketkontrolle eingeschaltet ist.
+const CHECK_NOTICE = 'Bitte halte deinen Ticket-Code bereit.';
 
 const DEFAULT_DONATION_TITLE = 'Kurze Bitte 💚';
 const DEFAULT_DONATION_TEXT =
@@ -135,6 +146,11 @@ const baseEvent = (): TicketConfig => ({
   link: null,
   blocks: [],
   allowFull: true,
+  show: false,
+  highlight: '',
+  admission: '',
+  ticketCheck: false,
+  hideSeats: false,
 });
 
 const DEFAULT_ARCHIVE: TicketArchive = {
@@ -179,10 +195,19 @@ async function getArchive(): Promise<TicketArchive> {
 // Ist die Anmeldung gerade wirklich offen? Der Schalter allein reicht nicht:
 // ab Beginn der Veranstaltung gibt es keine Tickets mehr.
 function saleOpen(cfg: TicketConfig): boolean {
-  if (!cfg.open) return false;
-  if (!cfg.startsAt) return true;
-  const start = new Date(cfg.startsAt).getTime();
-  return !Number.isFinite(start) || Date.now() < start;
+  return cfg.open && !hasStarted(cfg);
+}
+// `startsAt` ist deutsche Uhrzeit ohne Zeitzone. Der Server läuft in UTC – ohne
+// Umrechnung würde die Anmeldung erst 1–2 Stunden nach Beginn schließen.
+function berlinTime(local: string): number {
+  const utc = Date.parse(`${local.slice(0, 16)}:00Z`);
+  if (!Number.isFinite(utc)) return NaN;
+  const shown = new Date(utc).toLocaleString('sv-SE', { timeZone: 'Europe/Berlin' }).replace(' ', 'T');
+  return utc - (Date.parse(`${shown}Z`) - utc);
+}
+function hasStarted(cfg: TicketConfig): boolean {
+  const start = berlinTime(cfg.startsAt || '');
+  return Number.isFinite(start) && Date.now() >= start;
 }
 
 // Ein Event anhand seines Schlüssels holen. BEWUSST ohne Rückfall-Ebene:
@@ -329,21 +354,29 @@ async function publicConfig(req: VercelRequest, res: VercelResponse) {
         remaining: Math.max(0, b.capacity - (usage[b.id] ?? 0)), teams: teams[b.id] ?? [],
       }));
     }
+    // Verborgene Plätze: nur „frei" (= so viele, wie man höchstens buchen kann)
+    // oder „voll" nach außen geben, nie die echte Zahl.
+    const seats = (capacity: number, remaining: number) =>
+      cfg.hideSeats ? { capacity: 0, remaining: remaining > 0 ? cfg.maxPerEmail : 0 } : { capacity, remaining };
     const bl = blocks as { capacity: number; remaining: number }[] | undefined;
+    const total = bl
+      ? seats(bl.reduce((s, b) => s + b.capacity, 0), bl.reduce((s, b) => s + b.remaining, 0))
+      : seats(cfg.capacity, Math.max(0, cfg.capacity - used));
     return {
       // Gäste haken Blöcke einzeln an – „Ganzer Abend" gibt es nicht mehr.
-      blocks, allowFull: false,
+      blocks: bl?.map((b) => ({ ...b, ...seats(b.capacity, b.remaining) })), allowFull: false,
       eventKey: cfg.eventKey, open: saleOpen(cfg), title: cfg.title, dateLabel: cfg.dateLabel,
       locationLabel: cfg.locationLabel,
       // Block-Modus: Plätze = Summe aller Blöcke (wer 2 Blöcke bucht, belegt 2).
-      capacity: bl ? bl.reduce((s, b) => s + b.capacity, 0) : cfg.capacity,
-      remaining: bl ? bl.reduce((s, b) => s + b.remaining, 0) : Math.max(0, cfg.capacity - used),
+      ...total,
+      show: cfg.show, highlight: cfg.highlight, admission: cfg.admission,
+      ticketCheck: cfg.ticketCheck, hideSeats: cfg.hideSeats,
       maxPerEmail: cfg.maxPerEmail,
       note: cfg.note, hasDonation: !!cfg.donationUrl,
       accent: cfg.accent, accentDark: cfg.accentDark, consentText: cfg.consentText,
       startsAt: cfg.startsAt,
       // Unterscheidung für die Anzeige: bewusst geschlossen vs. Anstoß vorbei.
-      started: !!cfg.startsAt && Number.isFinite(new Date(cfg.startsAt).getTime()) && Date.now() >= new Date(cfg.startsAt).getTime(),
+      started: hasStarted(cfg),
     };
   };
 
@@ -406,7 +439,7 @@ async function requestCode(req: VercelRequest, res: VercelResponse) {
       const left = Math.max(0, bl.capacity - (usage[bl.id] ?? 0));
       if (quantity > left) {
         return res.status(409).json({
-          error: left > 0 ? `${bl.label}: nur noch ${left} Platz${left === 1 ? '' : 'e'} frei.` : `${bl.label} ist leider ausgebucht.`,
+          error: left > 0 ? cfg.hideSeats ? `${bl.label}: So viele Plätze sind leider nicht mehr frei.` : `${bl.label}: nur noch ${left} Platz${left === 1 ? '' : 'e'} frei.` : `${bl.label} ist leider ausgebucht.`,
         });
       }
     }
@@ -414,7 +447,7 @@ async function requestCode(req: VercelRequest, res: VercelResponse) {
     const used = await confirmedSeats(cfg.eventKey, email);
     if (used + quantity > cfg.capacity) {
       const left = Math.max(0, cfg.capacity - used);
-      return res.status(409).json({ error: left > 0 ? `Nur noch ${left} Platz${left === 1 ? '' : 'e'} frei.` : 'Leider ausverkauft.' });
+      return res.status(409).json({ error: left > 0 ? cfg.hideSeats ? 'So viele Plätze sind leider nicht mehr frei.' : `Nur noch ${left} Platz${left === 1 ? '' : 'e'} frei.` : 'Leider ausverkauft.' });
     }
   }
 
@@ -518,19 +551,23 @@ async function confirm(req: VercelRequest, res: VercelResponse) {
       layout: {
         preheader: `Dein Ticket-Code: ${code}`,
         heading: 'Dein Ticket ist bestätigt! 🎟️', accent: cfg.accent, accentDark: cfg.accentDark,
-        intro: `Wir sehen uns beim „${cfg.title}" am ${cfg.dateLabel}${cfg.locationLabel ? ` · ${cfg.locationLabel}` : ''}. Zeig diesen Code am Einlass:`,
+        intro: `Wir sehen uns ${cfg.show ? 'bei' : 'beim'} „${cfg.title}" am ${cfg.dateLabel}${cfg.locationLabel ? ` · ${cfg.locationLabel}` : ''}. Zeig diesen Code am Einlass:`,
         bodyHtml: `${codeBlock(code, cfg.accent)}
           <p style="font-family:Arial,Helvetica,sans-serif;color:#3a4441;font-size:14px;line-height:1.6;margin:16px 0 0;text-align:center;">
             Gültig für <strong>${row.quantity} Person${row.quantity === 1 ? '' : 'en'}</strong>${
               row.block ? `<br/>Einlass: <strong>${blockLabel(cfg, row.block)}</strong>` : ''
-            }</p>
+            }${cfg.admission ? `<br/>Einlass ab <strong>${cfg.admission} Uhr</strong>` : ''}</p>${
+              cfg.ticketCheck
+                ? `<p style="font-family:Arial,Helvetica,sans-serif;color:#3a4441;font-size:14px;line-height:1.6;margin:12px 0 0;text-align:center;"><strong>Ticketkontrolle am Eingang:</strong> ${CHECK_NOTICE}</p>`
+                : ''
+            }
           <div style="margin-top:20px;padding:12px 14px;border-radius:10px;background:#f4f7f6;border:1px solid #e3ebe8;">
             <p style="font-family:Arial,Helvetica,sans-serif;color:#3a4441;font-size:13px;line-height:1.55;margin:0;">
               📸 <strong>Hinweis zu Aufnahmen:</strong> ${MEDIA_NOTICE} Mit deiner Anmeldung hast du dem zugestimmt.</p>
           </div>`,
         footnote: 'Bitte diese E-Mail am Einlass bereithalten.',
       },
-      text: `Ticket bestätigt für „${cfg.title}" (${cfg.dateLabel}).\nCode: ${code}\nGültig für ${row.quantity} Person(en).${row.block ? `\nEinlass: ${blockLabel(cfg, row.block)}` : ''}\n\nHinweis: ${MEDIA_NOTICE}${cfg.donationUrl ? `\n\nFreiwillig unterstützen: ${cfg.donationUrl}` : ''}`,
+      text: `Ticket bestätigt für „${cfg.title}" (${cfg.dateLabel}).\nCode: ${code}\nGültig für ${row.quantity} Person(en).${row.block ? `\nEinlass: ${blockLabel(cfg, row.block)}` : ''}${cfg.admission ? `\nEinlass ab ${cfg.admission} Uhr` : ''}${cfg.ticketCheck ? `\nTicketkontrolle am Eingang: ${CHECK_NOTICE}` : ''}\n\nHinweis: ${MEDIA_NOTICE}${cfg.donationUrl ? `\n\nFreiwillig unterstützen: ${cfg.donationUrl}` : ''}`,
     });
   } catch { /* Mail optional */ }
 
@@ -752,6 +789,11 @@ async function adminSaveConfig(req: VercelRequest, res: VercelResponse) {
           capacity: clampInt(bl?.capacity, 1, 100000) ?? 60,
         })),
       allowFull: raw.allowFull !== false,
+      show: raw.show === true,
+      highlight: clamp(raw.highlight, 24),
+      admission: /^([01]\d|2[0-3]):[0-5]\d$/.test(clamp(raw.admission, 5)) ? clamp(raw.admission, 5) : '',
+      ticketCheck: raw.ticketCheck === true,
+      hideSeats: raw.hideSeats === true,
     });
   }
   const archive: TicketArchive = { events };

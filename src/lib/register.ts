@@ -113,6 +113,9 @@ export interface TicketConfig {
   events?: TicketConfig[]; // alle offenen Veranstaltungen (ohne ?key=)
   blocks?: TicketBlockPublic[]; // nur bei Block-Tickets (ab 2 Blöcken)
   allowFull?: boolean; // „Ganzer Abend" wählbar
+  // Auftritt (im Backend je Veranstaltung einstellbar)
+  show?: boolean; highlight?: string; admission?: string; ticketCheck?: boolean;
+  hideSeats?: boolean; // Platzzahlen verborgen: capacity = 0, remaining nur „frei" (> 0) oder 0
 }
 export interface TicketPayload {
   eventKey?: string;
@@ -131,6 +134,11 @@ export interface TicketAdminConfig {
   link?: { seasonId: string; matchday: number } | null; // verknüpfter Liga-Spieltag
   blocks?: TicketBlockConfig[]; // ab 2 Blöcken: blockweise Tickets
   allowFull?: boolean;
+  show?: boolean; // besondere Ticketseite (Scheinwerfer, goldenes Ticket, Animation)
+  highlight?: string; // großes Wort unter dem Titel, z. B. „Stargast"
+  admission?: string; // Einlass ab 'HH:MM'
+  ticketCheck?: boolean; // Hinweis auf die Ticketkontrolle
+  hideSeats?: boolean; // öffentlich nur „Begrenzte Plätze"
 }
 export interface TicketOverviewRow {
   id: string; eventKey: string; title: string; dateLabel: string;
