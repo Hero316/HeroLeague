@@ -22,6 +22,13 @@ const areaLabel = (id: AdminPermission) => ALL_ADMIN_PERMISSIONS.find((a) => a.i
 const inputClass =
   'w-full bg-[#060E0F] border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-brand-accent-light';
 
+interface AgentKey {
+  userId: string;
+  name: string;
+  createdAt: string;
+  own: boolean;
+}
+
 export default function UserManager() {
   const [users, setUsers] = useState<AppUser[]>([]);
   const [loading, setLoading] = useState(true);
@@ -33,7 +40,7 @@ export default function UserManager() {
   const [logoutAllBusy, setLogoutAllBusy] = useState(false);
   const [logoutAllDone, setLogoutAllDone] = useState(false);
   // Claude-Zugang (Agent-Schlüssel)
-  const [agent, setAgent] = useState<{ active: boolean; createdAt: string | null; createdBy: string | null } | null>(null);
+  const [agentKeys, setAgentKeys] = useState<AgentKey[] | null>(null);
   const [agentToken, setAgentToken] = useState<string | null>(null);
   const [agentBusy, setAgentBusy] = useState(false);
   const [agentCopied, setAgentCopied] = useState(false);
@@ -118,17 +125,19 @@ export default function UserManager() {
 
   const loadAgent = async () => {
     try {
-      setAgent(await apiFetch<{ active: boolean; createdAt: string | null; createdBy: string | null }>('/api/auth/agent-status'));
+      setAgentKeys((await apiFetch<{ keys: AgentKey[] }>('/api/auth/agent-status')).keys);
     } catch {
-      setAgent(null);
+      setAgentKeys(null);
     }
   };
   useEffect(() => {
     loadAgent();
   }, []);
 
+  const ownAgentKey = agentKeys?.find((k) => k.own);
+
   const createAgent = async () => {
-    if (agent?.active && !confirm('Neuen Claude-Schlüssel erzeugen? Der bisherige wird sofort ungültig.')) return;
+    if (ownAgentKey && !confirm('Neuen Claude-Schlüssel erzeugen? Dein bisheriger wird sofort ungültig.')) return;
     setAgentBusy(true);
     try {
       const r = await apiFetch<{ token: string }>('/api/auth/agent-token', { method: 'POST' });
@@ -142,12 +151,13 @@ export default function UserManager() {
     }
   };
 
-  const revokeAgent = async () => {
-    if (!confirm('Claude-Zugang entziehen? Claude kann danach nicht mehr aufs Backoffice zugreifen.')) return;
+  const revokeAgent = async (key: AgentKey) => {
+    const whose = key.own ? 'Deinen Claude-Schlüssel' : `Claude-Schlüssel von ${key.name || 'Unbekannt'}`;
+    if (!confirm(`${whose} entziehen? Claude kommt damit nicht mehr ins Backoffice.`)) return;
     setAgentBusy(true);
     try {
-      await apiFetch('/api/auth/agent-revoke', { method: 'POST' });
-      setAgentToken(null);
+      await apiFetch('/api/auth/agent-revoke', { method: 'POST', body: JSON.stringify({ userId: key.userId }) });
+      if (key.own) setAgentToken(null);
       await loadAgent();
     } catch (err) {
       alert(err instanceof Error ? err.message : 'Fehler beim Entziehen.');
@@ -404,17 +414,38 @@ export default function UserManager() {
       </div>
 
       {/* Claude-Zugang */}
-      {agent && (
+      {agentKeys && (
         <div className="mt-8 pt-6 border-t border-white/10">
           <h4 className="font-display font-bold text-sm uppercase tracking-tight text-white mb-1.5 flex items-center gap-2">
             <KeyRound className="w-4 h-4 text-brand-accent-light" />
             Claude-Zugang
           </h4>
-          <p className="text-xs text-gray-400 font-sans mb-3">
-            {agent.active
-              ? `Aktiv seit ${agent.createdAt ? new Date(agent.createdAt).toLocaleDateString('de-DE') : '–'}${agent.createdBy ? ` · von ${agent.createdBy}` : ''}. Claude handelt mit deinen Rechten, aber ohne Benutzerverwaltung.`
-              : 'Kein Zugang aktiv.'}
-          </p>
+          <p className="text-xs text-gray-400 font-sans mb-3">Claude handelt mit deinen Rechten, aber ohne Benutzerverwaltung.</p>
+          {agentKeys.length > 0 && (
+            <ul className="mb-3 grid grid-cols-1 gap-2">
+              {agentKeys.map((k) => (
+                <li key={k.userId} className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[.03] px-4 py-2.5">
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-bold text-white">
+                      {k.name || 'Unbekannt'}
+                      {k.own && <span className="ml-2 font-normal text-xs text-gray-400">du</span>}
+                    </div>
+                    <div className="text-xs text-gray-400">seit {k.createdAt ? new Date(k.createdAt).toLocaleDateString('de-DE') : '–'}</div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={agentBusy}
+                    onClick={() => revokeAgent(k)}
+                    aria-label={`Claude-Schlüssel von ${k.name || 'Unbekannt'} entziehen`}
+                    className="shrink-0 px-3 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider border border-rose-500/30 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
+                  >
+                    <X className="w-4 h-4" />
+                    <span>Entziehen</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
@@ -423,19 +454,8 @@ export default function UserManager() {
               className="px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider border border-white/10 bg-white/5 text-white hover:bg-white/10 transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
             >
               <KeyRound className="w-4 h-4" />
-              <span>{agent.active ? 'Neuen Schlüssel erzeugen' : 'Schlüssel erzeugen'}</span>
+              <span>{ownAgentKey ? 'Neuen Schlüssel erzeugen' : 'Schlüssel erzeugen'}</span>
             </button>
-            {agent.active && (
-              <button
-                type="button"
-                disabled={agentBusy}
-                onClick={revokeAgent}
-                className="px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider border border-rose-500/30 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
-              >
-                <X className="w-4 h-4" />
-                <span>Zugang entziehen</span>
-              </button>
-            )}
           </div>
           {agentToken && (
             <div className="mt-3 p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-xl">

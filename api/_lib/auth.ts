@@ -190,9 +190,11 @@ export function primeSessionsValidFrom(validFrom: number): void {
 // --- Claude-Zugang (Agent-Token) ---------------------------------------------
 // Ein Super-Admin erzeugt im Backoffice (Benutzerverwaltung) einen Schlüssel für
 // Claude. Claude schickt ihn als „Authorization: Bearer …" und handelt dann mit den
-// Rechten dieses Super-Admins (frisch aus der DB). Es gibt immer nur EINEN gültigen
-// Schlüssel (settings-Key 'agent', jti); neu erzeugen oder entziehen macht den alten
-// sofort ungültig. „Alle anderen abmelden" sperrt ihn ebenfalls.
+// Rechten dieses Super-Admins (frisch aus der DB). Jeder Super-Admin hat höchstens
+// EINEN eigenen Schlüssel, die Schlüssel mehrerer Super-Admins gelten gleichzeitig.
+// settings-Key 'agent' = Liste mit einem Eintrag je Person (früher: ein einzelner
+// Eintrag, der beim Lesen und Schreiben übernommen wird). Neu erzeugen ersetzt nur den
+// eigenen; „Alle anderen abmelden" sperrt weiterhin alle.
 const AGENT_AUD = 'hl-agent';
 const AGENT_DAYS = 365;
 const AGENT_TTL_MS = 30_000;
@@ -204,28 +206,54 @@ export interface AgentState {
   createdAt: string;
 }
 
-let agentCache: { value: AgentState | null; fetchedAt: number } = { value: null, fetchedAt: 0 };
+let agentCache: { value: AgentState[]; fetchedAt: number } = { value: [], fetchedAt: 0 };
 
-export async function getAgentState(fresh = false): Promise<AgentState | null> {
+function parseAgentStates(raw: unknown): AgentState[] {
+  const list = Array.isArray(raw) ? raw : raw ? [raw] : []; // alter Einzel-Eintrag → Liste
+  return list
+    .filter((v): v is Partial<AgentState> => !!v && typeof v === 'object')
+    .filter((v) => typeof v.jti === 'string' && !!v.jti && typeof v.userId === 'string' && !!v.userId)
+    .map((v) => ({ jti: v.jti!, userId: v.userId!, name: String(v.name ?? ''), createdAt: String(v.createdAt ?? '') }));
+}
+
+export async function getAgentStates(fresh = false): Promise<AgentState[]> {
   const now = Date.now();
   if (!fresh && now - agentCache.fetchedAt < AGENT_TTL_MS) return agentCache.value;
   try {
     const rows = await sql`SELECT value FROM settings WHERE key = 'agent'`;
-    const v = rows[0]?.value as Partial<AgentState> | undefined;
-    const value =
-      v && typeof v.jti === 'string' && v.jti && typeof v.userId === 'string' && v.userId
-        ? { jti: v.jti, userId: v.userId, name: String(v.name ?? ''), createdAt: String(v.createdAt ?? '') }
-        : null;
-    agentCache = { value, fetchedAt: now };
-    return value;
+    agentCache = { value: parseAgentStates(rows[0]?.value), fetchedAt: now };
   } catch {
     agentCache = { value: agentCache.value, fetchedAt: now };
-    return agentCache.value;
   }
+  return agentCache.value;
 }
 
-export function primeAgentState(value: AgentState | null): void {
-  agentCache = { value, fetchedAt: Date.now() };
+// Beide Schreibwege laufen in EINER SQL-Anweisung: Erzeugen zwei Super-Admins
+// gleichzeitig einen Schlüssel, geht keiner der beiden verloren.
+export async function saveAgentState(state: AgentState): Promise<void> {
+  const rows = await sql`
+    INSERT INTO settings AS s (key, value) VALUES ('agent', ${JSON.stringify([state])}::jsonb)
+    ON CONFLICT (key) DO UPDATE SET value = COALESCE((
+      SELECT jsonb_agg(e) FROM jsonb_array_elements(
+        CASE jsonb_typeof(s.value) WHEN 'array' THEN s.value ELSE jsonb_build_array(s.value) END
+      ) e WHERE e->>'userId' IS DISTINCT FROM ${state.userId}
+    ), '[]'::jsonb) || EXCLUDED.value
+    RETURNING value
+  `;
+  agentCache = { value: parseAgentStates(rows[0]?.value), fetchedAt: Date.now() };
+}
+
+export async function removeAgentState(userId: string): Promise<void> {
+  const rows = await sql`
+    UPDATE settings AS s SET value = COALESCE((
+      SELECT jsonb_agg(e) FROM jsonb_array_elements(
+        CASE jsonb_typeof(s.value) WHEN 'array' THEN s.value ELSE jsonb_build_array(s.value) END
+      ) e WHERE e->>'userId' IS DISTINCT FROM ${userId}
+    ), '[]'::jsonb)
+    WHERE key = 'agent'
+    RETURNING value
+  `;
+  agentCache = { value: parseAgentStates(rows[0]?.value), fetchedAt: Date.now() };
 }
 
 export async function createAgentToken(session: SessionPayload, jti: string): Promise<string> {
@@ -248,8 +276,8 @@ function readBearer(req: VercelRequest): string | null {
 async function getAgentSession(token: string): Promise<SessionPayload | null> {
   try {
     const { payload } = await jwtVerify(token, getSecret(), { audience: AGENT_AUD });
-    const state = await getAgentState();
-    if (!state || payload.jti !== state.jti) return null; // entzogen oder ersetzt
+    const state = (await getAgentStates()).find((s) => s.jti === payload.jti);
+    if (!state) return null; // entzogen oder ersetzt
     const validFrom = await getSessionsValidFrom();
     const iat = typeof payload.iat === 'number' ? payload.iat : 0;
     if (validFrom > 0 && iat < validFrom) return null; // „Alle anderen abmelden"
