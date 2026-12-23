@@ -6,6 +6,7 @@ import { apiFetch, uploadImage } from '../lib/api';
 import { fetchSponsorClicks } from '../lib/sponsors';
 import { ticketAdminList, type TicketAdminConfig } from '../lib/register';
 import { calculateEventStandings, calculateEventAwards } from '../lib/eventStandings';
+import HomeVideoAdmin from './HomeVideoAdmin';
 import PlayerAvatar from './PlayerAvatar';
 import { CutoutBatch, CutoutButton } from './CutoutTools';
 import PlayerPhotoStudio from './PlayerPhotoStudio';
@@ -2798,8 +2799,8 @@ export default function AdminPanel({
         id="hero"
         show={canEditHomepage}
         category="website" order={1}
-        title="Startseite: Bilder & Countdown"
-        subtitle="Hintergrundbilder + Reihenfolge der drei Slides · Countdown bis zum Anstoß"
+        title="Startseite: Bilder, Countdown & Video"
+        subtitle="Hintergrundbilder + Reihenfolge der drei Slides · Countdown bis zum Anstoß · YouTube-Video"
         icon={<ImageIcon className="w-5 h-5" />}
         accent="#22DFC9"
       >
@@ -3049,6 +3050,8 @@ export default function AdminPanel({
               </button>
             </div>
           </div>
+
+          <HomeVideoAdmin inputClass={inputClass} />
         </div>
       </AccordionSection>
 

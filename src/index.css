@@ -1295,7 +1295,13 @@ button { -webkit-tap-highlight-color: transparent; }
 .hl-intro-word-2 { animation-delay: .28s; }
 .hl-intro-actions { animation: hlIntroIn 1s cubic-bezier(.22, 1, .36, 1) .55s both; }
 @keyframes hlIntroIn { from { opacity: 0; transform: translate3d(0, 26px, 0); } to { opacity: 1; transform: none; } }
+/* Startbild mit Video: Buchstaben gleiten nacheinander hoch, dann kommt der Player. */
+.hl-video-letter { display: inline-block; animation: hlVideoLetter 1s cubic-bezier(.22, 1, .36, 1) both; }
+.hl-video-stage { animation: hlVideoStage 1.2s cubic-bezier(.22, 1, .36, 1) .55s both; }
+@keyframes hlVideoLetter { from { opacity: 0; transform: translate3d(0, .5em, 0) scale(1.12); } to { opacity: 1; transform: none; } }
+@keyframes hlVideoStage { from { opacity: 0; transform: translate3d(0, 34px, 0) scale(.965); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
+  .hl-video-letter, .hl-video-stage { animation: none; }
   .hl-intro-media img, .hl-intro-word, .hl-intro-actions { animation: none; }
 }
 

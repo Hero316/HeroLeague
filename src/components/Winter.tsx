@@ -52,6 +52,9 @@ export function Snowfall() {
         ctx.arc(f.x, f.y, f.r, 0, 6.3);
         ctx.fill();
       }
+      // Vor einem Video schneit es nicht (freie Sicht, YouTube erlaubt nichts davor).
+      const clear = document.querySelector('[data-no-snow]')?.getBoundingClientRect();
+      if (clear && clear.bottom > 0 && clear.top < height) ctx.clearRect(clear.left, clear.top, clear.width, clear.height);
       raf = requestAnimationFrame(draw);
     };
     const run = () => {

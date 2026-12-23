@@ -1,33 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Play } from 'lucide-react';
 import type { VideoEmbed } from '../lib/videoEmbed';
-
-// Bindet die YouTube-IFrame-API genau einmal ein und liefert das globale YT-Objekt.
-declare global {
-  interface Window {
-    YT?: any;
-    onYouTubeIframeAPIReady?: () => void;
-  }
-}
-
-let ytApiPromise: Promise<any> | null = null;
-function loadYouTubeApi(): Promise<any> {
-  if (typeof window === 'undefined') return Promise.reject();
-  if (window.YT?.Player) return Promise.resolve(window.YT);
-  if (ytApiPromise) return ytApiPromise;
-
-  ytApiPromise = new Promise((resolve) => {
-    const prev = window.onYouTubeIframeAPIReady;
-    window.onYouTubeIframeAPIReady = () => {
-      prev?.();
-      resolve(window.YT);
-    };
-    const tag = document.createElement('script');
-    tag.src = 'https://www.youtube.com/iframe_api';
-    document.head.appendChild(tag);
-  });
-  return ytApiPromise;
-}
+import { loadYouTubeApi } from '../lib/youtubeApi';
 
 // Highlight-Clip. Für YouTube via IFrame-API (unterdrückt End-Vorschläge).
 // `autoplay` startet das Video automatisch (z. B. im Story-Player), `onEnded`

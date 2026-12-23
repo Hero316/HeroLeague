@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePolling } from './lib/usePolling';
 import { fetchTicketConfig } from './lib/register';
-import { Absence, BestPlayer, Goalkeeper, Match, PlayerStat, Scorer, Season, SessionUser, Team, ActiveTab, EventArchive, HighlightsConfig, HeroImages, CountdownConfig, NewsItem, RosterMap, EveningRoster, PlayerOfMonth, MatchPlayerStat, ScoringConfig, StreamsConfig, RefereeMatchPatch } from './types';
+import { Absence, BestPlayer, Goalkeeper, Match, PlayerStat, Scorer, Season, SessionUser, Team, ActiveTab, EventArchive, HighlightsConfig, HeroImages, CountdownConfig, HomeVideoConfig, NewsItem, RosterMap, EveningRoster, PlayerOfMonth, MatchPlayerStat, ScoringConfig, StreamsConfig, RefereeMatchPatch } from './types';
 import { apiFetch, setUnauthorizedHandler } from './lib/api';
 import { fetchPublicStats, fetchEventStats, fetchScoring, saveEventMatch, saveEventAttendance, FEATURE_STARTING_FIVE, FEATURE_TEAMS_OF_SEASON } from './lib/stats';
 import { eventTeamsAsTeams, eventMatchesAsMatches, eventPlayers } from './lib/eventView';
@@ -42,6 +42,7 @@ const LegalPage = lazyPage(() => import('./components/LegalPage'));
 import PageBackground from './components/PageBackground';
 import MobileDock from './components/MobileDock';
 import Countdown from './components/Countdown';
+import HomeVideo, { showsHomeVideo } from './components/HomeVideo';
 import EventPage, { EventTab } from './components/EventPage';
 import EventBanner from './components/EventBanner';
 const SeasonSignup = lazyPage(() => import('./components/SeasonSignup'));
@@ -382,6 +383,34 @@ export default function App() {
       .catch(() => {
         /* nicht konfiguriert – Countdown bleibt aus */
       });
+  }, []);
+
+  // YouTube-Video ganz oben auf der Startseite. Bis klar ist, ob es an ist, bleibt
+  // das Startbild kurz leer (sonst blitzt erst das falsche auf). Der letzte Stand
+  // liegt im Browser, beim nächsten Besuch steht es darum sofort richtig da.
+  const [homeVideo, setHomeVideo] = useState<HomeVideoConfig | null | undefined>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('hl-home-video') || 'null') ?? undefined;
+    } catch {
+      return undefined;
+    }
+  });
+  useEffect(() => {
+    const apply = (c: HomeVideoConfig) => {
+      setHomeVideo(c);
+      try {
+        localStorage.setItem('hl-home-video', JSON.stringify(c.active ? c : { active: false, url: '', title: '' }));
+      } catch { /* privates Fenster */ }
+    };
+    const onSaved = (e: Event) => apply((e as CustomEvent<HomeVideoConfig>).detail);
+    window.addEventListener('hl-home-video', onSaved);
+    const giveUp = () => setHomeVideo((v) => (v === undefined ? null : v));
+    const timer = window.setTimeout(giveUp, 1500);
+    apiFetch<HomeVideoConfig>('/api/twitch?resource=home-video').then(apply).catch(giveUp);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('hl-home-video', onSaved);
+    };
   }, []);
 
   // Ticket-Stand der mit dem Countdown verknüpften Zuschauer-Anmeldung
@@ -2301,6 +2330,23 @@ export default function App() {
     </div>
   );
 
+  const countdownCta = shownCountdown.active && shownCountdown.ctaLabel
+    ? () => navigateTo(shownCountdown.ctaTicketKey ? `/tickets/${encodeURIComponent(shownCountdown.ctaTicketKey)}` : '/tickets')
+    : undefined;
+  const countdownBlock = shownCountdown.active && (
+    <Countdown
+      blend
+      target={shownCountdown.target}
+      title={shownCountdown.title}
+      kicker={shownCountdown.kicker}
+      backdrop={shownCountdown.backdrop}
+      gold={shownCountdown.gold}
+      ctaLabel={shownCountdown.ctaLabel}
+      tickets={countdownTickets}
+      onCta={countdownCta}
+    />
+  );
+
   return (
     <div className="min-h-screen text-hl-text font-sans overflow-x-hidden">
       <PageBackground page={activeTab} />
@@ -2356,26 +2402,23 @@ export default function App() {
             onSelectTeam={openTeamDetail}
             onOpenTable={() => goToTab('tabelle')}
           />
-          {/* 1. Startbild „Deine Kleinfeld-Liga" – der Countdown sitzt im Verlauf unten */}
-          <HomeIntro winter={isWinter()} onNavigate={navigateTo} onOpenSchedule={() => goToTab('spielplan')}>
-            {shownCountdown.active && (
-              <Countdown
-                blend
-                target={shownCountdown.target}
-                title={shownCountdown.title}
-                kicker={shownCountdown.kicker}
-                backdrop={shownCountdown.backdrop}
-                gold={shownCountdown.gold}
-                ctaLabel={shownCountdown.ctaLabel}
-                tickets={countdownTickets}
-                onCta={
-                  shownCountdown.ctaLabel
-                    ? () => navigateTo(shownCountdown.ctaTicketKey ? `/tickets/${encodeURIComponent(shownCountdown.ctaTicketKey)}` : '/tickets')
-                    : undefined
-                }
-              />
-            )}
-          </HomeIntro>
+          {/* 1. Startbild „Deine Kleinfeld-Liga" oder (im Backoffice eingeschaltet)
+              das YouTube-Video – der Countdown sitzt in beiden im Verlauf unten */}
+          {homeVideo === undefined ? (
+            <div className="min-h-[100svh]" aria-hidden="true" />
+          ) : showsHomeVideo(homeVideo) ? (
+            <HomeVideo
+              config={homeVideo}
+              winter={isWinter()}
+              onTickets={countdownCta && (countdownTickets?.remaining ?? 0) > 0 && shownCountdown.ctaTicketKey ? countdownCta : undefined}
+            >
+              {countdownBlock}
+            </HomeVideo>
+          ) : (
+            <HomeIntro winter={isWinter()} onNavigate={navigateTo} onOpenSchedule={() => goToTab('spielplan')}>
+              {countdownBlock}
+            </HomeIntro>
+          )}
           {/* Wer wir sind: Teams, Spiele, Tore und alle Wappen */}
           <HomeNumbers teams={currentSeasonTeams} matches={currentSeasonMatches} onSelectTeam={openTeamDetail} />
           {/* 2. Spieler & Torwart des Spieltages als eigener Abschnitt */}
