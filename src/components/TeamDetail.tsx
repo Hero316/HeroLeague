@@ -110,7 +110,7 @@ export default function TeamDetail({
       if (r.teamId !== team.id) continue;
       const c = normalizeCounts(r.counts);
       const e = m.get(r.playerName) ?? { goals: 0, assists: 0 };
-      e.goals += c.goal + c.penalty_goal;
+      e.goals += c.goal;
       e.assists += c.assist;
       m.set(r.playerName, e);
     }

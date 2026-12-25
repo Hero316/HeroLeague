@@ -132,7 +132,7 @@ export default function TeamSteckbrief({
         return {
           name: p.name,
           imageUrl: p.imageUrl,
-          goals: Math.max(p.goals, t ? t.goal + t.penalty_goal : 0),
+          goals: Math.max(p.goals, t ? t.goal : 0),
           assists: Math.max(p.assists, t ? t.assist : 0),
           ges: c ? c.card.ges : null,
           tierAccent: c ? TIER[c.card.tier].accent : null,

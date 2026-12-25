@@ -260,7 +260,9 @@ export function matchdayRanking(rows: MatchPlayerStat[], cfg: ScoringConfig, mat
 }
 
 // --- Torschützenkönig & Vorlagen – rein aus den getrackten Toren/Vorlagen -----
-// (Ein „Tor" ist ein getracktes Tor oder Elfmetertor; Eigentore zählen NICHT.)
+// (Ein verwandelter Elfmeter steckt schon in „goal" – penalty_goal markiert ihn
+// nur zusätzlich. Beides zu addieren zählte Elfmetertore doppelt. Eigentore
+// zählen NICHT.)
 export interface ScorerEntry {
   teamId: string;
   playerName: string;
@@ -273,7 +275,7 @@ function tally(rows: MatchPlayerStat[], cfg: ScoringConfig): ScorerEntry[] {
   return aggregate(rows, cfg).map((p) => ({
     teamId: p.teamId,
     playerName: p.playerName,
-    goals: p.total.goal + p.total.penalty_goal,
+    goals: p.total.goal,
     assists: p.total.assist,
     headerGoals: p.total.goal_header,
     games: p.games,
@@ -288,6 +290,12 @@ export function assistRanking(rows: MatchPlayerStat[], cfg: ScoringConfig): Scor
   return tally(rows, cfg)
     .filter((p) => p.assists > 0)
     .sort((a, b) => b.assists - a.assists || b.goals - a.goals || a.playerName.localeCompare(b.playerName));
+}
+// Scorer = Tore + Vorlagen, bei Gleichstand mehr Tore.
+export function pointsRanking(rows: MatchPlayerStat[], cfg: ScoringConfig): ScorerEntry[] {
+  return tally(rows, cfg)
+    .filter((p) => p.goals + p.assists > 0)
+    .sort((a, b) => b.goals + b.assists - (a.goals + a.assists) || b.goals - a.goals || a.playerName.localeCompare(b.playerName));
 }
 
 // --- Goldener Handschuh – NEU: eigener Torwart-Score rein aus den getrackten

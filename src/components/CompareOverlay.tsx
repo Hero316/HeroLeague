@@ -251,7 +251,7 @@ export default function CompareOverlay({ open, onClose, players, teams, tracking
     const out: StatRow[] = [];
     if (cardA && cardB) out.push({ label: 'Gesamtwertung', a: cardA.card.ges, b: cardB.card.ges });
     // Tore/Vorlagen: getrackt oder aus den Ergebnissen – der höhere Wert.
-    const g = (p: PlayerStat, c: typeof cardA) => Math.max(p.goals, c ? c.total.goal + c.total.penalty_goal : 0);
+    const g = (p: PlayerStat, c: typeof cardA) => Math.max(p.goals, c ? c.total.goal : 0);
     const as = (p: PlayerStat, c: typeof cardA) => Math.max(p.assists, c ? c.total.assist : 0);
     out.push({ label: 'Tore', a: g(pA, cardA), b: g(pB, cardB) });
     out.push({ label: 'Vorlagen', a: as(pA, cardA), b: as(pB, cardB) });
