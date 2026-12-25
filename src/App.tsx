@@ -2419,9 +2419,7 @@ export default function App() {
               {countdownBlock}
             </HomeIntro>
           )}
-          {/* Wer wir sind: Teams, Spiele, Tore und alle Wappen */}
-          <HomeNumbers teams={currentSeasonTeams} matches={currentSeasonMatches} onSelectTeam={openTeamDetail} />
-          {/* 2. Spieler & Torwart des Spieltages als eigener Abschnitt */}
+          {/* 2. Auszeichnungen des Spieltages (First/Second Team) direkt unter dem Countdown */}
           {/* Abschnitte darunter blenden beim Reinscrollen sanft ein (Hero nur per
               Opacity – dort sitzt Glas/Unschärfe, die ein Transform auf Safari stört). */}
           {pom && (
@@ -2435,6 +2433,8 @@ export default function App() {
               <StartingFiveSection trackingRows={trackingRows} scoring={scoring} seasonId={currentSeason?.id} teams={leagueTeams} pom={pom} onSelectTeam={openTeamDetail} />
             </React.Suspense>
           )}
+          {/* Wer wir sind: Teams, Spiele, Tore und alle Wappen */}
+          <HomeNumbers teams={currentSeasonTeams} matches={currentSeasonMatches} onSelectTeam={openTeamDetail} />
           {/* 3. Die Spiele des laufenden / letzten Spieltags (mit Block-Filter) */}
           <Reveal y={26}>
             <HomeMatchRow
