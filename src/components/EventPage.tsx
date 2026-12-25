@@ -205,7 +205,7 @@ export default function EventPage({ event, teams, onBack, onSelectTeam, isAdmin,
         map.set(k, p);
       }
       p.matchesPlayed += 1;
-      p.goals += c.goal + c.penalty_goal;
+      p.goals += c.goal;
       p.assists += c.assist;
       if (r.role === 'keeper') {
         p.gamesInGoal += 1;

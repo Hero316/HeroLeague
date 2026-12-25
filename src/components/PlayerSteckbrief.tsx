@@ -218,7 +218,7 @@ function Steckbrief({
   // Tore/Vorlagen: getrackt ODER aus den Ergebnissen – der höhere Wert (viele
   // Ergebnisse sind ohne Torschützen eingetragen).
   const t = card?.total;
-  const goals = Math.max(player.goals, t ? t.goal + t.penalty_goal : 0);
+  const goals = Math.max(player.goals, t ? t.goal : 0);
   const assists = Math.max(player.assists, t ? t.assist : 0);
   // Zeile 1: absolute Zahlen.
   const stats: { v: string; l: string }[] = keeper

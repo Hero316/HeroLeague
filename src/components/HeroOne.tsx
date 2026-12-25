@@ -170,7 +170,7 @@ function NomineeCard({
 }) {
   const reduce = useReducedMotion();
   const t = p.total;
-  const goals = t.goal + t.penalty_goal;
+  const goals = t.goal;
   const keeper = p.role === 'keeper';
   const shots = t.goal + t.shot_on + t.shot_miss + t.shot_blocked_off;
   const stats: { label: string; value: string }[] = keeper

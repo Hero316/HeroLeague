@@ -5,6 +5,7 @@ import { PlayerStat, Match, Team, MatchPlayerStat, ScoringConfig, PlayerOfMonth 
 import {
   scorerRanking as trackScorers,
   assistRanking as trackAssists,
+  pointsRanking as trackPoints,
   goldenGloveRanking,
   playerTotals,
   dribblerValue,
@@ -409,14 +410,6 @@ export default function Statistiken({
   // live geschalteten Liga-Spiele. Bis zu BOARD_MAX Plätze: Top 10 sichtbar, der
   // Rest aufklappbar (StatBoards).
   const boards = React.useMemo(() => {
-    const scorePts = new Map<string, StatLeader>();
-    for (const e of trackScorers(trackingRows, cfg)) scorePts.set(`${e.teamId}::${e.playerName}`, { teamId: e.teamId, playerName: e.playerName, value: e.goals, quote: null, games: e.games });
-    for (const e of trackAssists(trackingRows, cfg)) {
-      const k = `${e.teamId}::${e.playerName}`;
-      const cur = scorePts.get(k);
-      if (cur) cur.value = e.goals + e.assists;
-      else scorePts.set(k, { teamId: e.teamId, playerName: e.playerName, value: e.assists, quote: null, games: e.games });
-    }
     const toLeader = (e: { teamId: string; playerName: string; games: number }, value: number): StatLeader => ({ teamId: e.teamId, playerName: e.playerName, value, quote: null, games: e.games });
     // Sortierbare Tabellen (Gesamt · erfolgreich · Quote) aus den Summen je Spieler.
     const totals = playerTotals(trackingRows, cfg);
@@ -497,7 +490,7 @@ export default function Statistiken({
       { id: 'assists', title: 'Vorlagen', label: 'Vorlagen', unit: 'Vorlagen', accent: '#22DFC9', icon: <Handshake className="w-4 h-4" />,
         rows: trackAssists(trackingRows, cfg).slice(0, BOARD_MAX).map((e) => toLeader(e, e.assists)) },
       { id: 'scorer', title: 'Scorerpunkte', label: 'Scorer', unit: 'Tore + Vorlagen', accent: '#43E5A0', icon: <Target className="w-4 h-4" />,
-        rows: [...scorePts.values()].sort((a, b) => b.value - a.value || a.playerName.localeCompare(b.playerName)).slice(0, BOARD_MAX) },
+        rows: trackPoints(trackingRows, cfg).slice(0, BOARD_MAX).map((e) => toLeader(e, e.goals + e.assists)) },
       { id: 'win', title: 'Balleroberer', label: 'Balleroberer', unit: 'Ballgewinne', accent: '#58F0CD', icon: <Shield className="w-4 h-4" />, rows: ballWinnerLeaders(trackingRows, cfg, BOARD_MAX) },
       { id: 'head', title: 'Kopfballtore', label: 'Kopfball', unit: 'Kopfballtore', accent: '#F0559E', icon: <Goal className="w-4 h-4" />, rows: headerGoalLeaders(trackingRows, cfg, BOARD_MAX) },
     ].filter((b) => b.rows.length > 0);

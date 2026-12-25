@@ -8,6 +8,7 @@ import type { FivePlayer, StartingFive } from '../lib/startingFive';
 import FifaCard from './FifaCard';
 import FiveExplain from './FiveExplain';
 import FiveShareButton from './FiveShare';
+import MatchdayLeaders from './MatchdayLeaders';
 
 // ===========================================================================
 // Startseite „Auszeichnungen des Spieltages": First Team und Second Team des
@@ -15,6 +16,7 @@ import FiveShareButton from './FiveShare';
 // 1 Torwart auf einem kleinen Spielfeld. Karte = normale Saisonkarte, darunter
 // die Spieltagsnote. Im First Team sind Spieler und Torwart des Spieltages
 // markiert (goldener Rahmen mit Stern bzw. Hinweis).
+// Daneben (PC rechts, Handy darunter) die Rubrik „Spieltag N" (MatchdayLeaders).
 // Rechnung: lib/startingFive.ts. Liest nur.
 // ===========================================================================
 
@@ -142,8 +144,10 @@ export default function FiveTeamsAward({
   scoring,
   onSelectTeam,
   sponsor,
+  seasonId,
 }: {
   five: StartingFive;
+  seasonId?: string; // gesetzt = Rubrik „Spieltag N" neben den Teams zeigen
   sponsor?: Partner;
   teams: Team[];
   trackingRows: MatchPlayerStat[];
@@ -154,10 +158,17 @@ export default function FiveTeamsAward({
   const ctx: FiveCtx = { teams, trackingRows, scoring, onSelectTeam };
   const first = tier === 0;
   const { title, color } = TIERS[tier];
+  const board = !!seasonId && !five.season;
+  // Mit Rubrik: am PC zwei Spalten (Feld + Rubrik), ab 1440 px bleibt das Feld
+  // mittig und die Rubrik steht rechts daneben. Am Handy alles untereinander.
+  const layout = board
+    ? 'max-w-[760px] lg:max-w-[1058px] min-[90rem]:max-w-none min-[90rem]:w-auto lg:grid-cols-[minmax(0,1fr)_278px] min-[90rem]:grid-cols-[278px_minmax(0,760px)_278px] min-[90rem]:justify-center min-[90rem]:-mx-[58px]'
+    : 'max-w-[760px]';
+  const mid = board ? 'min-[90rem]:col-start-2' : '';
   return (
     <div className="flex flex-col gap-6">
-      <div className="w-full max-w-[760px] mx-auto min-w-0">
-        <div className="flex items-center gap-2 mb-4">
+      <div className={`w-full mx-auto min-w-0 grid grid-cols-1 gap-x-5 ${layout}`}>
+        <div className={`flex items-center gap-2 mb-4 min-w-0 lg:col-start-1 ${mid}`}>
           <div className="flex-1 min-w-0 grid grid-cols-2 gap-1 rounded-full border border-white/10 bg-white/[.03] p-1" role="tablist" aria-label="Team wählen">
             {TIERS.map((t, i) => {
               const on = i === tier;
@@ -180,7 +191,10 @@ export default function FiveTeamsAward({
             <FiveShareButton first={first} title={title} color={color} five={five} sponsor={sponsor} teams={teams} trackingRows={trackingRows} scoring={scoring} />
           )}
         </div>
-        <Pitch five={five} ctx={ctx} first={first} />
+        <div className={`min-w-0 lg:col-start-1 ${mid}`}>
+          <Pitch five={five} ctx={ctx} first={first} />
+        </div>
+        {board && <MatchdayLeaders seasonId={seasonId!} matchday={five.matchday} ctx={ctx} className="mt-5 lg:mt-0 lg:self-start lg:col-start-2 min-[90rem]:col-start-3" />}
       </div>
       <FiveExplain byGlove={five.keeperByGlove} season={!!five.season} />
     </div>
