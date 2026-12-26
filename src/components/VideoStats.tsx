@@ -183,24 +183,26 @@ function VideoStatsPanel({ initial, onClose }: { initial: VideoStats; onClose: (
   const [sort, setSort] = useState<Sort>('views');
   useBackClose(true, onClose);
 
-  const changeRange = (d: number) => {
-    if (d === days || loading) return;
+  const load = (d: number) => {
     setLoading(true);
-    fetchVideoStats(d)
+    fetchVideoStats(d, true)
       .then((next) => { if (next.configured && !next.error) { setData(next); setDays(d); } })
       .catch(() => {})
       .finally(() => setLoading(false));
   };
+  // Die Karte kennt nur die Aufrufe; die Wiedergabezeit je Spiel kommt erst hier dazu.
+  useEffect(() => { load(initial.days); }, []);
+  const changeRange = (d: number) => { if (d !== days && !loading) load(d); };
 
   const games = useMemo(() => {
     const by: Record<Sort, (a: VideoGameStat, b: VideoGameStat) => number> = {
-      views: (a, b) => b.views - a.views || b.watchSeconds - a.watchSeconds,
-      watch: (a, b) => b.watchSeconds - a.watchSeconds || b.views - a.views,
+      views: (a, b) => b.views - a.views || (b.watchSeconds ?? 0) - (a.watchSeconds ?? 0),
+      watch: (a, b) => (b.watchSeconds ?? -1) - (a.watchSeconds ?? -1) || b.views - a.views,
       day: (a, b) => b.matchday - a.matchday || b.views - a.views,
     };
     return [...data.games].sort(by[sort]);
   }, [data.games, sort]);
-  const value = (g: VideoGameStat) => (sort === 'watch' ? g.watchSeconds : g.views);
+  const value = (g: VideoGameStat) => (sort === 'watch' ? g.watchSeconds ?? 0 : g.views);
   const max = Math.max(1, ...games.map(value));
 
   const chip = (on: boolean) => `px-3 py-2 rounded-full text-[12px] font-sans font-bold cursor-pointer active:scale-[.97] transition-transform ${on ? 'bg-brand-accent-light text-[#062018]' : 'hl-surf-0 text-hl-mute'}`;
@@ -254,10 +256,10 @@ function VideoStatsPanel({ initial, onClose }: { initial: VideoStats; onClose: (
                     <div className="min-w-0 flex-1">
                       <div className="text-[14px] font-sans font-semibold text-hl-text truncate">{g.home} – {g.away}</div>
                       <div className="text-[11px] font-sans text-hl-mute tabular-nums truncate mt-0.5">
-                        {['Spieltag ' + g.matchday, score(g), g.views > 0 ? `Ø ${average(g.watchSeconds, g.views)} von ${clock(g.length)}` : ''].filter(Boolean).join(' · ')}
+                        {['Spieltag ' + g.matchday, score(g), g.views > 0 && g.watchSeconds != null ? `Ø ${average(g.watchSeconds, g.views)} von ${clock(g.length)}` : ''].filter(Boolean).join(' · ')}
                       </div>
                     </div>
-                    <span className="shrink-0 font-display font-black text-xl tabular-nums text-hl-text whitespace-nowrap">{sort === 'watch' ? total(g.watchSeconds) : fmt(g.views)}</span>
+                    <span className="shrink-0 font-display font-black text-xl tabular-nums text-hl-text whitespace-nowrap">{sort !== 'watch' ? fmt(g.views) : g.watchSeconds == null ? '–' : total(g.watchSeconds)}</span>
                   </div>
                   <div className="h-1 rounded-full overflow-hidden bg-white/5 mt-2">
                     <div className="h-full rounded-full" style={{ width: `${(value(g) / max) * 100}%`, background: 'var(--section)' }} />

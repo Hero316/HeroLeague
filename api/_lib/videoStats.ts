@@ -28,7 +28,7 @@ export interface VideoGameStat {
   homeScore: number | null;
   awayScore: number | null;
   views: number;
-  watchSeconds: number;
+  watchSeconds: number | null; // null = nicht abgefragt bzw. gerade nicht verfügbar
   length: number; // Länge des Spiel-Videos in Sekunden
 }
 export interface VideoStatsResult {
@@ -108,7 +108,7 @@ export async function saveBunnyKey(libraryId: string, key: string): Promise<'ok'
   return 'ok';
 }
 
-type BunnyVideo = { guid?: string; title?: string; length?: number; views?: number; totalWatchTime?: number };
+type BunnyVideo = { guid?: string; title?: string; length?: number; views?: number };
 type BunnyPage = { totalItems?: number; items?: BunnyVideo[] };
 type BunnyStats = { viewsChart?: Record<string, number> | null; watchTimeChart?: Record<string, number> | null };
 
@@ -122,15 +122,50 @@ async function allVideos(libraryId: string, key: string): Promise<BunnyVideo[]> 
   return [first, ...rest].flatMap((p) => p.items ?? []);
 }
 
+// Wiedergabezeit je Video: Die Videoliste liefert sie nicht (dort steht immer 0), nur die
+// Statistik des einzelnen Videos. Abgefragt wird, was schon Aufrufe hat, höchstens
+// WATCH_PARALLEL gleichzeitig; Werte ohne neue Aufrufe bleiben eine Stunde gemerkt.
+const WATCH_PARALLEL = 12;
+const WATCH_CACHE_MS = 60 * 60 * 1000;
+const WATCH_DAYS = 364; // Bunny hebt die Statistik ein Jahr auf
+const watchCache = new Map<string, { at: number; views: number; seconds: number }>();
+
+async function watchTimes(libraryId: string, key: string, videos: { guid: string; views: number }[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  const now = new Date();
+  const range = `dateFrom=${new Date(now.getTime() - WATCH_DAYS * 86_400_000).toISOString()}&dateTo=${now.toISOString()}`;
+  const queue = [...videos];
+  const worker = async () => {
+    for (let v = queue.shift(); v; v = queue.shift()) {
+      const hit = watchCache.get(v.guid);
+      if (hit && hit.views === v.views && now.getTime() - hit.at < WATCH_CACHE_MS) {
+        out.set(v.guid, hit.seconds);
+        continue;
+      }
+      try {
+        const s = await bunny<BunnyStats>(`/library/${libraryId}/statistics?videoGuid=${encodeURIComponent(v.guid)}&${range}`, key);
+        const seconds = Object.values(s.watchTimeChart ?? {}).reduce((sum, n) => sum + num(n), 0);
+        watchCache.set(v.guid, { at: now.getTime(), views: v.views, seconds });
+        out.set(v.guid, seconds);
+      } catch (err) {
+        console.error('Bunny-Wiedergabezeit', v.guid, err instanceof Error ? err.message : err);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: WATCH_PARALLEL }, worker));
+  return out;
+}
+
 const cache = new Map<string, { at: number; data: VideoStatsResult }>();
 
 const empty = (days: number): VideoStatsResult => ({ configured: false, days, views: 0, watchSeconds: 0, daily: [], games: [] });
 
-export async function readVideoStats(libraryId: string, links: VideoLink[], days: number): Promise<VideoStatsResult> {
+// detail = zusätzlich die Wiedergabezeit je Spiel (eine Bunny-Abfrage je Video, nur für die volle Ansicht).
+export async function readVideoStats(libraryId: string, links: VideoLink[], days: number, detail: boolean): Promise<VideoStatsResult> {
   const key = await readKey();
   if (!key || !libraryId) return empty(days);
 
-  const cacheKey = `${libraryId}:${days}`;
+  const cacheKey = `${libraryId}:${days}:${detail}`;
   const hit = cache.get(cacheKey);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.data;
 
@@ -166,12 +201,16 @@ export async function readVideoStats(libraryId: string, links: VideoLink[], days
   }
   const byVideo = new Map(links.flatMap((l) => l.videoIds.map((v) => [v.toLowerCase(), l.matchId] as const)));
 
-  const games = new Map<string, VideoGameStat>();
-  for (const v of videos) {
+  const assigned = videos.flatMap((v) => {
     const ref = /\bHL-\d+\b/.exec(v.title ?? '')?.[0];
     const matchId = byVideo.get((v.guid ?? '').toLowerCase()) ?? (ref ? byRef.get(ref) : null);
     const m = matchId ? byId.get(matchId) : undefined;
-    if (!m) continue;
+    return m ? [{ guid: v.guid ?? '', views: num(v.views), length: num(v.length), m }] : [];
+  });
+  const watched = detail ? await watchTimes(libraryId, key, assigned.filter((v) => v.guid && v.views > 0)) : null;
+
+  const games = new Map<string, VideoGameStat>();
+  for (const { guid, views, length, m } of assigned) {
     const g = games.get(m.id) ?? {
       matchId: m.id,
       matchday: m.matchday,
@@ -180,12 +219,14 @@ export async function readVideoStats(libraryId: string, links: VideoLink[], days
       homeScore: m.homeScore,
       awayScore: m.awayScore,
       views: 0,
-      watchSeconds: 0,
+      watchSeconds: watched ? 0 : null,
       length: 0,
     };
-    g.views += num(v.views);
-    g.watchSeconds += num(v.totalWatchTime);
-    g.length = Math.max(g.length, num(v.length));
+    g.views += views;
+    // Fehlt der Wert eines Videos, lieber keine Zeit zeigen als eine zu kleine.
+    const seconds = views > 0 ? watched?.get(guid) : 0;
+    g.watchSeconds = g.watchSeconds === null || seconds === undefined ? null : g.watchSeconds + seconds;
+    g.length = Math.max(g.length, length);
     games.set(m.id, g);
   }
 
@@ -209,8 +250,8 @@ export async function readVideoStats(libraryId: string, links: VideoLink[], days
     views: daily.reduce((s, d) => s + d.views, 0),
     watchSeconds: daily.reduce((s, d) => s + d.watchSeconds, 0),
     daily,
-    games: [...games.values()].sort((a, b) => b.views - a.views || b.watchSeconds - a.watchSeconds),
+    games: [...games.values()].sort((a, b) => b.views - a.views || (b.watchSeconds ?? 0) - (a.watchSeconds ?? 0)),
   };
-  cache.set(cacheKey, { at: Date.now(), data });
+  if (!detail || data.games.every((g) => g.watchSeconds !== null)) cache.set(cacheKey, { at: Date.now(), data });
   return data;
 }

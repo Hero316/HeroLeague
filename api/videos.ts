@@ -11,7 +11,7 @@ import { BUNNY_KEY, readVideoStats, saveBunnyKey, type VideoLink } from './_lib/
 //
 // GET  /api/videos?matchId=…   → { video, public, intro }
 // GET  /api/videos             → ganze Liste (nur Super-Admins)
-// GET  /api/videos?stats=1[&days=7|30|90] → Aufrufe und Wiedergabe (Team-App), siehe _lib/videoStats.ts
+// GET  /api/videos?stats=1[&days=7|30|90][&detail=1] → Aufrufe und Wiedergabe (Team-App), siehe _lib/videoStats.ts
 // POST /api/videos?stats=1     → { bunnyKey } Read-only-Schlüssel hinterlegen (nur angemeldete Super-Admins)
 // POST /api/videos             → { matchId, libraryId, videoId, quality? } setzen,
 //                                 { matchId, quality } nur die Qualität eines bestehenden Eintrags setzen,
@@ -183,7 +183,7 @@ async function stats(req: VercelRequest, res: VercelResponse) {
     videoIds: [v.videoId, v.rawVideoId, v.goalsVideoId, ...(v.clips ?? []).map((c) => c.videoId)].filter((x): x is string => !!x),
   }));
   const session = await getSession(req);
-  const result = await readVideoStats(mainLibrary(store), links, days);
+  const result = await readVideoStats(mainLibrary(store), links, days, req.query.detail === '1');
   return res.json({ ...result, canConnect: session?.role === 'superadmin' && !session.agent });
 }
 
