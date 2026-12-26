@@ -40,10 +40,27 @@ const HUD_SHOW_MS = 700;
 // Kurz vor Ende der Intro anspielen, damit beim Ausblenden schon das Spiel läuft.
 const INTRO_START_MS = INTRO_MS - 900;
 // So lange wartet die Intro höchstens auf das Spiel (langsames Netz).
-const INTRO_WAIT_MS = 5000;
-// Lässt der Browser den Start mit Ton nicht zu (z. B. iPhone), hier aufgeben und den
-// Player zeigen: dann genügt ein Tipp auf seinen Play-Knopf.
-const INTRO_BLOCKED_MS = 1800;
+const INTRO_WAIT_MS = 2000;
+// Lässt der Browser den Start mit Ton nicht zu, hier aufgeben und den Player zeigen:
+// dann genügt ein Tipp auf seinen Play-Knopf.
+const INTRO_BLOCKED_MS = 700;
+
+// Safari und alle Browser auf iPhone/iPad starten ein Video mit Ton nur, wenn der Tipp
+// direkt im Player landet – ein Tipp auf unseren Play-Knopf zählt dort nicht, weil der
+// Player in einem eigenen iframe steckt (Maik, 26.12.2026: Spiel startete auf dem iPhone
+// nach der Intro nicht). Deshalb liegt der Player dort schon unter der Vorschau, die
+// Tipps durchlässt: Der Tipp trifft Bunnys Play-Knopf, wir halten sofort an, zeigen die
+// Intro und dürfen das Spiel danach selbst starten. ?intro=tipp erzwingt das zum Testen.
+const introParam = () => new URLSearchParams(window.location.search).get('intro');
+const TAP_IN_PLAYER = (() => {
+  const ua = navigator.userAgent;
+  const ios = /iP(hone|ad|od)/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const safari = /Safari\//.test(ua) && !/Chrom|CriOS|FxiOS|Edg|Android/.test(ua);
+  return ios || safari || introParam() === 'tipp';
+})();
+// Bunnys Play-Knopf ist 60 px groß und sitzt in der Mitte. Unter der Vorschau vergrößert,
+// damit auch ein Tipp daneben trifft.
+const TAP_SCALE = 5;
 
 type Hud = { kind: 'volume'; value: number } | { kind: 'seek'; dir: -1 | 1; total: number };
 
@@ -108,6 +125,8 @@ export default function MatchVideo({
   const [introLeaves, setIntroLeaves] = useState(false);
   // Mit Intro darf der Player nicht von allein loslegen, solange sie noch läuft.
   const [viaIntro, setViaIntro] = useState(false);
+  // Player unter der Vorschau ist bereit für den Tipp (nur TAP_IN_PLAYER).
+  const [tapReady, setTapReady] = useState(false);
   const [pickOpen, setPickOpen] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
@@ -144,6 +163,39 @@ export default function MatchVideo({
 
   useEffect(() => () => window.clearTimeout(hudTimer.current), []);
 
+  // iPhone/Safari: Player schon unter der Vorschau laden und auf den Tipp warten, der
+  // direkt bei ihm landet (siehe TAP_IN_PLAYER). Erst wenn er antwortet, lässt die
+  // Vorschau Tipps durch; bis dahin startet sie wie überall sonst.
+  const tap = introOn && TAP_IN_PLAYER;
+  useEffect(() => {
+    const iframe = frameRef.current;
+    if (!tap || phase !== 'vorschau' || !video || !iframe) return;
+    const player = connectBunnyPlayer(iframe);
+    let alive = true;
+    let timer: number | undefined;
+    const ping = async () => {
+      const paused = await player.get<boolean>('getPaused', 500);
+      if (!alive) return;
+      if (typeof paused !== 'boolean') {
+        timer = window.setTimeout(() => void ping(), 300);
+        return;
+      }
+      player.on('play', () => {
+        if (!alive) return;
+        setIntroLeaves(false);
+        setPhase('intro');
+      });
+      setTapReady(true);
+    };
+    void ping();
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+      player.dispose();
+      setTapReady(false);
+    };
+  }, [tap, phase, video]);
+
   // Während der Intro: Player im Hintergrund laden, ggf. schon ans gewählte Tor springen,
   // kurz vor Schluss anspielen und die Intro ausblenden, sobald das Bild wirklich läuft.
   useEffect(() => {
@@ -159,36 +211,36 @@ export default function MatchVideo({
     const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
     const step = async () => {
-      const duration = await player.get<number>('getDuration', 400);
+      const [duration, paused, time] = await Promise.all([
+        player.get<number>('getDuration', 400),
+        player.get<boolean>('getPaused', 400),
+        player.get<number>('getCurrentTime', 400),
+      ]);
       if (!alive) return;
-      const ready = isNum(duration) && duration > 0;
-      if (ready && pendingSeekRef.current !== null) {
+      const now = performance.now();
+      const ms = now - begin;
+      let leave = ms > INTRO_MS + INTRO_WAIT_MS;
+      lastTime = lastTime !== null && isNum(time) && time < lastTime ? null : lastTime;
+      if (isNum(duration) && duration > 0 && pendingSeekRef.current !== null) {
         player.call('setCurrentTime', Math.min(pendingSeekRef.current, Math.max(0, duration - 0.5)));
         pendingSeekRef.current = null;
         lastTime = null;
-      }
-      const ms = performance.now() - begin;
-      let leave = ms > INTRO_MS + INTRO_WAIT_MS;
-      if (ready) {
-        const [paused, time] = await Promise.all([
-          player.get<boolean>('getPaused', 400),
-          player.get<number>('getCurrentTime', 400),
-        ]);
-        if (!alive) return;
+      } else {
         if (ms < INTRO_START_MS) {
           if (paused === false) player.call('pause');
         } else if (paused === false && isNum(time) && lastTime !== null && time > lastTime) {
           leave = true;
-        } else if (paused !== false && performance.now() - lastPlay > 500) {
-          lastPlay = performance.now();
-          firstPlay ||= lastPlay;
+        } else if (paused !== false && now - lastPlay > 500) {
+          // Auch ohne bekannte Spieldauer anspielen: das iPhone lädt erst beim Abspielen.
+          lastPlay = now;
+          firstPlay ||= now;
           player.call('play');
         }
-        if (firstPlay && paused === true && performance.now() - firstPlay > INTRO_BLOCKED_MS) leave = true;
+        if (firstPlay && paused === true && now - firstPlay > INTRO_BLOCKED_MS) leave = true;
         lastTime = isNum(time) ? time : null;
       }
       if (leave) setIntroLeaves(true);
-      else timer = window.setTimeout(() => void step(), 120);
+      else timer = window.setTimeout(() => void step(), 100);
     };
     void step();
     return () => {
@@ -223,7 +275,7 @@ export default function MatchVideo({
         await seekExact(player, Math.min(t, Math.max(0, d - 0.5)));
         return;
       }
-      if (++pendingTries < 40) pendingTimer = window.setTimeout(() => void runPending(), 300);
+      if (++pendingTries < 300) pendingTimer = window.setTimeout(() => void runPending(), 300);
     };
     void runPending();
 
@@ -382,7 +434,7 @@ export default function MatchVideo({
         if (!alive) return;
         setVideo(d?.video ?? null);
         setIsPublic(d?.public === true);
-        setIntroOn(d?.intro !== false || new URLSearchParams(window.location.search).get('intro') === '1');
+        setIntroOn(d?.intro !== false || introParam() !== null);
       })
       .catch(() => {
         /* kein Video – Seite bleibt wie bisher */
@@ -396,7 +448,7 @@ export default function MatchVideo({
 
   const lib = encodeURIComponent(video.libraryId);
   const vid = encodeURIComponent(video.videoId);
-  const src = `https://iframe.mediadelivery.net/embed/${lib}/${vid}?autoplay=${!viaIntro}&preload=true&responsive=true`;
+  const src = `https://iframe.mediadelivery.net/embed/${lib}/${vid}?autoplay=${!viaIntro && !tap}&preload=${!tap}&responsive=true`;
   const poster = video.cdnHost ? `https://${video.cdnHost}/${vid}/thumbnail.jpg` : '';
   const downloadUrl = video.cdnHost ? `https://${video.cdnHost}/${vid}/original` : '';
   const clips = video.clips ?? [];
@@ -432,12 +484,23 @@ export default function MatchVideo({
         <div className="mb-2 text-[11px] font-bold text-[#E9C46A]">👑 Vorschau · nur Super-Admins sehen das Video</div>
       )}
       <div ref={boxRef} className="relative w-full aspect-video overflow-hidden rounded-[18px] bg-black">
+        {(phase !== 'vorschau' || tap) && (
+          <iframe
+            ref={frameRef}
+            src={src}
+            title="Spiel-Video"
+            className="absolute inset-0 h-full w-full border-0"
+            style={phase === 'vorschau' ? { transform: `scale(${TAP_SCALE})` } : undefined}
+            allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture; fullscreen"
+            allowFullScreen
+          />
+        )}
         {phase === 'vorschau' && (
           <button
             type="button"
             onClick={start}
             aria-label="Spiel abspielen"
-            className="group absolute inset-0 flex items-center justify-center bg-brand-dark cursor-pointer"
+            className={`group absolute inset-0 flex items-center justify-center bg-brand-dark cursor-pointer ${tapReady ? 'pointer-events-none' : ''}`}
           >
             {poster && (
               <img
@@ -454,16 +517,6 @@ export default function MatchVideo({
               <Play className="ml-1 h-7 w-7 fill-current" />
             </span>
           </button>
-        )}
-        {phase !== 'vorschau' && (
-          <iframe
-            ref={frameRef}
-            src={src}
-            title="Spiel-Video"
-            className="absolute inset-0 h-full w-full border-0"
-            allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture; fullscreen"
-            allowFullScreen
-          />
         )}
         {phase === 'intro' && (
           <VideoIntro home={home} away={away} duel={duel} leave={introLeaves} onDone={() => setPhase('spiel')} />
