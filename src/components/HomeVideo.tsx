@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { MessageCircle, RotateCcw, Ticket, Youtube } from 'lucide-react';
-import type { HomeVideoConfig, SocialLinks } from '../types';
-import { apiFetch } from '../lib/api';
+import { MessageCircle, RotateCcw, Ticket } from 'lucide-react';
+import type { HomeVideoConfig } from '../types';
 import { toEmbed } from '../lib/videoEmbed';
 import { loadYouTubeApi } from '../lib/youtubeApi';
 import { LightString, SnowDrift } from './Winter';
@@ -22,8 +21,6 @@ import { LightString, SnowDrift } from './Winter';
 export const showsHomeVideo = (c: HomeVideoConfig | null | undefined): c is HomeVideoConfig =>
   Boolean(c?.active && toEmbed(c.url)?.provider === 'youtube');
 
-const DEFAULT_CHANNEL = 'https://www.youtube.com/@heroleaguede';
-
 interface Props {
   config: HomeVideoConfig;
   onTickets?: () => void; // Taste im Abschluss, solange eine Ticket-Anmeldung läuft
@@ -38,16 +35,6 @@ export default function HomeVideo({ config, onTickets, winter = false, children 
 
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [ended, setEnded] = useState(false);
-  const [channel, setChannel] = useState(DEFAULT_CHANNEL);
-
-  // Kanal-Link aus den Social-Media-Einstellungen
-  useEffect(() => {
-    apiFetch<SocialLinks>('/api/twitch?resource=social')
-      .then((s) => {
-        if (/^https?:\/\/(www\.|m\.)?youtube\.com\//i.test(s.youtube || '')) setChannel(s.youtube.split(/[?#]/)[0].replace(/\/$/, ''));
-      })
-      .catch(() => { /* Standard-Kanal bleibt */ });
-  }, []);
 
   // Nur mithören, wann das Video zu Ende ist. Klappt das nicht (z. B. Blocker),
   // läuft das Video trotzdem ganz normal.
@@ -170,15 +157,6 @@ export default function HomeVideo({ config, onTickets, winter = false, children 
               allowFullScreen
             />
         )}
-      </div>
-
-      <div className="mt-4 sm:mt-5 flex flex-wrap justify-center gap-2 sm:gap-3">
-        <a href={`${channel}?sub_confirmation=1`} target="_blank" rel="noopener" className={`${btn} h-11 sm:h-12 px-3 min-[375px]:px-4 sm:px-6 text-xs min-[375px]:text-[13px] sm:text-[15px] bg-[#E3002B] text-white`}>
-          <Youtube className="w-[18px] h-[18px]" /> Abonnieren
-        </a>
-        <a href={watchUrl} target="_blank" rel="noopener" className={`${btn} h-11 sm:h-12 px-3 min-[375px]:px-4 sm:px-6 text-xs min-[375px]:text-[13px] sm:text-[15px] bg-white/[.08] border border-white/15 text-white hover:bg-white/12`}>
-          <MessageCircle className="w-[18px] h-[18px]" /> Liken &amp; kommentieren
-        </a>
       </div>
       </div>
       </div>
