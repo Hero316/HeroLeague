@@ -1,7 +1,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { sql } from './_lib/db.js';
-import { getSession, requireSuperadmin } from './_lib/auth.js';
+import { denyWithoutTeamApp, getSession, requireHumanSuperadmin, requireSuperadmin } from './_lib/auth.js';
 import { badRequest } from './_lib/validate.js';
+import { BUNNY_KEY, readVideoStats, saveBunnyKey, type VideoLink } from './_lib/videoStats.js';
 
 // Spiel-Videos (Bunny Stream): Zuordnung Spiel-ID → Bunny-Video.
 // Alles liegt in EINEM settings-Eintrag (key 'match-videos') – keine Schema-Änderung.
@@ -10,6 +11,8 @@ import { badRequest } from './_lib/validate.js';
 //
 // GET  /api/videos?matchId=…   → { video, public, intro }
 // GET  /api/videos             → ganze Liste (nur Super-Admins)
+// GET  /api/videos?stats=1[&days=7|30|90] → Aufrufe und Wiedergabe (Team-App), siehe _lib/videoStats.ts
+// POST /api/videos?stats=1     → { bunnyKey } Read-only-Schlüssel hinterlegen (nur angemeldete Super-Admins)
 // POST /api/videos             → { matchId, libraryId, videoId, quality? } setzen,
 //                                 { matchId, quality } nur die Qualität eines bestehenden Eintrags setzen,
 //                                 { matchId, remove: true } entfernen,
@@ -161,6 +164,40 @@ async function writeStore(store: Store): Promise<void> {
     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
   `;
 }
+
+// Bibliothek der meisten Spiel-Videos – in der Praxis gibt es genau eine.
+function mainLibrary(store: Store): string {
+  const count = new Map<string, number>();
+  for (const v of Object.values(store.items)) count.set(v.libraryId, (count.get(v.libraryId) ?? 0) + 1);
+  return [...count].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
+}
+
+const STATS_DAYS = [7, 30, 90];
+async function stats(req: VercelRequest, res: VercelResponse) {
+  if (await denyWithoutTeamApp(req, res)) return;
+  const wanted = Number(req.query.days);
+  const days = STATS_DAYS.includes(wanted) ? wanted : 30;
+  const store = await readStore();
+  const links: VideoLink[] = Object.entries(store.items).map(([matchId, v]) => ({
+    matchId,
+    videoIds: [v.videoId, v.rawVideoId, v.goalsVideoId, ...(v.clips ?? []).map((c) => c.videoId)].filter((x): x is string => !!x),
+  }));
+  const session = await getSession(req);
+  const result = await readVideoStats(mainLibrary(store), links, days);
+  return res.json({ ...result, canConnect: session?.role === 'superadmin' && !session.agent });
+}
+
+const connect = requireHumanSuperadmin(async (req: VercelRequest, res: VercelResponse) => {
+  const key = typeof req.body?.bunnyKey === 'string' ? req.body.bunnyKey.trim() : '';
+  if (!BUNNY_KEY.test(key)) return badRequest(res, 'Das sieht nicht wie ein Bunny-Schlüssel aus.');
+  const library = mainLibrary(await readStore());
+  if (!library) return badRequest(res, 'Es ist noch kein Spiel-Video hinterlegt.');
+  const result = await saveBunnyKey(library, key);
+  if (result === 'invalid') return badRequest(res, 'Bunny lehnt den Schlüssel ab. Bitte den „Read-only API Key“ der Bibliothek kopieren.');
+  if (result === 'unreachable') return res.status(502).json({ error: 'Bunny ist gerade nicht erreichbar. Bitte gleich noch einmal versuchen.' });
+  if (result === 'no-secret') return res.status(500).json({ error: 'Der Schlüssel konnte nicht gespeichert werden.' });
+  return res.json({ ok: true });
+});
 
 const save = requireSuperadmin(async (req: VercelRequest, res: VercelResponse) => {
   const b = (req.body ?? {}) as Record<string, unknown>;
@@ -317,6 +354,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
     if (req.method === 'GET') {
       res.setHeader('Cache-Control', 'no-store');
+      if (req.query.stats === '1') return await stats(req, res);
       const store = await readStore();
       const session = await getSession(req);
       const isSuperadmin = session?.role === 'superadmin';
@@ -348,7 +386,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         : null;
       return res.json({ video, public: store.public, intro: store.intro });
     }
-    if (req.method === 'POST') return save(req, res);
+    if (req.method === 'POST') return await (req.query.stats === '1' ? connect(req, res) : save(req, res));
     res.setHeader('Allow', 'GET, POST');
     return res.status(405).json({ error: 'Methode nicht erlaubt' });
   } catch (err) {

@@ -333,6 +333,32 @@ export const fetchInstagramReels = (days = 30, light = false) =>
   apiFetch<IgReelsResult>(`/api/team?resource=instagram&days=${days}${light ? '&light=1' : ''}`);
 export const fetchInstagramMedia = (id: string) => apiFetch<IgMediaDetail>(`/api/team?resource=instagram-media&id=${encodeURIComponent(id)}`);
 
+// --- Spiel-Videos (Aufrufe und Wiedergabe aus Bunny Stream) ------------------
+export interface VideoGameStat {
+  matchId: string;
+  matchday: number;
+  home: string;
+  away: string;
+  homeScore: number | null;
+  awayScore: number | null;
+  views: number;
+  watchSeconds: number;
+  length: number;
+}
+export interface VideoStats {
+  configured: boolean;
+  canConnect: boolean;
+  days: number;
+  views: number;
+  watchSeconds: number;
+  daily: { day: string; views: number; watchSeconds: number }[];
+  games: VideoGameStat[];
+  error?: string;
+}
+export const fetchVideoStats = (days = 30) => apiFetch<VideoStats>(`/api/videos?stats=1&days=${days}`);
+export const connectBunny = (bunnyKey: string) =>
+  apiFetch<{ ok: boolean }>('/api/videos?stats=1', { method: 'POST', body: JSON.stringify({ bunnyKey }) });
+
 // --- Kalenderwochen-Helfer (ISO 8601, Woche beginnt Montag) -----------------
 export function isoWeekOf(d: Date): string {
   const date = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
