@@ -3,14 +3,16 @@ import type { Team } from '../types';
 import type { IntroDuel } from '../lib/introDuel';
 import { readable, useLogoBox } from './ui';
 
-// Intro vor jedem Spiel-Video: läuft nach dem Klick auf Play, lässt sich nicht
-// überspringen und ruft danach onDone auf – erst dann startet das Spiel.
+// Intro vor jedem Spiel-Video: läuft nach dem Klick auf Play und lässt sich nicht
+// überspringen. Darunter lädt schon das Spiel. MatchVideo setzt `leave`, sobald es
+// läuft; dann blendet die Intro aus und ruft onDone auf.
 // Baut sich aus dem Spielplan selbst (Maik, 25./26.12.2026): beide Logos ohne Namen,
 // dazwischen das letzte Aufeinandertreffen, unten der Partner. Bewusst ruhig, ohne
 // Effekte (Maik: aufeinanderprallende Logos und Scheinwerfer wirken „kindisch“).
 // Das Aussehen steht in index.css (hl-vi-…), alle Maße in cqw = Breite des Players.
 
-const DAUER_MS = 6000;
+export const INTRO_MS = 6000;
+const OUT_MS = 500;
 
 export type IntroSponsor = { name: string; logo: string; logoAlt: string };
 
@@ -77,12 +79,14 @@ export default function VideoIntro({
   home,
   away,
   duel,
+  leave,
   onDone,
   sponsor = INTRO_SPONSOR,
 }: {
   home?: Team;
   away?: Team;
   duel: IntroDuel | null;
+  leave: boolean;
   onDone: () => void;
   sponsor?: IntroSponsor | null;
 }) {
@@ -90,9 +94,10 @@ export default function VideoIntro({
   doneRef.current = onDone;
 
   useEffect(() => {
-    const t = window.setTimeout(() => doneRef.current(), DAUER_MS);
+    if (!leave) return;
+    const t = window.setTimeout(() => doneRef.current(), OUT_MS);
     return () => window.clearTimeout(t);
-  }, []);
+  }, [leave]);
 
   const side = (team: Team | undefined, s: 'l' | 'r') => (
     <div className={`hl-vi-side hl-vi-${s}`} style={{ '--c': readable(team?.logoColor ?? '#93a19a') } as CSSProperties}>
@@ -102,7 +107,7 @@ export default function VideoIntro({
 
   return (
     <div className="absolute inset-0 [container-type:inline-size]" aria-hidden="true">
-      <div className="hl-vi" style={{ '--d': `${DAUER_MS}ms` } as CSSProperties}>
+      <div className={`hl-vi${leave ? ' hl-vi-leave' : ''}`} style={{ '--d': `${INTRO_MS}ms`, '--o': `${OUT_MS}ms` } as CSSProperties}>
         {side(home, 'l')}
         {side(away, 'r')}
         <div className="hl-vi-scene">
