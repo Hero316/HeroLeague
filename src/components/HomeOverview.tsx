@@ -16,6 +16,7 @@ import { useHeroStats, bumpHeroStats } from '../lib/heroes';
 import { useHeroBurst } from './HeroCelebration';
 import Avatar from './Avatar';
 import InstagramPanel from './InstagramPanel';
+import { VideoStatsCard } from './VideoStats';
 
 // „Start" – die Übersicht der Team-App: Begrüßung, Wochenstreifen und ALLES was
 // ansteht (Termine + eigene Aufgaben + Ideen) an EINEM Ort, damit man nicht
@@ -486,6 +487,9 @@ export default function HomeOverview({
             </motion.div>
           );
         })()}
+
+        {/* Spiel-Videos: Aufrufe und Wiedergabe aus Bunny */}
+        <VideoStatsCard variants={item} />
 
         {/* Website-Besucher (anonyme Zählung, rollierende Fenster) – ganz unten */}
         {visits && (
