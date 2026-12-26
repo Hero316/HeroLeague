@@ -9,11 +9,17 @@ const CONTEXT = 'player.js';
 const VERSION = '0.1.0';
 let seq = 0;
 
+export type BunnyStatus = { paused?: boolean; currentTime?: number };
+
 export type BunnyPlayer = {
   call: (method: string, value?: unknown) => void;
   get: <T>(method: string, timeoutMs?: number) => Promise<T | undefined>;
-  // Ereignis des Players abonnieren (z. B. 'play'). Erst aufrufen, wenn er antwortet.
-  on: (event: string, handler: () => void) => void;
+  // Bunnys zweiter Kanal („bunnystream“). player.js antwortet erst, wenn das Video Daten
+  // geladen hat – auf dem iPhone also nie vor dem ersten Abspielen (gemessen 26.12.2026).
+  // Dieser Kanal geht schon vorher: command('activate') schaltet die Meldungen ein,
+  // danach gehen 'play' und 'pause'.
+  command: (name: 'activate' | 'play' | 'pause') => void;
+  onStatus: (handler: (event: string, status: BunnyStatus) => void) => void;
   dispose: () => void;
 };
 
@@ -25,7 +31,7 @@ export function connectBunnyPlayer(iframe: HTMLIFrameElement): BunnyPlayer {
     /* ungültige src – dann an jeden Empfänger (enthält keine Daten) */
   }
   const pending = new Map<string, (value: unknown) => void>();
-  const handlers = new Map<string, () => void>();
+  let statusHandler: ((event: string, status: BunnyStatus) => void) | null = null;
 
   const onMessage = (e: MessageEvent) => {
     if (e.source !== iframe.contentWindow) return;
@@ -38,11 +44,14 @@ export function connectBunnyPlayer(iframe: HTMLIFrameElement): BunnyPlayer {
       }
     }
     if (!data || typeof data !== 'object') return;
+    const s = data as { channel?: unknown; event?: unknown; status?: BunnyStatus };
+    if (s.channel === 'bunnystream') {
+      statusHandler?.(String(s.event), s.status ?? {});
+      return;
+    }
     const d = data as { context?: unknown; listener?: unknown; value?: unknown };
     if (d.context !== CONTEXT || d.listener == null) return;
     const key = String(d.listener);
-    const handler = handlers.get(key);
-    if (handler) return handler();
     const resolve = pending.get(key);
     if (!resolve) return;
     pending.delete(key);
@@ -72,15 +81,16 @@ export function connectBunnyPlayer(iframe: HTMLIFrameElement): BunnyPlayer {
         post({ method, listener });
       });
     },
-    on(event, handler) {
-      const listener = `hl-${++seq}`;
-      handlers.set(listener, handler);
-      post({ method: 'addEventListener', value: event, listener });
+    command(name) {
+      iframe.contentWindow?.postMessage({ command: name }, origin);
+    },
+    onStatus(handler) {
+      statusHandler = handler;
     },
     dispose() {
       window.removeEventListener('message', onMessage);
       pending.clear();
-      handlers.clear();
+      statusHandler = null;
     },
   };
 }
