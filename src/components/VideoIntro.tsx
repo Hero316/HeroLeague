@@ -1,107 +1,122 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type CSSProperties } from 'react';
+import type { Team } from '../types';
+import type { IntroDuel } from '../lib/introDuel';
+import { readable, useLogoBox } from './ui';
 
 // Intro vor jedem Spiel-Video: läuft nach dem Klick auf Play, lässt sich nicht
 // überspringen und ruft danach onDone auf – erst dann startet das Spiel.
-// Ablauf (Maik, 17.12.2026): Szene 1 HERO-League-Logo groß, wischt weg →
-// Szene 2 „presented to you by“ + Partner, blendet aus. Unten läuft ein
-// Balken über die ganze Dauer mit, damit man sieht, wie lange die Intro noch geht.
-// 17.12.: auf 8,4 s verlängert (1,75-fach), ruhigere Übergänge (Maik: „wirkt wie auf 1,75-facher Geschwindigkeit“).
-// Der Partner ist austauschbar (INTRO_SPONSOR bzw. Prop sponsor; null = nur Logo).
+// Baut sich aus dem Spielplan selbst (Maik, 25./26.12.2026): beide Logos ohne Namen,
+// dazwischen das letzte Aufeinandertreffen, unten der Partner. Bewusst ruhig, ohne
+// Effekte (Maik: aufeinanderprallende Logos und Scheinwerfer wirken „kindisch“).
+// Das Aussehen steht in index.css (hl-vi-…), alle Maße in cqw = Breite des Players.
 
-const DAUER_MS = 8400;
-const DAUER_REDUZIERT_MS = 4500;
+const DAUER_MS = 6000;
 
 export type IntroSponsor = { name: string; logo: string; logoAlt: string };
 
 // Logo wie im Stream-Overlay und im Studio (src/lib/studio.ts, Partner „dvag“).
 export const INTRO_SPONSOR: IntroSponsor | null = {
-  name: 'Florian Hinterheller',
+  name: 'DVAG Florian Hinterheller',
   logo: '/assets/partners/dvag-mark-white.png',
   logoAlt: 'DVAG',
 };
 
+// Logo wie TeamLogoImg auf den sichtbaren Inhalt zugeschnitten (beide gleich groß),
+// darüber läuft einmal ein Lichtschimmer, der genau die Form des Logos hat.
+function Crest({ team, side }: { team?: Team; side: 'l' | 'r' }) {
+  const box = useLogoBox(team?.logoUrl ?? '');
+  if (!team?.logoUrl) {
+    return <div className={`hl-vi-crest hl-vi-${side} hl-vi-icon`}><span className="hl-vi-logo">{team?.logoIcon || '⚽'}</span></div>;
+  }
+  let pos: CSSProperties = { inset: 0, width: '100%', height: '100%' };
+  if (box) {
+    const wide = box.ratio >= 1;
+    const w = wide ? 100 / box.w : (100 / box.h) * box.ar;
+    const h = wide ? 100 / box.w / box.ar : 100 / box.h;
+    pos = { width: `${w}%`, height: `${h}%`, left: `${(100 - box.w * w) / 2 - box.x * w}%`, top: `${(100 - box.h * h) / 2 - box.y * h}%` };
+  }
+  const mask = `url("${team.logoUrl}") center / contain no-repeat`;
+  return (
+    <div className={`hl-vi-crest hl-vi-${side}`}>
+      <div className="hl-vi-logo">
+        <img src={team.logoUrl} alt="" draggable={false} referrerPolicy="no-referrer" className="absolute max-w-none object-contain" style={pos} />
+        <span className="hl-vi-sheen absolute" style={{ ...pos, WebkitMask: mask, mask }} />
+      </div>
+    </div>
+  );
+}
+
+function Middle({ duel }: { duel: IntroDuel | null }) {
+  if (!duel) return <div className="hl-vi-duel hl-vi-mid"><strong>VS</strong></div>;
+  if (duel.kind === 'letztes') {
+    return (
+      <div className="hl-vi-duel">
+        <small>Letztes<br />Aufeinandertreffen:</small>
+        <em>Spieltag {duel.matchday}</em>
+        <strong>{duel.score}</strong>
+      </div>
+    );
+  }
+  if (duel.kind === 'plaetze') {
+    return (
+      <div className="hl-vi-duel hl-vi-rank">
+        <small>Erstes<br />Aufeinandertreffen:</small>
+        <strong>#{duel.home} gegen #{duel.away}</strong>
+      </div>
+    );
+  }
+  return (
+    <div className="hl-vi-duel hl-vi-first">
+      <small>Spieltag {duel.matchday}</small>
+      <strong>Erstes<br />Aufeinandertreffen</strong>
+    </div>
+  );
+}
+
 export default function VideoIntro({
+  home,
+  away,
+  duel,
   onDone,
   sponsor = INTRO_SPONSOR,
 }: {
+  home?: Team;
+  away?: Team;
+  duel: IntroDuel | null;
   onDone: () => void;
   sponsor?: IntroSponsor | null;
 }) {
-  const reduziert =
-    typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  const dauer = reduziert ? DAUER_REDUZIERT_MS : DAUER_MS;
   const doneRef = useRef(onDone);
   doneRef.current = onDone;
 
   useEffect(() => {
-    const t = window.setTimeout(() => doneRef.current(), dauer);
+    const t = window.setTimeout(() => doneRef.current(), DAUER_MS);
     return () => window.clearTimeout(t);
-  }, [dauer]);
+  }, []);
 
-  const anim = (name: string, timing = 'var(--ease-out)') => `${name} ${dauer}ms ${timing} both`;
-  // Ohne Partner bleibt das Logo die ganze Zeit stehen (wie die erste Fassung).
-  const logoAnim = sponsor
-    ? anim(reduziert ? 'hlIntroR1' : 'hlIntroS1')
-    : anim(reduziert ? 'hlIntroFade' : 'hlIntroLogo');
+  const side = (team: Team | undefined, s: 'l' | 'r') => (
+    <div className={`hl-vi-side hl-vi-${s}`} style={{ '--c': readable(team?.logoColor ?? '#93a19a') } as CSSProperties}>
+      {team?.logoUrl && <img src={team.logoUrl} alt="" draggable={false} referrerPolicy="no-referrer" className="hl-vi-ghost" />}
+    </div>
+  );
 
   return (
-    <div className="absolute inset-0 overflow-hidden bg-brand-dark select-none" aria-hidden="true">
-      <div
-        className="absolute inset-0"
-        style={{
-          background: 'radial-gradient(60% 60% at 50% 50%, rgba(34,223,201,0.18) 0%, rgba(10,20,21,0) 70%)',
-          animation: anim('hlIntroFade'),
-        }}
-      />
-
-      {/* Szene 1: HERO-League-Logo */}
-      <div className="absolute inset-0 flex items-center justify-center">
-        <img
-          src="/assets/hero-league-logo.png"
-          alt=""
-          draggable={false}
-          className="relative w-[46%] max-w-[340px] h-auto"
-          style={{ animation: logoAnim }}
-        />
-      </div>
-
-      {sponsor && (
-        <>
-          {/* Wisch-Übergang zwischen den Szenen */}
-          {!reduziert && (
-            <div
-              className="absolute inset-y-0 left-0 w-[28%]"
-              style={{
-                background: 'linear-gradient(90deg, rgba(34,223,201,0) 0%, rgba(34,223,201,0.55) 55%, rgba(34,223,201,0) 100%)',
-                animation: anim('hlIntroWipe', 'linear'),
-              }}
-            />
-          )}
-
-          {/* Szene 2: presented to you by … */}
-          <div
-            className="absolute inset-0 flex flex-col items-center justify-center gap-2 sm:gap-3 px-6 text-center"
-            style={{ animation: anim(reduziert ? 'hlIntroR2' : 'hlIntroS2') }}
-          >
-            <div className="font-sans font-black uppercase text-[10px] sm:text-[13px] tracking-[2.5px] sm:tracking-[3.5px] text-[#E2C45A]">
-              presented to you by
-            </div>
-            <div className="flex max-w-full items-center justify-center gap-3 sm:gap-4">
-              <img src={sponsor.logo} alt={sponsor.logoAlt} draggable={false} className="h-9 sm:h-14 w-auto shrink-0" />
-              <div className="min-w-0 truncate font-sans font-extrabold tracking-tight text-white text-[18px] sm:text-[30px]">
-                {sponsor.name}
-              </div>
-            </div>
+    <div className="absolute inset-0 [container-type:inline-size]" aria-hidden="true">
+      <div className="hl-vi" style={{ '--d': `${DAUER_MS}ms` } as CSSProperties}>
+        {side(home, 'l')}
+        {side(away, 'r')}
+        <div className="hl-vi-scene">
+          <Crest team={home} side="l" />
+          <Crest team={away} side="r" />
+          <Middle duel={duel} />
+        </div>
+        {sponsor && (
+          <div className="hl-vi-by">
+            <span>präsentiert von</span>
+            <img src={sponsor.logo} alt={sponsor.logoAlt} draggable={false} />
+            <b>{sponsor.name}</b>
           </div>
-        </>
-      )}
-
-      {/* Laufzeit-Balken unten über die ganze Intro */}
-      <div className="absolute inset-x-0 bottom-0 h-[3px] bg-white/10">
-        <div
-          className="h-full w-full origin-left bg-brand-accent-light"
-          style={{ animation: `hlIntroProgress ${dauer}ms linear both` }}
-        />
+        )}
       </div>
     </div>
   );

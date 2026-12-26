@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronsLeft, ChevronsRight, Download, Play, Volume1, Volume2, VolumeX } from 'lucide-react';
 import VideoIntro from './VideoIntro';
+import type { Team } from '../types';
+import type { IntroDuel } from '../lib/introDuel';
 import MatchDownloadSheet, { type MatchClip } from './MatchDownloadSheet';
 import { connectBunnyPlayer, type BunnyPlayer } from '../lib/bunnyPlayer';
 
@@ -75,7 +77,19 @@ async function seekExact(player: BunnyPlayer, t: number): Promise<void> {
   }
 }
 
-export default function MatchVideo({ matchId, className = '' }: { matchId: string; className?: string }) {
+export default function MatchVideo({
+  matchId,
+  home,
+  away,
+  duel = null,
+  className = '',
+}: {
+  matchId: string;
+  home?: Team; // Logos und letztes Duell für die Intro
+  away?: Team;
+  duel?: IntroDuel | null;
+  className?: string;
+}) {
   const [video, setVideo] = useState<Video | null>(null);
   const [isPublic, setIsPublic] = useState(true);
   const [introOn, setIntroOn] = useState(true);
@@ -368,7 +382,7 @@ export default function MatchVideo({ matchId, className = '' }: { matchId: strin
             </span>
           </button>
         )}
-        {phase === 'intro' && <VideoIntro onDone={() => setPhase('spiel')} />}
+        {phase === 'intro' && <VideoIntro home={home} away={away} duel={duel} onDone={() => setPhase('spiel')} />}
         {phase === 'spiel' && (
           <iframe
             ref={frameRef}
