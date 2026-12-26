@@ -164,33 +164,32 @@ export default function MatchVideo({
   useEffect(() => () => window.clearTimeout(hudTimer.current), []);
 
   // iPhone/Safari: Player schon unter der Vorschau laden und auf den Tipp warten, der
-  // direkt bei ihm landet (siehe TAP_IN_PLAYER). Erst wenn er antwortet, lässt die
+  // direkt bei ihm landet (siehe TAP_IN_PLAYER). Erst wenn er geladen ist, lässt die
   // Vorschau Tipps durch; bis dahin startet sie wie überall sonst.
   const tap = introOn && TAP_IN_PLAYER;
   useEffect(() => {
     const iframe = frameRef.current;
     if (!tap || phase !== 'vorschau' || !video || !iframe) return;
     const player = connectBunnyPlayer(iframe);
-    let alive = true;
-    let timer: number | undefined;
-    const ping = async () => {
-      const paused = await player.get<boolean>('getPaused', 500);
-      if (!alive) return;
-      if (typeof paused !== 'boolean') {
-        timer = window.setTimeout(() => void ping(), 300);
-        return;
-      }
-      player.on('play', () => {
-        if (!alive) return;
-        setIntroLeaves(false);
-        setPhase('intro');
-      });
-      setTapReady(true);
+    const timers: number[] = [];
+    player.onStatus((event) => {
+      if (event !== 'play') return;
+      setIntroLeaves(false);
+      setPhase('intro');
+    });
+    // Ob der Player schon zuhört, verrät er nicht – deshalb mehrmals anmelden, zusätzlich
+    // sobald der Fokus ins iframe wandert (Tipp). Doppelte Meldungen stören nicht.
+    const activate = () => player.command('activate');
+    const onLoad = () => {
+      for (const ms of [200, 800, 2000, 5000]) timers.push(window.setTimeout(activate, ms));
+      timers.push(window.setTimeout(() => setTapReady(true), 900));
     };
-    void ping();
+    iframe.addEventListener('load', onLoad);
+    window.addEventListener('blur', activate);
     return () => {
-      alive = false;
-      window.clearTimeout(timer);
+      timers.forEach((t) => window.clearTimeout(t));
+      iframe.removeEventListener('load', onLoad);
+      window.removeEventListener('blur', activate);
       player.dispose();
       setTapReady(false);
     };
@@ -208,35 +207,60 @@ export default function MatchVideo({
     let firstPlay = 0;
     let lastPlay = 0;
     let lastTime: number | null = null;
+    // Stand des Players, aus beiden Kanälen. `loading`: Es kommen Daten an.
+    let paused: boolean | undefined;
+    let time: number | undefined;
+    let loading = false;
     const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+    const play = () => {
+      player.command('play');
+      player.call('play');
+    };
+    const pause = () => {
+      player.command('pause');
+      player.call('pause');
+    };
+    player.onStatus((event, status) => {
+      if (event === 'progress' || event === 'timeupdate') loading = true;
+      if (typeof status.paused === 'boolean') paused = status.paused;
+      if (isNum(status.currentTime)) time = status.currentTime;
+    });
+    player.command('activate');
 
     const step = async () => {
-      const [duration, paused, time] = await Promise.all([
-        player.get<number>('getDuration', 400),
-        player.get<boolean>('getPaused', 400),
-        player.get<number>('getCurrentTime', 400),
+      const [duration, p, t] = await Promise.all([
+        player.get<number>('getDuration', 150),
+        player.get<boolean>('getPaused', 150),
+        player.get<number>('getCurrentTime', 150),
       ]);
       if (!alive) return;
+      if (typeof p === 'boolean') {
+        paused = p;
+        loading = true;
+      }
+      if (isNum(t)) time = t;
       const now = performance.now();
       const ms = now - begin;
       let leave = ms > INTRO_MS + INTRO_WAIT_MS;
-      lastTime = lastTime !== null && isNum(time) && time < lastTime ? null : lastTime;
       if (isNum(duration) && duration > 0 && pendingSeekRef.current !== null) {
         player.call('setCurrentTime', Math.min(pendingSeekRef.current, Math.max(0, duration - 0.5)));
         pendingSeekRef.current = null;
         lastTime = null;
       } else {
         if (ms < INTRO_START_MS) {
-          if (paused === false) player.call('pause');
+          // Nach dem Tipp im Player (TAP_IN_PLAYER) läuft er schon: kurz laden lassen,
+          // dann anhalten, bis die Intro durch ist.
+          if (paused !== true && (loading || (TAP_IN_PLAYER && ms > 1000))) pause();
         } else if (paused === false && isNum(time) && lastTime !== null && time > lastTime) {
           leave = true;
         } else if (paused !== false && now - lastPlay > 500) {
-          // Auch ohne bekannte Spieldauer anspielen: das iPhone lädt erst beim Abspielen.
           lastPlay = now;
           firstPlay ||= now;
-          player.call('play');
+          play();
         }
-        if (firstPlay && paused === true && now - firstPlay > INTRO_BLOCKED_MS) leave = true;
+        if (firstPlay && (paused === true || (TAP_IN_PLAYER && paused === undefined)) && now - firstPlay > INTRO_BLOCKED_MS) {
+          leave = true;
+        }
         lastTime = isNum(time) ? time : null;
       }
       if (leave) setIntroLeaves(true);
@@ -286,6 +310,8 @@ export default function MatchVideo({
       const d = await player.get<number>('getDuration', 400);
       if (typeof d === 'number' && Number.isFinite(d) && d > 0) {
         if (speedRef.current !== 1) player.call('setPlaybackRate', speedRef.current);
+        // Kam das Spiel während der Intro nicht rechtzeitig (langsames Netz), jetzt starten.
+        if (viaIntro && (await player.get<boolean>('getPaused', 400)) === true) player.call('play');
         return;
       }
       if (++speedTries < 40) speedTimer = window.setTimeout(() => void applySpeed(), 300);
