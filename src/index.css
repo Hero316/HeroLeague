@@ -57,7 +57,8 @@
 @media (prefers-reduced-motion: reduce) { .hl-hourglass { animation-duration: 6s; } }
 /* Intro vor Spiel-Videos (VideoIntro): ruhig, ohne Effekte. Beide Logos erscheinen an ihrem Platz,
    ein Schimmer zieht einmal durch, dazwischen steht das letzte Duell. Maße in cqw = Breite des Players. */
-.hl-vi { --e: cubic-bezier(.22,.8,.2,1); position: absolute; inset: 0; overflow: hidden; background: #070f10; color: #eaf0e8; font-family: var(--font-display); user-select: none; animation: hlViOut .6s ease-in-out calc(var(--d) - .6s) both; }
+.hl-vi { --e: cubic-bezier(.22,.8,.2,1); position: absolute; inset: 0; overflow: hidden; background: #070f10; color: #eaf0e8; font-family: var(--font-display); user-select: none; }
+.hl-vi-leave { animation: hlViOut var(--o) ease-in-out both; }
 .hl-vi-side { position: absolute; top: 0; bottom: 0; width: 50%; overflow: hidden; animation: hlViFade 1.4s ease-out both; }
 .hl-vi-side.hl-vi-l { left: 0; background: radial-gradient(90% 120% at 0% 40%, color-mix(in srgb, var(--c) 15%, transparent), transparent 78%); }
 .hl-vi-side.hl-vi-r { right: 0; background: radial-gradient(90% 120% at 100% 40%, color-mix(in srgb, var(--c) 15%, transparent), transparent 78%); }

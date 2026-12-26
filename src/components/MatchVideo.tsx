@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronsLeft, ChevronsRight, Download, Play, Volume1, Volume2, VolumeX } from 'lucide-react';
-import VideoIntro from './VideoIntro';
+import VideoIntro, { INTRO_MS } from './VideoIntro';
 import type { Team } from '../types';
 import type { IntroDuel } from '../lib/introDuel';
 import MatchDownloadSheet, { type MatchClip } from './MatchDownloadSheet';
@@ -14,9 +14,12 @@ import { connectBunnyPlayer, type BunnyPlayer } from '../lib/bunnyPlayer';
 // Gibt es Tor-/Aktions-Clips, öffnet der Knopf eine Auswahl (MatchDownloadSheet):
 // ganzes Spiel (vorausgewählt), alle Tore oder einzelne Clips.
 // Abspielen: erst Vorschau mit Play-Knopf, dann die Intro (VideoIntro, nicht
-// überspringbar), danach lädt der Bunny-Player und das Spiel startet sofort.
+// überspringbar). Der Bunny-Player lädt schon unter der Intro, und sie blendet erst
+// aus, wenn das Spiel wirklich läuft – nie ein Standbild dazwischen (Maik, 26.12.2026:
+// „nur Animation und dann direkt Spiel“).
 // Die Intro lässt sich zentral abschalten (/api/videos → intro: false, Super-Admin);
-// dann startet das Spiel direkt nach dem Tipp auf Play.
+// dann startet das Spiel direkt nach dem Tipp auf Play. Zum Ausprobieren trotzdem:
+// ?intro=1 an die Adresse des Spielberichts hängen.
 // Tastatur (Desktop), solange das Spiel läuft und der Player sichtbar ist:
 // Leertaste Play/Pause, ←/→ 5 s zurück/vor, ↑/↓ Lautstärke ±10 %.
 // Lautstärke und Sprung werden kurz eingeblendet (wie bei YouTube): Lautstärke
@@ -34,6 +37,13 @@ const SEEK_S = 5;
 const SPEEDS = [0.5, 1, 1.5, 2] as const;
 const VOLUME_STEP = 10;
 const HUD_SHOW_MS = 700;
+// Kurz vor Ende der Intro anspielen, damit beim Ausblenden schon das Spiel läuft.
+const INTRO_START_MS = INTRO_MS - 900;
+// So lange wartet die Intro höchstens auf das Spiel (langsames Netz).
+const INTRO_WAIT_MS = 5000;
+// Lässt der Browser den Start mit Ton nicht zu (z. B. iPhone), hier aufgeben und den
+// Player zeigen: dann genügt ein Tipp auf seinen Play-Knopf.
+const INTRO_BLOCKED_MS = 1800;
 
 type Hud = { kind: 'volume'; value: number } | { kind: 'seek'; dir: -1 | 1; total: number };
 
@@ -94,6 +104,10 @@ export default function MatchVideo({
   const [isPublic, setIsPublic] = useState(true);
   const [introOn, setIntroOn] = useState(true);
   const [phase, setPhase] = useState<'vorschau' | 'intro' | 'spiel'>('vorschau');
+  // Spiel läuft unter der Intro → Intro darf ausblenden.
+  const [introLeaves, setIntroLeaves] = useState(false);
+  // Mit Intro darf der Player nicht von allein loslegen, solange sie noch läuft.
+  const [viaIntro, setViaIntro] = useState(false);
   const [pickOpen, setPickOpen] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
@@ -129,6 +143,60 @@ export default function MatchVideo({
   }, [phase]);
 
   useEffect(() => () => window.clearTimeout(hudTimer.current), []);
+
+  // Während der Intro: Player im Hintergrund laden, ggf. schon ans gewählte Tor springen,
+  // kurz vor Schluss anspielen und die Intro ausblenden, sobald das Bild wirklich läuft.
+  useEffect(() => {
+    const iframe = frameRef.current;
+    if (phase !== 'intro' || !iframe) return;
+    const player = connectBunnyPlayer(iframe);
+    const begin = performance.now();
+    let alive = true;
+    let timer: number | undefined;
+    let firstPlay = 0;
+    let lastPlay = 0;
+    let lastTime: number | null = null;
+    const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+    const step = async () => {
+      const duration = await player.get<number>('getDuration', 400);
+      if (!alive) return;
+      const ready = isNum(duration) && duration > 0;
+      if (ready && pendingSeekRef.current !== null) {
+        player.call('setCurrentTime', Math.min(pendingSeekRef.current, Math.max(0, duration - 0.5)));
+        pendingSeekRef.current = null;
+        lastTime = null;
+      }
+      const ms = performance.now() - begin;
+      let leave = ms > INTRO_MS + INTRO_WAIT_MS;
+      if (ready) {
+        const [paused, time] = await Promise.all([
+          player.get<boolean>('getPaused', 400),
+          player.get<number>('getCurrentTime', 400),
+        ]);
+        if (!alive) return;
+        if (ms < INTRO_START_MS) {
+          if (paused === false) player.call('pause');
+        } else if (paused === false && isNum(time) && lastTime !== null && time > lastTime) {
+          leave = true;
+        } else if (paused !== false && performance.now() - lastPlay > 500) {
+          lastPlay = performance.now();
+          firstPlay ||= lastPlay;
+          player.call('play');
+        }
+        if (firstPlay && paused === true && performance.now() - firstPlay > INTRO_BLOCKED_MS) leave = true;
+        lastTime = isNum(time) ? time : null;
+      }
+      if (leave) setIntroLeaves(true);
+      else timer = window.setTimeout(() => void step(), 120);
+    };
+    void step();
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+      player.dispose();
+    };
+  }, [phase]);
 
   // Tastatursteuerung für den laufenden Bunny-Player.
   useEffect(() => {
@@ -314,7 +382,7 @@ export default function MatchVideo({
         if (!alive) return;
         setVideo(d?.video ?? null);
         setIsPublic(d?.public === true);
-        setIntroOn(d?.intro !== false);
+        setIntroOn(d?.intro !== false || new URLSearchParams(window.location.search).get('intro') === '1');
       })
       .catch(() => {
         /* kein Video – Seite bleibt wie bisher */
@@ -328,13 +396,18 @@ export default function MatchVideo({
 
   const lib = encodeURIComponent(video.libraryId);
   const vid = encodeURIComponent(video.videoId);
-  const src = `https://iframe.mediadelivery.net/embed/${lib}/${vid}?autoplay=true&preload=true&responsive=true`;
+  const src = `https://iframe.mediadelivery.net/embed/${lib}/${vid}?autoplay=${!viaIntro}&preload=true&responsive=true`;
   const poster = video.cdnHost ? `https://${video.cdnHost}/${vid}/thumbnail.jpg` : '';
   const downloadUrl = video.cdnHost ? `https://${video.cdnHost}/${vid}/original` : '';
   const clips = video.clips ?? [];
   const hasChoice = clips.length > 0 || !!video.goalsVideoId || !!video.rawVideoId;
   const goals = video.goals ?? [];
 
+  const start = () => {
+    setIntroLeaves(false);
+    setViaIntro(introOn);
+    setPhase(introOn ? 'intro' : 'spiel');
+  };
   const jumpTo = (t: number, i: number) => {
     setActiveGoal(i);
     const player = playerRef.current;
@@ -344,7 +417,7 @@ export default function MatchVideo({
       return;
     }
     pendingSeekRef.current = t;
-    if (phase === 'vorschau') setPhase(introOn ? 'intro' : 'spiel');
+    if (phase === 'vorschau') start();
   };
   const changeSpeed = (s: number) => {
     setSpeed(s);
@@ -362,7 +435,7 @@ export default function MatchVideo({
         {phase === 'vorschau' && (
           <button
             type="button"
-            onClick={() => setPhase(introOn ? 'intro' : 'spiel')}
+            onClick={start}
             aria-label="Spiel abspielen"
             className="group absolute inset-0 flex items-center justify-center bg-brand-dark cursor-pointer"
           >
@@ -382,8 +455,7 @@ export default function MatchVideo({
             </span>
           </button>
         )}
-        {phase === 'intro' && <VideoIntro home={home} away={away} duel={duel} onDone={() => setPhase('spiel')} />}
-        {phase === 'spiel' && (
+        {phase !== 'vorschau' && (
           <iframe
             ref={frameRef}
             src={src}
@@ -392,6 +464,9 @@ export default function MatchVideo({
             allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture; fullscreen"
             allowFullScreen
           />
+        )}
+        {phase === 'intro' && (
+          <VideoIntro home={home} away={away} duel={duel} leave={introLeaves} onDone={() => setPhase('spiel')} />
         )}
         {phase === 'spiel' && hud && (
           <div
