@@ -342,7 +342,7 @@ export interface VideoGameStat {
   homeScore: number | null;
   awayScore: number | null;
   views: number;
-  watchSeconds: number;
+  watchSeconds: number | null; // nur mit detail; null = nicht verfügbar
   length: number;
 }
 export interface VideoStats {
@@ -355,7 +355,8 @@ export interface VideoStats {
   games: VideoGameStat[];
   error?: string;
 }
-export const fetchVideoStats = (days = 30) => apiFetch<VideoStats>(`/api/videos?stats=1&days=${days}`);
+export const fetchVideoStats = (days = 30, detail = false) =>
+  apiFetch<VideoStats>(`/api/videos?stats=1&days=${days}${detail ? '&detail=1' : ''}`);
 export const connectBunny = (bunnyKey: string) =>
   apiFetch<{ ok: boolean }>('/api/videos?stats=1', { method: 'POST', body: JSON.stringify({ bunnyKey }) });
 
