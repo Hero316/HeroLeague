@@ -12,6 +12,8 @@ let seq = 0;
 export type BunnyPlayer = {
   call: (method: string, value?: unknown) => void;
   get: <T>(method: string, timeoutMs?: number) => Promise<T | undefined>;
+  // Ereignis des Players abonnieren (z. B. 'play'). Erst aufrufen, wenn er antwortet.
+  on: (event: string, handler: () => void) => void;
   dispose: () => void;
 };
 
@@ -23,6 +25,7 @@ export function connectBunnyPlayer(iframe: HTMLIFrameElement): BunnyPlayer {
     /* ungültige src – dann an jeden Empfänger (enthält keine Daten) */
   }
   const pending = new Map<string, (value: unknown) => void>();
+  const handlers = new Map<string, () => void>();
 
   const onMessage = (e: MessageEvent) => {
     if (e.source !== iframe.contentWindow) return;
@@ -38,6 +41,8 @@ export function connectBunnyPlayer(iframe: HTMLIFrameElement): BunnyPlayer {
     const d = data as { context?: unknown; listener?: unknown; value?: unknown };
     if (d.context !== CONTEXT || d.listener == null) return;
     const key = String(d.listener);
+    const handler = handlers.get(key);
+    if (handler) return handler();
     const resolve = pending.get(key);
     if (!resolve) return;
     pending.delete(key);
@@ -67,9 +72,15 @@ export function connectBunnyPlayer(iframe: HTMLIFrameElement): BunnyPlayer {
         post({ method, listener });
       });
     },
+    on(event, handler) {
+      const listener = `hl-${++seq}`;
+      handlers.set(listener, handler);
+      post({ method: 'addEventListener', value: event, listener });
+    },
     dispose() {
       window.removeEventListener('message', onMessage);
       pending.clear();
+      handlers.clear();
     },
   };
 }
