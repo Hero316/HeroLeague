@@ -11,7 +11,7 @@ import { readable, useLogoBox } from './ui';
 // Effekte (Maik: aufeinanderprallende Logos und Scheinwerfer wirken „kindisch“).
 // Das Aussehen steht in index.css (hl-vi-…), alle Maße in cqw = Breite des Players.
 
-export const INTRO_MS = 5000;
+export const INTRO_MS = 6000;
 const OUT_MS = 500;
 
 export type IntroSponsor = { name: string; logo: string; logoAlt: string };
