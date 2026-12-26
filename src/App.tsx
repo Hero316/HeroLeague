@@ -1384,6 +1384,7 @@ export default function App() {
           {match ? (
             <SpielberichtPage
               match={match}
+              matches={matches}
               teams={visibleTeams}
               rows={trackingRows}
               cfg={scoring}

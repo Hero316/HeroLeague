@@ -55,16 +55,45 @@
 @keyframes hlHourglass { 0%, 40% { transform: rotate(0deg); } 50%, 90% { transform: rotate(180deg); } 100% { transform: rotate(360deg); } }
 .hl-hourglass { animation: hlHourglass 2.6s cubic-bezier(.65,0,.35,1) infinite; }
 @media (prefers-reduced-motion: reduce) { .hl-hourglass { animation-duration: 6s; } }
-/* Intro vor Spiel-Videos (VideoIntro): Logo weich ein, kurz stehen, wieder aus */
-@keyframes hlIntroLogo { 0% { opacity: 0; transform: scale(.9); } 28% { opacity: 1; transform: scale(1); } 74% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(1.03); } }
-@keyframes hlIntroFade { 0% { opacity: 0; } 25% { opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; } }
-/* Intro vor Spiel-Videos (VideoIntro): Szene 1 Logo wischt weg, Szene 2 Partner, Laufzeit-Balken. */
-@keyframes hlIntroS1 { 0% { opacity: 0; transform: scale(.9); clip-path: inset(0 0 0 0); } 12% { opacity: 1; transform: scale(1); } 40% { opacity: 1; transform: scale(1.03); clip-path: inset(0 0 0 0); } 52%, 100% { opacity: 1; transform: scale(1.03); clip-path: inset(0 0 0 100%); } }
-@keyframes hlIntroWipe { 0%, 38% { transform: translateX(-110%); } 54%, 100% { transform: translateX(370%); } }
-@keyframes hlIntroS2 { 0%, 50% { opacity: 0; transform: translateY(10px); } 62% { opacity: 1; transform: none; } 92% { opacity: 1; transform: none; } 100% { opacity: 0; transform: none; } }
-@keyframes hlIntroR1 { 0% { opacity: 0; } 8% { opacity: 1; } 40% { opacity: 1; } 48%, 100% { opacity: 0; } }
-@keyframes hlIntroR2 { 0%, 48% { opacity: 0; } 58% { opacity: 1; } 90% { opacity: 1; } 100% { opacity: 0; } }
-@keyframes hlIntroProgress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+/* Intro vor Spiel-Videos (VideoIntro): ruhig, ohne Effekte. Beide Logos erscheinen an ihrem Platz,
+   ein Schimmer zieht einmal durch, dazwischen steht das letzte Duell. Maße in cqw = Breite des Players. */
+.hl-vi { --e: cubic-bezier(.22,.8,.2,1); position: absolute; inset: 0; overflow: hidden; background: #070f10; color: #eaf0e8; font-family: var(--font-display); user-select: none; animation: hlViOut .6s ease-in-out calc(var(--d) - .6s) both; }
+.hl-vi-side { position: absolute; top: 0; bottom: 0; width: 50%; overflow: hidden; animation: hlViFade 1.4s ease-out both; }
+.hl-vi-side.hl-vi-l { left: 0; background: radial-gradient(90% 120% at 0% 40%, color-mix(in srgb, var(--c) 15%, transparent), transparent 78%); }
+.hl-vi-side.hl-vi-r { right: 0; background: radial-gradient(90% 120% at 100% 40%, color-mix(in srgb, var(--c) 15%, transparent), transparent 78%); }
+.hl-vi-ghost { position: absolute; top: -14cqw; width: 74cqw; max-width: none; height: 84cqw; object-fit: contain; opacity: .055; }
+.hl-vi-l > .hl-vi-ghost { left: -31cqw; animation: hlViGhost var(--d) linear both; }
+.hl-vi-r > .hl-vi-ghost { right: -31cqw; animation: hlViGhost var(--d) linear reverse both; }
+.hl-vi-scene { position: absolute; inset: 0; animation: hlViPush var(--d) linear both; }
+.hl-vi-crest { position: absolute; top: 10.4cqw; width: 24cqw; height: 24cqw; }
+.hl-vi-crest.hl-vi-l { left: 7.5cqw; }
+.hl-vi-crest.hl-vi-r { right: 7.5cqw; }
+.hl-vi-icon { display: grid; place-items: center; font-size: 14cqw; line-height: 1; }
+.hl-vi-logo { position: relative; display: grid; place-items: center; width: 100%; height: 100%; overflow: hidden; animation: hlViCrest 1.15s var(--e) .15s both; }
+.hl-vi-sheen { background: none; overflow: hidden; }
+.hl-vi-sheen::before { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 38%, rgba(255,255,255,.42) 50%, transparent 62%) 170% 0 / 320% 100% no-repeat; animation: hlViSheen 1.5s cubic-bezier(.45,0,.4,1) .75s both; }
+.hl-vi-r .hl-vi-sheen::before { animation-delay: 1.25s; }
+.hl-vi-duel { position: absolute; left: 0; right: 0; top: 10.6cqw; text-align: center; font-weight: 700; font-size: 3.6cqw; line-height: 1.08; }
+.hl-vi-duel > * { display: block; animation: hlViUp .8s var(--e) 1s both; }
+.hl-vi-duel small { font-size: inherit; color: #93a19a; }
+.hl-vi-duel em { margin-top: 1.1cqw; font-style: normal; animation-delay: 1.14s; }
+.hl-vi-duel strong { margin-top: .9cqw; font-weight: 900; font-size: 12cqw; line-height: .92; font-variant-numeric: tabular-nums; animation-delay: 1.3s; }
+.hl-vi-duel.hl-vi-rank { top: 13.8cqw; }
+.hl-vi-duel.hl-vi-rank strong { margin-top: 1.5cqw; font-size: 6.6cqw; }
+.hl-vi-duel.hl-vi-first { top: 15.8cqw; }
+.hl-vi-duel.hl-vi-first strong { margin-top: 1.4cqw; font-size: 4.1cqw; line-height: 1.08; }
+.hl-vi-duel.hl-vi-mid { top: 16.4cqw; }
+.hl-vi-by { position: absolute; left: 0; right: 0; bottom: 0; height: 10cqw; display: flex; align-items: center; justify-content: center; gap: 1.6cqw; font-weight: 700; font-size: 4.1cqw; line-height: 1; white-space: nowrap; border-top: max(1px, .12cqw) solid rgba(234,240,232,.14); animation: hlViFade .9s ease-out 2s both; }
+.hl-vi-by span { color: #e9c46a; }
+.hl-vi-by img { height: 5.2cqw; width: auto; }
+@keyframes hlViFade { from { opacity: 0; } }
+@keyframes hlViOut { to { opacity: 0; } }
+@keyframes hlViPush { from { transform: scale(1); } to { transform: scale(1.035); } }
+@keyframes hlViCrest { from { opacity: 0; transform: scale(1.07); filter: blur(.7cqw); } }
+@keyframes hlViSheen { from { background-position: 170% 0; } to { background-position: -70% 0; } }
+@keyframes hlViUp { from { opacity: 0; transform: translateY(1.3cqw); } }
+@keyframes hlViGhost { from { transform: translateX(-3cqw); } to { transform: translateX(3cqw); } }
+@media (prefers-reduced-motion: reduce) { .hl-vi-scene, .hl-vi-ghost, .hl-vi-logo, .hl-vi-duel > * { animation: none; } .hl-vi-sheen { display: none; } }
 @keyframes hlMarquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 .hl-marquee-track { display: inline-flex; width: max-content; animation: hlMarquee 22s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .hl-marquee-track { animation: none; } }

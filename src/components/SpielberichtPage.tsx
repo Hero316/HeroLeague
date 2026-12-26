@@ -8,6 +8,7 @@ import { sumCounts, gesamtschuesse, passversuche } from '../lib/rating';
 import { ImageZoom, TeamLogoImg, readable } from './ui';
 import { useBackClose, goBackLayer } from '../lib/backStack';
 import MatchVideo from './MatchVideo';
+import { introDuel } from '../lib/introDuel';
 
 // ===========================================================================
 // Spielbericht: Ergebnis + Einzelnoten aller Spieler beider Teams für EIN Spiel.
@@ -18,6 +19,7 @@ import MatchVideo from './MatchVideo';
 
 interface Props {
   match: Match;
+  matches?: Match[]; // alle Spiele, für das letzte Duell in der Video-Intro
   teams: Team[];
   rows: MatchPlayerStat[];
   cfg: ScoringConfig;
@@ -49,10 +51,11 @@ function toneColor(tone: ActionTone): string {
   }
 }
 
-export default function SpielberichtPage({ match, teams, rows, cfg, onBack, onSelectPlayer, onSelectTeam }: Props) {
+export default function SpielberichtPage({ match, matches, teams, rows, cfg, onBack, onSelectPlayer, onSelectTeam }: Props) {
   const home = teams.find((t) => t.id === match.homeTeamId);
   const away = teams.find((t) => t.id === match.awayTeamId);
   const entries = useMemo(() => notesForMatch(rows, cfg, match.id), [rows, cfg, match.id]);
+  const duel = useMemo(() => (matches ? introDuel(match, matches, teams) : null), [match, matches, teams]);
 
   // Aktuell aufgeklappte Einzelwertung (in-page, kein Seitenwechsel).
   const [openKey, setOpenKey] = useState<string | null>(null);
@@ -191,6 +194,9 @@ export default function SpielberichtPage({ match, teams, rows, cfg, onBack, onSe
         )}
         <MatchVideo
           matchId={match.id}
+          home={home}
+          away={away}
+          duel={duel}
           className={hasData ? 'pb-5 lg:pb-7 mb-5 lg:mb-7 border-b border-white/[.07]' : 'mt-5'}
         />
         {hasData && <TeamCompare homeAgg={homeAgg} awayAgg={awayAgg} />}
