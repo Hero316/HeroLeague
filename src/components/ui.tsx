@@ -837,9 +837,10 @@ interface FooterProps {
   onNavigate: (tab: ActiveTab) => void;
   // Navigation zu Nicht-Tab-Seiten (Impressum/Datenschutz) über den rohen Pfad.
   onNavigatePath?: (path: string) => void;
+  barOnly?: boolean; // nur die Schlussleiste, ohne Partner (Gedenkseite)
 }
 
-export function Footer({ onNavigate, onNavigatePath }: FooterProps) {
+export function Footer({ onNavigate, onNavigatePath, barOnly = false }: FooterProps) {
   // Dauerhafter „App installieren"-Zugang – auch wenn das Auto-Banner weggeklickt
   // wurde. Bei bereits installierter App (Standalone) ausgeblendet.
   const { isStandalone, openHelp } = useInstall();
@@ -855,8 +856,8 @@ export function Footer({ onNavigate, onNavigatePath }: FooterProps) {
   ];
   return (
     <>
-      <PartnerSection />
-      <PartnerCta onNavigatePath={onNavigatePath} />
+      {!barOnly && <PartnerSection />}
+      {!barOnly && <PartnerCta onNavigatePath={onNavigatePath} />}
       <footer className="border-t border-white/[.07] bg-[#080b09]">
         <div className="max-w-[1320px] mx-auto px-4 sm:px-10 py-7 flex items-center justify-between gap-6 flex-wrap">
         <div className="flex items-center gap-3">

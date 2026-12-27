@@ -155,10 +155,11 @@ function HelpDialog() {
   );
 }
 
-export default function InstallPrompt() {
+// `banner` aus (Gedenkseite): nur der Hilfe-Dialog der Fußzeile bleibt.
+export default function InstallPrompt({ banner = true }: { banner?: boolean }) {
   return (
     <>
-      <Banner />
+      {banner && <Banner />}
       <HelpDialog />
     </>
   );

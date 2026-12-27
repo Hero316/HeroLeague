@@ -336,6 +336,38 @@ const saveHomeVideo = requirePermission('homepage')(async (req: VercelRequest, r
   return res.json(cfg);
 });
 
+// Gedenkseite statt der normalen Startseite (Backoffice → Startseite). Die Einstellungen
+// der normalen Startseite (Video, Countdown …) werden hier nie angefasst.
+const DEFAULT_HOME_MEMORIAL = {
+  active: false,
+  name: 'Robert Vorih',
+  place: 'Soccer Center VS',
+  text: 'In seiner Halle ist die HERO League zu Hause. Unsere Gedanken sind bei seiner Familie.',
+  url: 'https://www.gofundme.com/f/in-tiefer-trauer-vereint-unterstutzung-fur-roberts-familie',
+  note: 'Der Spendenaufruf läuft über GoFundMe. Gestartet hat ihn eine Freundin der Familie.',
+};
+const saveHomeMemorial = requirePermission('homepage')(async (req: VercelRequest, res: VercelResponse) => {
+  const b = req.body ?? {};
+  const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+  const cfg = {
+    active: Boolean(b.active),
+    name: str(b.name, 60),
+    place: str(b.place, 60),
+    text: str(b.text, 300),
+    url: normalizeUrl(b.url).slice(0, 300),
+    note: str(b.note, 160),
+  };
+  if (!cfg.name) return res.status(400).json({ error: 'Bitte einen Namen eintragen.' });
+  if (!/^https:\/\/(www\.)?gofundme\.com\/\S+$/i.test(cfg.url)) return res.status(400).json({ error: 'Bitte den vollständigen GoFundMe-Link eintragen.' });
+
+  await sql`
+    INSERT INTO settings (key, value) VALUES ('home-memorial', ${JSON.stringify(cfg)}::jsonb)
+    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
+  `;
+
+  return res.json(cfg);
+});
+
 // News-Liste säubern: nur Einträge mit Text übernehmen, jeweils gekürzt.
 function normalizeNews(body: unknown) {
   const b = (body ?? {}) as Record<string, unknown>;
@@ -1138,6 +1170,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (!cfg.active && !hasPermission(await getSession(req), 'homepage')) return res.json(DEFAULT_HOME_VIDEO);
         return res.json(cfg);
       }
+      if (resource === 'home-memorial') {
+        const rows = await sql`SELECT value FROM settings WHERE key = 'home-memorial'`;
+        return res.json({ ...DEFAULT_HOME_MEMORIAL, ...(rows[0]?.value ?? {}) });
+      }
       if (resource === 'news') {
         const rows = await sql`SELECT value FROM settings WHERE key = 'news'`;
         return res.json(rows[0]?.value ? normalizeNews(rows[0].value) : DEFAULT_NEWS);
@@ -1186,6 +1222,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (resource === 'hero') return saveHero(req, res);
       if (resource === 'countdown') return saveCountdown(req, res);
       if (resource === 'home-video') return saveHomeVideo(req, res);
+      if (resource === 'home-memorial') return saveHomeMemorial(req, res);
       if (resource === 'news') return saveNews(req, res);
       if (resource === 'roster') return saveRoster(req, res);
       if (resource === 'manager-code') return managerRequestCode(req, res);
