@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePolling } from './lib/usePolling';
 import { fetchTicketConfig } from './lib/register';
-import { Absence, BestPlayer, Goalkeeper, Match, PlayerStat, Scorer, Season, SessionUser, Team, ActiveTab, EventArchive, HighlightsConfig, HeroImages, CountdownConfig, HomeVideoConfig, NewsItem, RosterMap, EveningRoster, PlayerOfMonth, MatchPlayerStat, ScoringConfig, StreamsConfig, RefereeMatchPatch } from './types';
+import { Absence, BestPlayer, Goalkeeper, Match, PlayerStat, Scorer, Season, SessionUser, Team, ActiveTab, EventArchive, HighlightsConfig, HeroImages, CountdownConfig, HomeVideoConfig, HomeMemorialConfig, NewsItem, RosterMap, EveningRoster, PlayerOfMonth, MatchPlayerStat, ScoringConfig, StreamsConfig, RefereeMatchPatch } from './types';
 import { apiFetch, setUnauthorizedHandler } from './lib/api';
 import { fetchPublicStats, fetchEventStats, fetchScoring, saveEventMatch, saveEventAttendance, FEATURE_STARTING_FIVE, FEATURE_TEAMS_OF_SEASON } from './lib/stats';
 import { eventTeamsAsTeams, eventMatchesAsMatches, eventPlayers } from './lib/eventView';
@@ -44,6 +44,7 @@ import MobileDock from './components/MobileDock';
 import Countdown from './components/Countdown';
 import HomeVideo, { showsHomeVideo } from './components/HomeVideo';
 import EventPage, { EventTab } from './components/EventPage';
+import HomeMemorial from './components/HomeMemorial';
 import EventBanner from './components/EventBanner';
 const SeasonSignup = lazyPage(() => import('./components/SeasonSignup'));
 import SeasonSignupBanner from './components/SeasonSignupBanner';
@@ -410,6 +411,36 @@ export default function App() {
     return () => {
       window.clearTimeout(timer);
       window.removeEventListener('hl-home-video', onSaved);
+    };
+  }, []);
+
+  // Zweite Startseite (Gedenkseite): eingeschaltet steht zwischen Kopf- und Fußzeile
+  // nur sie. Bis klar ist, welche gilt, bleibt die Mitte leer, damit nicht erst die
+  // normale Startseite aufblitzt. Antwortet der Server nicht, gilt die normale.
+  // Vorschau ohne Einschalten: /?vorschau=gedenkseite
+  const [homeMemorial, setHomeMemorial] = useState<HomeMemorialConfig | null | undefined>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('hl-home-memorial') || 'null') ?? undefined;
+    } catch {
+      return undefined;
+    }
+  });
+  const [memorialPreview] = useState(() => new URLSearchParams(window.location.search).get('vorschau') === 'gedenkseite');
+  useEffect(() => {
+    const apply = (c: HomeMemorialConfig) => {
+      setHomeMemorial(c);
+      try {
+        localStorage.setItem('hl-home-memorial', JSON.stringify(c));
+      } catch { /* privates Fenster */ }
+    };
+    const onSaved = (e: Event) => apply((e as CustomEvent<HomeMemorialConfig>).detail);
+    window.addEventListener('hl-home-memorial', onSaved);
+    const giveUp = () => setHomeMemorial((v) => (v === undefined ? null : v));
+    const timer = window.setTimeout(giveUp, 4000);
+    apiFetch<HomeMemorialConfig>('/api/twitch?resource=home-memorial').then(apply).catch(giveUp);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('hl-home-memorial', onSaved);
     };
   }, []);
 
@@ -2348,12 +2379,18 @@ export default function App() {
     />
   );
 
+  // Startseite: normale, Gedenkseite oder noch offen (undefined).
+  const onHome = activeTab === 'home';
+  const memorial = onHome && homeMemorial && (homeMemorial.active || memorialPreview) ? homeMemorial : null;
+  const homePending = onHome && homeMemorial === undefined;
+  const quietHome = !!memorial || homePending; // alles ausblenden, was zur normalen Startseite gehört
+
   return (
-    <div className="min-h-screen text-hl-text font-sans overflow-x-hidden">
-      <PageBackground page={activeTab} />
-      {activeTab === 'home' && isWinter() && <Snowfall />}
+    <div className={`min-h-screen text-hl-text font-sans overflow-x-hidden ${quietHome ? 'bg-[#0A1415]' : ''}`}>
+      {!quietHome && <PageBackground page={activeTab} />}
+      {onHome && !quietHome && isWinter() && <Snowfall />}
       {renderMobileDock()}
-      <LiveBanner />
+      {!quietHome && <LiveBanner />}
       <Navbar
         activeTab={activeTab}
         setActiveTab={goToTab}
@@ -2380,10 +2417,12 @@ export default function App() {
         albums={highlights.albums}
         onOpenAlbum={openHighlightsAlbum}
       />
-      <LiveTicker news={news} />
+      {!quietHome && <LiveTicker news={news} />}
 
       <div key={activeTab} className={`hl-fade ${mobileMode ? 'pb-36 lg:pb-0' : ''}`}>
-      {activeTab === 'home' && (
+      {homePending && <div className="min-h-[100svh]" aria-hidden="true" />}
+      {memorial && <HomeMemorial config={memorial} />}
+      {onHome && !quietHome && (
         <>
           <TippReminder matches={currentSeasonMatches} onOpen={() => navigateTo('/tippspiel')} />
           <LiveMatchTakeover
@@ -2608,13 +2647,13 @@ export default function App() {
         </div>
       )}
 
-      {activeEvent && activeTab === 'home' && (
+      {activeEvent && onHome && !quietHome && (
         <EventBanner event={activeEvent} isLive={eventHasLive} staffPreview={eventStaffPreview} onOpen={() => navigateTo('/testspiel')} onOpenTickets={activeEvent?.ticketKey ? () => navigateTo(`/tickets/${encodeURIComponent(activeEvent.ticketKey!)}`) : undefined} />
       )}
 
-      <InstallPrompt />
+      <InstallPrompt banner={!quietHome} />
 
-      {isAdmin && (
+      {isAdmin && !quietHome && (
         <section className="border-t border-white/10 bg-[rgba(34,223,201,.04)] py-8 px-4">
           <div className="max-w-[1320px] mx-auto flex items-center justify-between flex-wrap gap-3">
             <div className="flex items-center space-x-2.5">
@@ -2631,7 +2670,7 @@ export default function App() {
         </section>
       )}
 
-      {canEditHighlights && (activeTab === 'home' || activeTab === 'highlights') && (
+      {canEditHighlights && ((onHome && !quietHome) || activeTab === 'highlights') && (
         <button
           onClick={() => setEditMode((v) => !v)}
           title="Highlights direkt auf der Seite bearbeiten"
@@ -2648,7 +2687,7 @@ export default function App() {
         </button>
       )}
 
-      <Footer onNavigate={goToTab} onNavigatePath={navigateTo} />
+      <Footer onNavigate={goToTab} onNavigatePath={navigateTo} barOnly={quietHome} />
     </div>
   );
 }

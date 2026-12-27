@@ -7,6 +7,7 @@ import { fetchSponsorClicks } from '../lib/sponsors';
 import { ticketAdminList, type TicketAdminConfig } from '../lib/register';
 import { calculateEventStandings, calculateEventAwards } from '../lib/eventStandings';
 import HomeVideoAdmin from './HomeVideoAdmin';
+import HomeMemorialAdmin from './HomeMemorialAdmin';
 import PlayerAvatar from './PlayerAvatar';
 import { CutoutBatch, CutoutButton } from './CutoutTools';
 import PlayerPhotoStudio from './PlayerPhotoStudio';
@@ -2799,12 +2800,13 @@ export default function AdminPanel({
         id="hero"
         show={canEditHomepage}
         category="website" order={1}
-        title="Startseite: Bilder, Countdown & Video"
-        subtitle="Hintergrundbilder + Reihenfolge der drei Slides · Countdown bis zum Anstoß · YouTube-Video"
+        title="Startseite: Umschalten, Bilder, Countdown & Video"
+        subtitle="Normale Startseite oder Gedenkseite · Hintergrundbilder + Reihenfolge der drei Slides · Countdown bis zum Anstoß · YouTube-Video"
         icon={<ImageIcon className="w-5 h-5" />}
         accent="#22DFC9"
       >
         <div>
+          <HomeMemorialAdmin inputClass={inputClass} />
           <p className="text-xs text-gray-400 font-sans mb-6">
             Lade für jeden der drei Hero-Slides ein eigenes Hintergrundbild hoch und lege mit den Pfeilen die
             Reihenfolge fest (Slide 1 erscheint beim Öffnen der Website zuerst). Wird ein Bild entfernt, greift wieder

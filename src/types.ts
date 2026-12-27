@@ -120,6 +120,17 @@ export interface HomeVideoConfig {
   title: string;
 }
 
+// Zweite Startseite (Gedenkseite). Aktiv ⇒ zwischen Kopf- und Fußzeile steht nur
+// sie, die normale Startseite bleibt unverändert gespeichert.
+export interface HomeMemorialConfig {
+  active: boolean;
+  name: string;
+  place: string; // Zeile unter dem Namen (leer = keine)
+  text: string;
+  url: string; // Spendenaufruf
+  note: string; // Hinweis unter den Tasten (leer = keiner)
+}
+
 // News-Laufband unter der Navigation. Jede Nachricht ist ein eigener Eintrag
 // (eigenes Textfeld im Admin) und wird im Ticker hinten an die automatischen
 // Einträge (Ergebnisse, Anstöße, Top-Torschütze) angehängt.
