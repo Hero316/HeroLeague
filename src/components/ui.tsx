@@ -876,7 +876,7 @@ export function Footer({ onNavigate, onNavigatePath, barOnly = false }: FooterPr
           ))}
           {onNavigatePath && (
             <button
-              onClick={() => onNavigatePath('/anmeldung')}
+              onClick={() => onNavigatePath('/season2')}
               className="font-sans font-semibold text-xs tracking-wider text-brand-accent-light hover:text-white transition-[color,transform] duration-150 ease-out active:scale-[.97] cursor-pointer"
             >
               SEASON 2 ANMELDUNG
