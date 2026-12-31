@@ -3,7 +3,8 @@ import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft, ChevronRight, IdCard } from 'lucide-react';
 import type { ActionCounts, Match, MatchPlayerStat, ScoringConfig, Team } from '../types';
 import { notesForMatch, type MatchNoteEntry } from '../lib/trackingView';
-import { ACTION_META, type ActionTone } from '../lib/scoring';
+import { ACTION_META } from '../lib/scoring';
+import { publicActionColor, publicActionLabel, publicNoteColor } from '../lib/publicStats';
 import { sumCounts, gesamtschuesse, passversuche } from '../lib/rating';
 import { ImageZoom, TeamLogoImg, readable } from './ui';
 import { useBackClose, goBackLayer } from '../lib/backStack';
@@ -26,29 +27,6 @@ interface Props {
   onBack: () => void;
   onSelectPlayer: (teamId: string, name: string) => void;
   onSelectTeam?: (teamId: string) => void;
-}
-
-function noteColor(note: number, cfg: ScoringConfig): string {
-  const span = cfg.rating.max - cfg.rating.min || 1;
-  const t = Math.max(0, Math.min(1, (note - cfg.rating.min) / span));
-  if (t < 0.5) return '#FF5442';
-  if (t < 0.7) return '#E9C46A';
-  return '#43E5A0';
-}
-
-function toneColor(tone: ActionTone): string {
-  switch (tone) {
-    case 'positive':
-      return '#43E5A0';
-    case 'negative':
-      return '#FF5442';
-    case 'special':
-      return '#E9C46A';
-    case 'goal':
-      return '#84cc16';
-    default:
-      return '#c3ccc4';
-  }
 }
 
 export default function SpielberichtPage({ match, matches, teams, rows, cfg, onBack, onSelectPlayer, onSelectTeam }: Props) {
@@ -259,9 +237,9 @@ export default function SpielberichtPage({ match, matches, teams, rows, cfg, onB
                       )}
                       <span className="flex-1 min-w-0 truncate font-semibold text-sm">
                         {e.playerName}
-                        {e.role === 'keeper' && <span className="ml-1.5 text-[9px] uppercase tracking-wider text-hl-gold">TW</span>}
+                        {e.role === 'keeper' && <span className="ml-1.5 text-[9px] uppercase tracking-wider text-hl-dim">TW</span>}
                       </span>
-                      <span className="font-display font-black tabular-nums text-lg lg:text-xl" style={{ color: noteColor(e.note, cfg) }}>
+                      <span className="font-display font-black tabular-nums text-lg lg:text-xl" style={{ color: publicNoteColor(e.note, cfg) }}>
                         {e.note.toFixed(1)}
                       </span>
                       <ChevronRight className={`w-4 h-4 shrink-0 transition-colors ${isOpen ? 'text-brand-accent-light' : 'text-hl-faint'}`} />
@@ -299,12 +277,12 @@ function PlayerMatchDetail({
   const isKeeper = entry.role === 'keeper';
   const chips = useMemo(() => {
     const c = entry.counts as ActionCounts;
-    // Öffentliche Ansicht ohne Emojis; „Torschuss" heißt hier eindeutig „Schuss aufs Tor".
+    // Öffentliche Ansicht: ausgeschriebene Namen, keine Emojis, nur Grün (positiv) und Rot (negativ).
     return ACTION_META.filter((a) => (c[a.key] || 0) > 0).map((a) => ({
       key: a.key,
-      label: a.key === 'shot_on' ? 'Schuss aufs Tor' : a.label,
+      label: publicActionLabel(a.key, c[a.key] || 0),
       value: c[a.key] || 0,
-      color: toneColor(a.tone),
+      color: publicActionColor(a.key),
     }));
   }, [entry.counts]);
 
@@ -345,7 +323,7 @@ function PlayerMatchDetail({
           </div>
         </div>
         <div className="text-right shrink-0">
-          <div className="font-display font-black tabular-nums text-4xl lg:text-5xl leading-none" style={{ color: noteColor(entry.note, cfg) }}>
+          <div className="font-display font-black tabular-nums text-4xl lg:text-5xl leading-none" style={{ color: publicNoteColor(entry.note, cfg) }}>
             {entry.note.toFixed(1)}
           </div>
           <div className="text-[9px] lg:text-[11px] uppercase tracking-[2px] text-hl-dim mt-1">Note</div>

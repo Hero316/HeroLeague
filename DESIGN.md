@@ -130,6 +130,7 @@ Eine Nacht-Palette mit genau einer Leitfarbe (Türkis) und einer Ehrenfarbe (Gol
 - **Silber / Bronze** (silver, bronze): nur für Platz 2 und 3.
 - **Signal-Rot** (signal-red, signal-red-soft): Live-Anzeige, Niederlagen, Fehler.
 - **Sieg-Grün** (win-green): Siege und positive Formkurve.
+- **Einzelwerte im Spielbericht** (Maik, 31.12.2026): nur zwei Farben. Sieg-Grün (win-green) = positiv, Signal-Rot (signal-red) = negativ, auch bei der Note (ab der Grundnote 6,0 grün, darunter rot). Kein Gold, kein zweites Grün. Öffentlich stehen ausgeschriebene Namen („Erfolgreiches Dribbling“, „Verlorener Zweikampf“), nie die Tracking-Kürzel („Dribbling +“). Quelle: `src/lib/publicStats.ts`.
 - **Event-Magenta** (event-magenta, im Event-Modus #E6238E): ausschließlich Testspiel/Event-Bereich.
 - **Tipp-Orange / Tipp-Amber** (tipp-orange, tipp-amber, dazu #F1541F): ausschließlich Tippspiel („Arcade/Scoreboard“-Look).
 
