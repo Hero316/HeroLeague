@@ -16,15 +16,7 @@ import CardExplainSheet from './CardExplainSheet';
 import { ShareSheet } from './ShareCard';
 import { TeamCrest, FormPill, MatchStatusBadge, shortDate, shade, monogram, readable, ImageZoom, SponsorLink } from './ui';
 import { cardGesDelta, deltaBaselineCfg, latestLeagueDay } from '../lib/playerCards';
-
-// Note-Farbe (rot → gelb → grün) relativ zur Rating-Skala.
-function noteColorFor(note: number, cfg: ScoringConfig): string {
-  const span = cfg.rating.max - cfg.rating.min || 1;
-  const t = Math.max(0, Math.min(1, (note - cfg.rating.min) / span));
-  if (t < 0.5) return '#FF5442';
-  if (t < 0.7) return '#E9C46A';
-  return '#43E5A0';
-}
+import { publicNoteColor } from '../lib/publicStats';
 
 // Modulweiter Cache der Team-Sponsoren: einmal je Seitenaufruf laden.
 let teamSponsorsCache: TeamSponsorsMap | null = null;
@@ -683,7 +675,7 @@ export default function TeamDetail({
                                   onClick={() => onOpenMatch?.(pm.matchId)}
                                   title={`Spieltag ${i + 1} · Note ${pm.note.toFixed(1)} – zum Spiel`}
                                   className="hl-note-in px-2.5 py-1 rounded-lg text-xs font-display font-black tabular-nums border border-white/10 bg-white/[.02] hover:border-white/30 hover:bg-white/[.06] active:scale-95 transition cursor-pointer"
-                                  style={{ color: noteColorFor(pm.note, scoringConfig), animationDelay: `${notesOpen ? i * 0.04 : 0}s` }}
+                                  style={{ color: publicNoteColor(pm.note, scoringConfig), animationDelay: `${notesOpen ? i * 0.04 : 0}s` }}
                                 >
                                   {pm.note.toFixed(1)}
                                 </button>
