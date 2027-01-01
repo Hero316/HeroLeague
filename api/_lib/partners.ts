@@ -5,6 +5,7 @@ import { getSession, hasPermission } from './auth.js';
 import { escapeHtml, sendMail } from './mail.js';
 import { clientIp, isDisposableEmail, isEmail, mailLayout, normEmail, tooManyAttempts, verifyTurnstile } from './publicforms.js';
 import { liveKennzahlen, readIgStand, writeIgStand } from './partnerLive.js';
+import { readPartnerZahlen } from './partnerZahlen.js';
 
 // ===========================================================================
 // Partnerprogramm: Landingpage /partner + „Partner werden"-Formular.
@@ -26,7 +27,7 @@ const TYPE_LABEL: Record<PartnerType, string> = {
   main: 'Hauptpartnerschaft',
   partner: 'Partnerschaft',
   team: 'Teampartner',
-  other: 'Weitere / Event & Gewinnspiel',
+  other: 'Einzelne Aktion', // heißt auf der Partnerseite so (public/partner.html)
 };
 const STATUSES = ['neu', 'kontakt', 'abgeschlossen', 'abgelehnt'] as const;
 type RequestStatus = (typeof STATUSES)[number];
@@ -101,6 +102,23 @@ async function publicConfig(req: VercelRequest, res: VercelResponse) {
   // Backoffice eingetragenen Werte bleiben stehen, falls dabei etwas nicht klappt.
   const stats = await liveKennzahlen(cfg.stats).catch(() => cfg.stats);
   return res.json({ active: cfg.active, preview, stats, turnstileSiteKey: process.env.TURNSTILE_SITE_KEY || '' });
+}
+
+// Zahlen der Partnerseite (public/partner.html), bei jedem Abruf aus den vorhandenen Daten gerechnet
+// (partnerZahlen.ts). Öffentlich, darum nur genau die Werte, die auf der Seite stehen: zusammengezählte
+// Zahlen, nichts zu einzelnen Personen, keine internen Angaben. Fünf Minuten im Zwischenspeicher,
+// damit nicht jeder Seitenaufruf die Datenbank fragt.
+async function publicZahlen(res: VercelResponse) {
+  try {
+    const z = await readPartnerZahlen();
+    const ig = z.instagram ? { aufrufe: z.instagram.aufrufe, plus: z.instagram.plus, frisch: z.instagram.frisch, am: z.instagram.am } : null;
+    // Eine leere Antwort (z. B. Datenbank gerade nicht erreichbar) nie zwischenspeichern.
+    if (z.liga || z.website || z.tickets || z.instagram) res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=3600');
+    return res.json({ stand: z.stand, liga: z.liga, website: z.website, tickets: z.tickets, instagram: ig });
+  } catch (err) {
+    console.error('partner-zahlen:', err);
+    return res.status(503).json({ error: 'Zahlen gerade nicht verfügbar.' });
+  }
 }
 
 async function apply(req: VercelRequest, res: VercelResponse) {
@@ -205,7 +223,7 @@ async function apply(req: VercelRequest, res: VercelResponse) {
         intro: `Hallo ${contact}, danke für euer Interesse an einer Partnerschaft mit der HERO League!`,
         bodyHtml:
           p(`Wir haben eure Anfrage für <strong>${escapeHtml(TYPE_LABEL[type])}</strong> erhalten und melden uns persönlich bei euch – in der Regel innerhalb von wenigen Tagen.`) +
-          p('Im ersten Gespräch klären wir, was zu euch passt: Sichtbarkeit im Livestream, auf Website und Instagram, bei Events oder auf den Trikots eines Teams.') +
+          p('Im ersten Gespräch klären wir, was zu euch passt: Sichtbarkeit im Livestream, auf Website und Instagram oder bei Events.') +
           p('Die Anfrage ist unverbindlich. Eine Partnerschaft entsteht erst mit einer schriftlichen Vereinbarung.'),
         footnote: 'Fragen? Antwortet einfach auf diese E-Mail.',
       }),
@@ -280,6 +298,7 @@ async function adminDelete(req: VercelRequest, res: VercelResponse) {
 export async function partnerProgram(req: VercelRequest, res: VercelResponse, action: string): Promise<boolean> {
   if (!action.startsWith('partner-') && !action.startsWith('admin-partner')) return false;
   if (req.method === 'GET' && action === 'partner-config') return void (await publicConfig(req, res)), true;
+  if (req.method === 'GET' && action === 'partner-zahlen') return void (await publicZahlen(res)), true;
   if (req.method === 'POST' && action === 'partner-apply') return void (await apply(req, res)), true;
   if (action.startsWith('admin-partner')) {
     const s = await getSession(req).catch(() => null);

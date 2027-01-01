@@ -23,7 +23,7 @@ export interface BookingPublicConfig {
   testMode: boolean;
   seasonLabel: string;
   startInfo: string;
-  seasonDates?: string; // Zeitraum, z. B. „März – Juli 2027"
+  seasonDates?: string; // Zeitraum, z. B. „April – Juli 2027"
   nextSeasonDates?: string; // Zeitraum der Folge-Season
   openAt: string;
   earlyBirdUntil: string; // ISO, '' = Stichtag noch nicht festgelegt

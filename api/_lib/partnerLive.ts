@@ -1,6 +1,6 @@
 import { sql } from './db.js';
 
-// Zahlen der Partnerseiten (/partner, /partner-neu, Testseite /partner-admin), die sich selbst
+// Zahlen der Partnerseiten (/partner, /partner-neu), die sich selbst
 // aktuell halten. Die im Backoffice von Hand eingetragenen Kennzahlen bleiben der Rückfall:
 //  - Besuche auf der Website: bei jedem Abruf aus der eigenen Besucherzählung (letzte 90 Tage).
 //  - Aufrufe auf Instagram (letzte 90 Tage): der zuletzt gemeldete Stand aus dem Settings-Eintrag

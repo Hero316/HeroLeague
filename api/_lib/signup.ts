@@ -26,7 +26,7 @@ const ACCENT_DARK = '#0C7A70';
 interface SignupConfig {
   open: boolean;
   seasonLabel: string; // z.B. "Season 2"
-  startInfo: string; // z.B. "Start voraussichtlich März 2027"
+  startInfo: string; // z.B. "Start im April 2027"
   minSquad: number;
   maxSquad: number;
   note: string; // Hinweis-Text (unverbindlich)
@@ -34,7 +34,7 @@ interface SignupConfig {
 const DEFAULT_CONFIG: SignupConfig = {
   open: true,
   seasonLabel: 'Season 2',
-  startInfo: 'Start im März 2027',
+  startInfo: 'Start im April 2027',
   minSquad: 8,
   maxSquad: 12,
   note: 'Diese Anmeldung ist eine unverbindliche Vorregistrierung und noch KEIN garantierter Startplatz in Season 2. ABER: Wer sich jetzt meldet, hat eine deutlich höhere Chance, dabei zu sein (eine 100%-Garantie ist es trotzdem nicht). Sie hilft uns bei der Planung – wir melden uns danach persönlich bei euch.',

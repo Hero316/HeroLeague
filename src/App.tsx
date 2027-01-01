@@ -81,6 +81,7 @@ const HeroOneAdmin = lazyPage(() => import('./components/HeroOneAdmin'));
 // Admin-Vorschau „Starting Five" (/starting-five) – nur für Super-Admins.
 const StartingFiveSection = lazyPage(() => import('./components/StartingFiveSection'));
 import { effectivePermissions } from './lib/permissions';
+import { PARTNER_SEITE_NEU } from './lib/partnerSeite';
 import { setMatchdayStarts } from './lib/playerCards';
 import SpielberichtPage from './components/SpielberichtPage';
 import WertungenPage from './components/WertungenPage';
@@ -100,6 +101,14 @@ const tabFromPath = (path: string): ActiveTab => {
   const entry = (Object.entries(TAB_PATHS) as [ActiveTab, string][]).find(([, p]) => p === clean);
   return entry ? entry[0] : 'home';
 };
+
+// Neue Partnerseite (public/partner.html): aus der App heraus die fertige Datei laden.
+function ZurPartnerseite() {
+  useEffect(() => {
+    window.location.replace('/partner.html');
+  }, []);
+  return <div className="min-h-screen bg-[#140A2E]" />;
+}
 
 export default function App() {
   const [currentPath, setCurrentPath] = useState<string>(window.location.pathname);
@@ -1546,6 +1555,9 @@ export default function App() {
 
   // ROUTE: /partner (auch /partner-werden, /sponsoring) – Partnerprogramm-Landingpage.
   if (/^\/(partner|partner-werden|sponsoring)\/?$/i.test(currentPath)) {
+    // Die neue Seite ist eine eigene HTML-Datei (public/partner.html). Hier landet nur noch, wer
+    // innerhalb der App dorthin springt: dann die Datei richtig laden.
+    if (PARTNER_SEITE_NEU) return <ZurPartnerseite />;
     return (
       <>
         <React.Suspense fallback={<div className="min-h-screen bg-[#050706]" />}>
