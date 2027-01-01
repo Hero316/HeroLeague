@@ -237,7 +237,7 @@ async function saveIgToken(token: string, at: number) {
   }
 }
 
-async function getIgToken(): Promise<string | null> {
+export async function getIgToken(): Promise<string | null> {
   let token: string | null = null;
   let refreshedAt = 0;
   try {
@@ -321,7 +321,7 @@ function igWindows(sinceSec: number, untilSec: number): [number, number][] {
   while (s < untilSec) { const e = Math.min(s + step, untilSec); out.push([s, e]); s = e; }
   return out.length ? out : [[sinceSec, untilSec]];
 }
-async function igTotalValueRange(igId: string, token: string, metric: string, sinceSec: number, untilSec: number, breakdown?: string) {
+export async function igTotalValueRange(igId: string, token: string, metric: string, sinceSec: number, untilSec: number, breakdown?: string) {
   let total: number | null = null;
   const byDim: Record<string, number> = {};
   for (const [s, e] of igWindows(sinceSec, untilSec)) {
