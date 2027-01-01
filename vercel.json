@@ -30,6 +30,10 @@
       "destination": "/season2.html"
     },
     {
+      "source": "/partner-admin",
+      "destination": "/api/partner-admin"
+    },
+    {
       "source": "/((?!api/).*)",
       "destination": "/index.html"
     }
