@@ -7,7 +7,7 @@ import { fetchBookingConfig } from '../lib/booking';
 // WICHTIG: Es ist SOFORT beim Laden sichtbar (mit statischen Standardtexten) und
 // springt nie nach – der Server-Abruf aktualisiert nur die Texte und blendet es
 // aus, falls die Anmeldung geschlossen ist (seltener Admin-Fall).
-const DEFAULT_CFG: SignupConfig = { open: true, seasonLabel: 'Season 2', startInfo: 'Start im März 2027', minSquad: 8, maxSquad: 12, note: '', turnstileSiteKey: '' };
+const DEFAULT_CFG: SignupConfig = { open: true, seasonLabel: 'Season 2', startInfo: 'Start im April 2027', minSquad: 8, maxSquad: 12, note: '', turnstileSiteKey: '' };
 // `inline` = das Banner sitzt mitten auf der Seite (zwischen Hero und
 // Highlights) statt als randlose Leiste ganz oben: abgerundet und mit Abstand.
 // Ist die Season-2-Landingpage veröffentlicht, führt das Banner dorthin (/season2),

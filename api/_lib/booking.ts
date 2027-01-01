@@ -42,7 +42,7 @@ export interface BookingConfig {
   accessKey: string; // Vorab-Zugang: /season2?zugang=<key> zeigt die unveröffentlichte Seite
   seasonLabel: string;
   startInfo: string;
-  seasonDates: string; // Zeitraum dieser Season, z. B. „März – Juli 2027"
+  seasonDates: string; // Zeitraum dieser Season, z. B. „April – Juli 2027"
   nextSeasonDates: string; // Zeitraum der Folge-Season (Doppelpaket)
   openAt: string; // ISO – offizielle Öffnung (Start der Early-Bird-Frist), '' = noch offen
   earlyBirdDays: number; // 14 (nur wenn kein festes Enddatum gesetzt ist)
@@ -118,8 +118,8 @@ const DEFAULT_CONFIG: BookingConfig = {
   preregOnly: true,
   accessKey: '',
   seasonLabel: 'Season 2',
-  startInfo: 'Start im März 2027',
-  seasonDates: 'März – Juli 2027',
+  startInfo: 'Start im April 2027',
+  seasonDates: 'April – Juli 2027',
   nextSeasonDates: 'Oktober 2027 – Januar 2028',
   openAt: '',
   earlyBirdDays: 14,

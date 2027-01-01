@@ -1227,7 +1227,7 @@ function SettingsTab({ cfg, onSaved }: { cfg: BookingAdminConfig; onSaved: (c: B
         <div className="grid grid-cols-2 gap-2">
           <L label="Saison-Name"><input value={c.seasonLabel} onChange={(e) => set({ seasonLabel: e.target.value })} className={inp} /></L>
           <L label="Start-Info"><input value={c.startInfo} onChange={(e) => set({ startInfo: e.target.value })} className={inp} /></L>
-          <L label="Zeitraum dieser Season"><input value={c.seasonDates} onChange={(e) => set({ seasonDates: e.target.value })} placeholder="März – Juli 2027" className={inp} /></L>
+          <L label="Zeitraum dieser Season"><input value={c.seasonDates} onChange={(e) => set({ seasonDates: e.target.value })} placeholder="April – Juli 2027" className={inp} /></L>
           <L label="Zeitraum Folge-Season"><input value={c.nextSeasonDates} onChange={(e) => set({ nextSeasonDates: e.target.value })} placeholder="Oktober 2027 – Januar 2028" className={inp} /></L>
           <L label="Kader min."><input type="number" min={1} max={30} value={c.minSquad} onChange={(e) => set({ minSquad: Number(e.target.value) || 1 })} className={inp} /></L>
           <L label="Kader max."><input type="number" min={1} max={40} value={c.maxSquad} onChange={(e) => set({ maxSquad: Number(e.target.value) || 1 })} className={inp} /></L>
