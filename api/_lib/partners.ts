@@ -4,6 +4,7 @@ import { sql } from './db.js';
 import { getSession, hasPermission } from './auth.js';
 import { escapeHtml, sendMail } from './mail.js';
 import { clientIp, isDisposableEmail, isEmail, mailLayout, normEmail, tooManyAttempts, verifyTurnstile } from './publicforms.js';
+import { liveKennzahlen, readIgStand, writeIgStand } from './partnerLive.js';
 
 // ===========================================================================
 // Partnerprogramm: Landingpage /partner + „Partner werden"-Formular.
@@ -57,7 +58,7 @@ interface PartnerRequest {
 }
 
 const DEFAULT_STATS: PartnerStat[] = [
-  { value: 450000, suffix: '+', label: 'Aufrufe auf Instagram', sub: 'in den letzten 90 Tagen' },
+  { value: 240000, suffix: '+', label: 'Aufrufe auf Instagram', sub: 'in den letzten 90 Tagen' },
   { value: 2000, suffix: '+', label: 'Besuche auf der Website', sub: 'in den letzten 90 Tagen' },
   { value: 360, suffix: '', label: 'Fans in der Halle', sub: '3× ausverkauft' },
 ];
@@ -96,7 +97,10 @@ async function isAdmin(req: VercelRequest): Promise<boolean> {
 async function publicConfig(req: VercelRequest, res: VercelResponse) {
   const cfg = await getConfig();
   const preview = !cfg.active && (await isAdmin(req));
-  return res.json({ active: cfg.active, preview, stats: cfg.stats, turnstileSiteKey: process.env.TURNSTILE_SITE_KEY || '' });
+  // Instagram-Aufrufe und Website-Besuche halten sich selbst aktuell (partnerLive.ts). Die im
+  // Backoffice eingetragenen Werte bleiben stehen, falls dabei etwas nicht klappt.
+  const stats = await liveKennzahlen(cfg.stats).catch(() => cfg.stats);
+  return res.json({ active: cfg.active, preview, stats, turnstileSiteKey: process.env.TURNSTILE_SITE_KEY || '' });
 }
 
 async function apply(req: VercelRequest, res: VercelResponse) {
@@ -241,6 +245,16 @@ async function adminConfig(req: VercelRequest, res: VercelResponse) {
   return res.json(next);
 }
 
+// Aktuellen Stand „Aufrufe auf Instagram, letzte 90 Tage" melden (täglicher Abgleich). Die
+// Partnerseiten zeigen ihn an Stelle des von Hand eingetragenen Werts, siehe partnerLive.ts.
+async function adminIg(req: VercelRequest, res: VercelResponse) {
+  const b = (req.body ?? {}) as Record<string, unknown>;
+  const aufrufe = Math.round(Number(b.aufrufe));
+  if (!(aufrufe > 0) || aufrufe > 1e9) return res.status(400).json({ error: 'Ungültige Zahl.' });
+  await writeIgStand({ aufrufe, plus: b.plus === true, at: Date.now(), quelle: clamp(b.quelle, 20) || 'hand' });
+  return res.json(await readIgStand());
+}
+
 async function adminStatus(req: VercelRequest, res: VercelResponse) {
   const b = (req.body ?? {}) as Record<string, unknown>;
   const id = clamp(b.id, 60);
@@ -273,6 +287,7 @@ export async function partnerProgram(req: VercelRequest, res: VercelResponse, ac
     if (!hasPermission(s, 'partners')) return void res.status(403).json({ error: 'Keine Berechtigung.' }), true;
     if (req.method === 'GET' && action === 'admin-partner') return void (await adminList(req, res)), true;
     if (req.method === 'POST' && action === 'admin-partner-config') return void (await adminConfig(req, res)), true;
+    if (req.method === 'POST' && action === 'admin-partner-ig') return void (await adminIg(req, res)), true;
     if (req.method === 'POST' && action === 'admin-partner-status') return void (await adminStatus(req, res)), true;
     if (req.method === 'POST' && action === 'admin-partner-delete') return void (await adminDelete(req, res)), true;
   }
