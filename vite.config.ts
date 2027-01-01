@@ -3,11 +3,13 @@ import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
 import { defineConfig, type Plugin } from 'vite';
+import { PARTNER_SEITE_NEU } from './src/lib/partnerSeite';
 
-// /partner bekommt eigene Vorschau-Daten (Titel, Beschreibung, Link) für Google,
-// WhatsApp & Co. Die lesen nur das HTML, kein JavaScript. Darum entsteht beim
-// Build aus der fertigen index.html eine partner.html mit angepassten Meta-Tags
-// (gleiche App, gleiche Skripte); vercel.json leitet /partner dorthin.
+// /partner ist seit 01.01.2027 eine eigene, fertige HTML-Datei: public/partner.html (Bilder unter
+// public/assets/partner/). Vite kopiert sie unverändert nach dist/, vercel.json leitet /partner dorthin.
+// Der Schalter PARTNER_SEITE_NEU (src/lib/partnerSeite.ts) stellt auf die bisherige Seite zurück:
+// Dann entsteht partner.html wieder wie früher aus der fertigen index.html, nur mit eigenen
+// Vorschau-Daten (Titel, Beschreibung, Link) für Google, WhatsApp & Co. (gleiche App, gleiche Skripte).
 const PARTNER_META = {
   title: 'Partner werden · HERO League – Eure Marke. Mitten im Spiel.',
   ogTitle: 'Partner werden · HERO League',
@@ -27,6 +29,11 @@ function partnerSeoPage(): Plugin {
     closeBundle() {
       const src = path.join(outDir, 'index.html');
       if (!fs.existsSync(src)) return;
+      if (PARTNER_SEITE_NEU) {
+        // Neue Seite: Die Datei aus public/ bleibt, wie sie ist. Fehlt sie, darf nichts live gehen.
+        if (!fs.existsSync(path.join(outDir, 'partner.html'))) this.error('public/partner.html fehlt (neue Partnerseite).');
+        return;
+      }
       let html = fs.readFileSync(src, 'utf-8');
       const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
       const swaps: [RegExp, string][] = [
@@ -59,7 +66,7 @@ export default defineConfig({
       //  • index.html  → öffentliche Website + Backoffice
       //  • chat.html   → Team-App (/chat), eigene feste App-Identität fürs iPhone
       //  • season2.html → Buchungsseite /season2, eigener schlanker Einstieg (lädt am Handy schnell)
-      // (partner.html entsteht zusätzlich aus index.html, siehe partnerSeoPage)
+      // (partner.html kommt aus public/ oder entsteht aus index.html, siehe partnerSeoPage)
       input: {
         main: path.resolve(__dirname, 'index.html'),
         chat: path.resolve(__dirname, 'chat.html'),

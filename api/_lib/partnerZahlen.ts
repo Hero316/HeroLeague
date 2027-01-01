@@ -2,7 +2,7 @@ import { normalizeRoster, sql } from './db.js';
 import { getIgToken, igTotalValueRange } from './collab.js';
 import { besuche90, berlinTag, igAnzeige, readIgStand, writeIgStand, type Abfrage, type IgStand } from './partnerLive.js';
 
-// Zahlen für die Testseite /partner-admin. Alles wird beim Abruf aus den vorhandenen
+// Zahlen für die Partnerseite /partner (public/partner.html). Alles wird beim Abruf aus den vorhandenen
 // Daten gerechnet, nichts ist von Hand gepflegt:
 //  - Liga:      Spielplan der aktuellen Saison (Start, Liga-Abende, Spiele, Tore) und Kader
 //  - Website:   eigene Besucherzählung (Tabelle visits), Besuche der letzten 90 Tage
@@ -12,7 +12,8 @@ import { besuche90, berlinTag, igAnzeige, readIgStand, writeIgStand, type Abfrag
 // Jeder Teil wird einzeln gerechnet. Scheitert einer (z. B. abgelaufener Instagram-Zugang),
 // ist er null und die Seite zeigt dafür ihren letzten bekannten Stand.
 // Liest nur. Einzige Ausnahme: Der Instagram-Zugang verlängert sich beim Abruf selbst, wie überall
-// auf der Website (getIgToken). Entfernen: zusammen mit api/partner-admin.ts.
+// auf der Website (getIgToken). Öffentlich abrufbar über /api/signup?action=partner-zahlen (partners.ts,
+// ohne „quelle"), mit „quelle" für Admins über /api/partner-admin?d=zahlen.
 
 export interface PartnerZahlen {
   stand: string; // Zeitpunkt der Berechnung (ISO)

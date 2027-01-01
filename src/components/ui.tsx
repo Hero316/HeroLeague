@@ -6,6 +6,7 @@ import { ActiveTab, Partner, PartnersConfig, Team } from '../types';
 import { apiFetch } from '../lib/api';
 import { trackSponsorClick } from '../lib/sponsors';
 import { cachedPartnerProgram, loadPartnerProgram } from '../lib/partners';
+import { PARTNER_SEITE_NEU } from '../lib/partnerSeite';
 import { useBackClose } from '../lib/backStack';
 import { useInstall } from './InstallProvider';
 import { useMediaQuery } from '../lib/useMediaQuery';
@@ -800,7 +801,8 @@ export function PartnerCta({ onNavigatePath }: { onNavigatePath?: (path: string)
     void loadPartnerProgram().then((c) => setActive(c?.active === true));
   }, []);
   if (!active || /^\/partner/i.test(window.location.pathname)) return null;
-  const go = () => (onNavigatePath ? onNavigatePath('/partner') : window.location.assign('/partner'));
+  // Die neue Partnerseite ist eine eigene HTML-Datei: richtig laden statt in der App umschalten.
+  const go = () => (onNavigatePath && !PARTNER_SEITE_NEU ? onNavigatePath('/partner') : window.location.assign('/partner'));
   return (
     <section className="relative overflow-hidden border-t border-[#F2C14E]/25" style={{ background: 'linear-gradient(100deg,#0d0b05 0%,#1c160a 45%,#0d0b05 100%)' }}>
       <motion.div
