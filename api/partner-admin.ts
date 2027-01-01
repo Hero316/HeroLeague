@@ -1,14 +1,23 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { getSession, hasPermission } from './_lib/auth.js';
 import { PAGE_HTML, PAGE_IMAGES } from './_lib/partnerAdminPage.js';
+import { readPartnerZahlen } from './_lib/partnerZahlen.js';
 
 // Testseite /partner-admin: Entwurf der neuen Partnerseite, NUR für das Backoffice-Team.
 //  GET /partner-admin                  -> die Seite (vercel.json leitet hierher)
 //  GET /api/partner-admin?f=<bild>     -> ein Bild der Seite
+//  GET /api/partner-admin?d=zahlen     -> die Zahlen der Seite als JSON (zum Nachprüfen)
+// Die Zahlen (Liga, Website-Besuche, gebuchte Plätze, Instagram) rechnet api/_lib/partnerZahlen.ts bei
+// jedem Abruf aus den vorhandenen Daten und setzt sie in die Seite ein. Klappt das nicht, bleibt
+// in der Seite der letzte bekannte Stand stehen.
 // Geprüft wird hier auf dem Server, bei JEDEM Abruf (Seite und Bilder): angemeldet UND
 // Bereich „Partner" freigegeben (Super-Admin immer). Ohne das gibt es weder Seite noch Bild.
 // Die öffentliche Seite /partner bleibt davon unberührt. Das Formular der Testseite sendet nichts.
-// Wieder entfernen: diese Datei, api/_lib/partnerAdminPage.ts und den Rewrite in vercel.json löschen.
+// Wieder entfernen: diese Datei, api/_lib/partnerAdminPage.ts, api/_lib/partnerZahlen.ts und den
+// Rewrite in vercel.json löschen.
+
+// Stelle im Skript der Seite, an der die Zahlen eingesetzt werden.
+const ZAHLEN_MARKE = '/*ZAHLEN*/null';
 
 function hintPage(title: string, text: string, login: boolean): string {
   const button = login
@@ -48,6 +57,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   const raw = req.query.f;
   const wantsImage = raw !== undefined;
+  const wantsData = !wantsImage && req.query.d !== undefined;
   const file = typeof raw === 'string' ? raw : '';
 
   let allowed = false;
@@ -62,7 +72,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   if (!allowed) {
     const status = loggedIn ? 403 : 401;
-    if (wantsImage) return res.status(status).end();
+    if (wantsImage || wantsData) return res.status(status).end();
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     return res.status(status).send(
       loggedIn
@@ -79,6 +89,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(200).send(Buffer.from(data, 'base64'));
   }
 
+  // Zahlen frisch aus den Daten. Ein Fehler hier darf die Seite nie verhindern.
+  let zahlen: string | null = null;
+  try {
+    // „<" maskieren, damit der Inhalt das Skript der Seite nicht vorzeitig beenden kann.
+    zahlen = JSON.stringify(await readPartnerZahlen()).replace(/</g, '\\u003c');
+  } catch (err) {
+    console.error('partner-admin zahlen:', err);
+  }
+
+  if (wantsData) {
+    if (req.query.d !== 'zahlen') return res.status(404).end();
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    return res.status(zahlen ? 200 : 503).send(zahlen ?? '{"error":"Zahlen gerade nicht verfügbar"}');
+  }
+
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
-  return res.status(200).send(PAGE_HTML);
+  const werte = zahlen;
+  return res.status(200).send(werte ? PAGE_HTML.replace(ZAHLEN_MARKE, () => werte) : PAGE_HTML);
 }
