@@ -1,12 +1,14 @@
 import { normalizeRoster, sql } from './db.js';
 import { getIgToken, igTotalValueRange } from './collab.js';
+import { besuche90, berlinTag, igAnzeige, readIgStand, writeIgStand, type Abfrage, type IgStand } from './partnerLive.js';
 
 // Zahlen für die Testseite /partner-admin. Alles wird beim Abruf aus den vorhandenen
 // Daten gerechnet, nichts ist von Hand gepflegt:
 //  - Liga:      Spielplan der aktuellen Saison (Start, Liga-Abende, Spiele, Tore) und Kader
 //  - Website:   eigene Besucherzählung (Tabelle visits), Besuche der letzten 90 Tage
 //  - Halle:     gebuchte Plätze der vergangenen Liga-Abende (Spieltag-Tickets)
-//  - Instagram: Aufrufe der letzten 90 Tage über die Instagram-Anbindung der Website
+//  - Instagram: Aufrufe der letzten 90 Tage. Der zuletzt gemeldete Stand (partnerLive.ts); ist er
+//               älter als zwölf Stunden, fragt die Seite zuerst selbst bei Instagram nach
 // Jeder Teil wird einzeln gerechnet. Scheitert einer (z. B. abgelaufener Instagram-Zugang),
 // ist er null und die Seite zeigt dafür ihren letzten bekannten Stand.
 // Liest nur. Einzige Ausnahme: Der Instagram-Zugang verlängert sich beim Abruf selbst, wie überall
@@ -26,17 +28,16 @@ export interface PartnerZahlen {
   } | null;
   website: { besuche90: number } | null;
   tickets: { gebucht: number; abende: number; ausgebucht: number } | null;
-  instagram: { aufrufe: number; tage: number; bis: string; live: true } | null;
+  // frisch: höchstens drei Tage alt; sonst zeigt die Seite das Datum „am" dazu
+  instagram: { aufrufe: number; plus: boolean; frisch: boolean; am: string; quelle: string } | null;
 }
 
-type Zeile = Record<string, unknown>;
-export type Abfrage = (text: TemplateStringsArray, ...werte: unknown[]) => Promise<Zeile[]>;
+export type { Abfrage };
 
 const zahl = (v: unknown): number => {
   const n = Number(v);
   return Number.isFinite(n) ? Math.round(n) : 0;
 };
-const berlinTag = (d: Date): string => d.toLocaleDateString('en-CA', { timeZone: 'Europe/Berlin' });
 const istTag = (v: unknown): v is string => typeof v === 'string' && /^20\d\d-\d\d-\d\d$/.test(v);
 
 interface Basis {
@@ -89,12 +90,6 @@ async function kader(q: Abfrage, seasonId: string): Promise<{ teams: number; spi
       SELECT home_team_id FROM matches WHERE season_id = ${seasonId}
       UNION SELECT away_team_id FROM matches WHERE season_id = ${seasonId})`;
   return { teams: rows.length, spieler: rows.reduce((n, r) => n + normalizeRoster(r.spielerliste).length, 0) };
-}
-
-// Besuche der letzten 90 Tage (je Besucher höchstens einer pro Tag), wie „visits90" im Backoffice.
-async function besuche(q: Abfrage): Promise<number> {
-  const rows = await q`SELECT count(*)::int AS n FROM visits WHERE day > (now() AT TIME ZONE 'Europe/Berlin')::date - 90`;
-  return zahl(rows[0]?.n);
 }
 
 const MONATE = ['januar', 'februar', 'märz', 'april', 'mai', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'dezember'];
@@ -160,25 +155,48 @@ async function gebucht(q: Abfrage, basis: Basis, heute: string): Promise<{ gebuc
   return out;
 }
 
-// Instagram: Aufrufe der letzten 90 Tage. Ergebnis (auch ein Fehlschlag) gilt 10 Minuten,
-// damit nicht jeder Seitenabruf bei Instagram anfragt.
-let igMerker: { at: number; wert: PartnerZahlen['instagram'] } | null = null;
-async function instagram(jetzt: Date): Promise<PartnerZahlen['instagram']> {
+// Instagram selbst fragen: Aufrufe der letzten 90 Tage in drei 30-Tage-Abfragen. Nur wenn alle
+// drei antworten, gilt das Ergebnis (eine Teilsumme wäre eine falsche Zahl). Jeder Versuch, auch
+// ein Fehlschlag, gilt 10 Minuten, damit nicht jeder Seitenabruf bei Instagram anfragt.
+let igMerker: { at: number; wert: number | null } | null = null;
+async function instagramFragen(jetzt: Date): Promise<number | null> {
   if (igMerker && jetzt.getTime() - igMerker.at < 10 * 60 * 1000) return igMerker.wert;
-  let wert: PartnerZahlen['instagram'] = null;
+  let wert: number | null = null;
   try {
     const igId = process.env.IG_BUSINESS_ID;
     const token = igId ? await getIgToken() : null;
     if (igId && token) {
       const bis = Math.floor(jetzt.getTime() / 1000);
-      const r = await igTotalValueRange(igId, token, 'views', bis - 90 * 86400, bis);
-      if (r.total != null && r.total > 0) wert = { aufrufe: Math.round(r.total), tage: 90, bis: berlinTag(jetzt), live: true };
+      let summe = 0;
+      let alle = true;
+      for (let i = 3; i >= 1 && alle; i--) {
+        const r = await igTotalValueRange(igId, token, 'views', bis - i * 30 * 86400, bis - (i - 1) * 30 * 86400);
+        if (r.total == null) alle = false;
+        else summe += r.total;
+      }
+      if (alle && summe > 0) wert = Math.round(summe);
     }
   } catch (err) {
     console.error('partnerZahlen instagram:', err);
   }
   igMerker = { at: jetzt.getTime(), wert };
   return wert;
+}
+
+// Stand für die Seite: der gemeldete Stand; ist er älter als zwölf Stunden, zuerst selbst fragen.
+async function instagram(q: Abfrage, jetzt: Date, selbstFragen: boolean): Promise<PartnerZahlen['instagram']> {
+  let stand: IgStand | null = await readIgStand(q);
+  if (selbstFragen && (!stand || jetzt.getTime() - stand.at > 12 * 3600 * 1000)) {
+    // Instagram darf die Seite nicht aufhalten: nach 4 Sekunden geht es mit dem alten Stand weiter.
+    const neu = await Promise.race([instagramFragen(jetzt), new Promise<null>((ok) => setTimeout(() => ok(null), 4000))]);
+    if (neu) {
+      stand = { aufrufe: neu, plus: false, at: jetzt.getTime(), quelle: 'instagram' };
+      await writeIgStand(stand, q).catch((err) => console.error('partnerZahlen instagram speichern:', err));
+    }
+  }
+  if (!stand) return null;
+  const a = igAnzeige(stand, jetzt);
+  return { aufrufe: stand.aufrufe, plus: stand.plus, frisch: a.frisch, am: a.am, quelle: stand.quelle };
 }
 
 export async function readPartnerZahlen(
@@ -198,12 +216,9 @@ export async function readPartnerZahlen(
   const basis = await teil('liga', () => ligaBasis(q, heute));
   const [teams, website, tickets, ig] = await Promise.all([
     basis ? teil('kader', () => kader(q, basis.seasonId)) : null,
-    teil('website', async () => ({ besuche90: await besuche(q) })),
+    teil('website', async () => ({ besuche90: await besuche90(q) })),
     basis ? teil('tickets', () => gebucht(q, basis, heute)) : null,
-    // Instagram darf die Seite nicht aufhalten: nach 4 Sekunden geht es ohne weiter.
-    mitInstagram
-      ? Promise.race([instagram(jetzt), new Promise<null>((ok) => setTimeout(() => ok(null), 4000))])
-      : null,
+    teil('instagram', () => instagram(q, jetzt, mitInstagram)),
   ]);
   return {
     stand: jetzt.toISOString(),
