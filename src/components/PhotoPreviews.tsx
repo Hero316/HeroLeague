@@ -2,6 +2,7 @@ import React from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { PlayerCard } from '../types';
 import FifaCard from './FifaCard';
+import RowPortrait from './RowPortrait';
 
 // ===========================================================================
 // Vorschauen im Foto-Studio (Backoffice): So sieht das Bild auf der Seite aus.
@@ -49,13 +50,7 @@ export function PortraitPreviews({ name, teamName, url }: { name: string; teamNa
         <Caption>Hero One</Caption>
         <div className="rounded-2xl border border-white/10 bg-white/[.03] overflow-hidden">
           <div className="w-full flex items-center gap-3 px-3 py-3 min-w-0">
-            <span className="shrink-0 h-[116px] -ml-3 -mb-3 -mt-1 flex items-end">
-              {url ? (
-                <img src={url} alt="" className="h-full w-auto max-w-[150px] object-contain object-left-bottom drop-shadow-[0_8px_18px_rgba(0,0,0,.5)]" />
-              ) : (
-                <span className="block w-[90px]" />
-              )}
-            </span>
+            <RowPortrait src={url} className="-ml-3 -mb-3 -mt-1" />
             <span className="min-w-0 flex-1">
               <span className="block font-display font-black uppercase tracking-tight text-white text-xl leading-tight truncate">{shown}</span>
               {teamName && <span className="block text-[12px] text-hl-mute truncate">{teamName}</span>}

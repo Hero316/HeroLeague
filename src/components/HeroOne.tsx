@@ -3,6 +3,7 @@ import { Star, Crown, ChevronDown } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import type { Match, MatchPlayerStat, ScoringConfig, Team } from '../types';
 import PlayerPlaceholder from './PlayerPlaceholder';
+import RowPortrait from './RowPortrait';
 import { validCutout } from '../lib/playerPhoto';
 import { numberWord } from '../lib/heroAward';
 import { useHistoryState } from '../lib/historyState';
@@ -208,24 +209,19 @@ function NomineeCard({
       className={`rounded-2xl border overflow-hidden transition-colors duration-300 ${open ? 'border-[rgba(233,196,106,.45)] bg-[rgba(233,196,106,.06)]' : 'border-white/10 bg-white/[.03]'}`}
     >
       <button type="button" onClick={onToggle} aria-expanded={open} className="w-full flex items-center gap-3 sm:gap-4 px-3 sm:px-4 py-3 text-left cursor-pointer min-w-0">
-        {/* Immer gleich breit. Porträt bzw. Freistellung: Spieler steht ohne Rahmen
-            unten auf der Kartenkante. Sonst Foto bzw. Platzhalter – ohne goldenen Kasten.
+        {/* Immer gleich breites Bildfeld, damit alle Namen auf einer Linie beginnen.
+            Porträt bzw. Freistellung: Spieler steht ohne Rahmen unten auf der Kartenkante.
+            Sonst Foto bzw. Platzhalter – ohne goldenen Kasten.
             Das eigene Porträt hat Vorrang: Action-Fotos der FIFA-Karte wären hier winzig. */}
-        {p.portraitUrl || p.cutoutUrl ? (
-          // Schnittkante bündig an der linken Kartenkante; so breit wie das Bild,
-          // damit der Text direkt daneben nachrückt.
-          <span className="shrink-0 h-[116px] -ml-3 sm:-ml-4 -mb-3 -mt-1 flex items-end" title={p.name}>
-            <img src={p.portraitUrl || p.cutoutUrl} alt={p.name} className="h-full w-auto max-w-[150px] object-contain object-left-bottom drop-shadow-[0_8px_18px_rgba(0,0,0,.5)]" loading="lazy" />
-          </span>
-        ) : (
-          <span className="shrink-0 w-[104px] h-[104px] rounded-[26px] grid place-items-center overflow-hidden" title={p.name}>
+        <RowPortrait src={p.portraitUrl || p.cutoutUrl} alt={p.name} title={p.name} className="-ml-3 sm:-ml-4 -mb-3 -mt-1">
+          <span className="w-[76px] h-[76px] mb-2 rounded-[20px] grid place-items-center overflow-hidden">
             {p.imageUrl ? (
               <img src={p.imageUrl} alt={p.name} className="w-full h-full object-cover" loading="lazy" />
             ) : (
-              <PlayerPlaceholder name={p.name} className="w-full h-full text-4xl" />
+              <PlayerPlaceholder name={p.name} className="w-full h-full text-3xl" />
             )}
           </span>
-        )}
+        </RowPortrait>
         <span className="min-w-0 flex-1">
           <span className="block font-display font-black uppercase tracking-tight text-white text-xl sm:text-2xl leading-tight truncate">{p.name}</span>
           <span className="block text-[12px] text-hl-mute truncate">
