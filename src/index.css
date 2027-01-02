@@ -1443,3 +1443,14 @@ button { -webkit-tap-highlight-color: transparent; }
 @media (prefers-reduced-motion: reduce) {
   .hl-beam, .hl-stage-burst { animation: none; }
 }
+
+/* Spielerbild in Listenzeilen (RowPortrait): Trikot läuft nach rechts und unten weich
+   aus, damit abgeschnittene Fotos keine harte Kante zeigen. Oben (Kopf) bleibt alles
+   deckend. Reihenfolge: unten ∩ (oben ∪ rechts). Alte Browser ohne mask-composite
+   zeigen das Bild einfach ohne Verlauf. */
+.hl-row-portrait {
+  -webkit-mask-image: linear-gradient(to bottom, #000 62%, rgba(0,0,0,.45) 82%, transparent 97%), linear-gradient(to bottom, #000 45%, transparent 56%), linear-gradient(to right, #000 68%, transparent 99%);
+  mask-image: linear-gradient(to bottom, #000 62%, rgba(0,0,0,.45) 82%, transparent 97%), linear-gradient(to bottom, #000 45%, transparent 56%), linear-gradient(to right, #000 68%, transparent 99%);
+  -webkit-mask-composite: source-in, source-over;
+  mask-composite: intersect, add;
+}
