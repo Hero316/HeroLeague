@@ -17,6 +17,7 @@ const BETREIBER = {
 };
 // Stand der Rechtstexte (bei inhaltlichen Änderungen aktualisieren)
 const STAND = 'Juli 2026';
+const DATENSCHUTZ_STAND = 'Januar 2027';
 // Version + Stand der Tippspiel-Teilnahmebedingungen. Wird beim Zustimmen
 // gespeichert – bei inhaltlichen Änderungen HOCHZÄHLEN (siehe TERMS_VERSION im
 // Backend, muss identisch sein).
@@ -184,8 +185,9 @@ function Datenschutz() {
 
       <H>Kontaktaufnahme</H>
       <P>
-        Wenn du uns per E-Mail kontaktierst, verarbeiten wir deine Angaben ausschließlich zur Bearbeitung deiner Anfrage
-        (Art. 6 Abs. 1 lit. b bzw. f DSGVO). Die Daten werden gelöscht, sobald sie nicht mehr benötigt werden und keine
+        Wenn du uns per E-Mail oder über Instagram (Meta) kontaktierst, verarbeiten wir deine Angaben ausschließlich zur
+        Bearbeitung deiner Anfrage (Art. 6 Abs. 1 lit. b bzw. f DSGVO). Dafür nutzen wir auch KI-Dienste, dabei können
+        Daten in die USA übermittelt werden. Die Daten werden gelöscht, sobald sie nicht mehr benötigt werden und keine
         gesetzlichen Aufbewahrungspflichten entgegenstehen.
       </P>
 
@@ -235,7 +237,7 @@ function Datenschutz() {
       </P>
 
       <P>
-        <span className="text-hl-faint">Stand: {STAND}</span>
+        <span className="text-hl-faint">Stand: {DATENSCHUTZ_STAND}</span>
       </P>
     </>
   );
