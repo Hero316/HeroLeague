@@ -55,6 +55,18 @@ const PAGE_GLOWS: Record<string, Glow[]> = {
 };
 PAGE_GLOWS.default = PAGE_GLOWS.home;
 
+// Grundfarbe der Seite – dieselbe wie body in index.css.
+const BASE = '#0A1415';
+
+// Am Handy endet der fest stehende Hintergrund über der Safari-Leiste, darunter liegt
+// die nackte Grundfarbe. War der Hintergrund dort dunkler (Vignette) oder farbig (Schein),
+// sah man quer über die Seite eine waagerechte Linie (Maik, 02.01.2027). Deshalb läuft er
+// unten weich in die Grundfarbe aus – egal, wo er aufhört. Bewusst keine Maske: Die müsste
+// das iPhone bei den bewegten Verläufen in jedem Bild neu berechnen.
+function BottomBlend() {
+  return <div className="sm:hidden absolute inset-x-0 bottom-0 h-48" style={{ background: `linear-gradient(to bottom, rgba(10,20,21,0), ${BASE} 96%)` }} />;
+}
+
 // Hex → {r,g,b}; fällt bei Unsinn auf den Teal-Kern zurück.
 function hexToRgb(hex: string): { r: number; g: number; b: number } {
   const c = (hex || '').replace('#', '');
@@ -78,7 +90,7 @@ export default function PageBackground({
     const { r, g, b } = hexToRgb(teamColor);
     const c = (a: number) => `radial-gradient(circle, rgba(${r},${g},${b},${a}), transparent 70%)`;
     return (
-      <div aria-hidden className="fixed inset-0 -z-10 overflow-hidden pointer-events-none" style={{ background: '#0A1415' }}>
+      <div aria-hidden className="fixed inset-0 -z-10 overflow-hidden pointer-events-none" style={{ background: BASE }}>
         <div key={teamColor} className="hl-bg-in absolute inset-0">
           <div className="absolute rounded-full blur-[80px] hl-drift-a" style={{ top: '-18%', left: '-12%', width: '66vw', height: '66vw', background: c(0.22) }} />
           <div className="absolute rounded-full blur-[80px] hl-drift-b" style={{ bottom: '-24%', right: '-14%', width: '60vw', height: '60vw', background: c(0.16) }} />
@@ -107,13 +119,14 @@ export default function PageBackground({
         )}
         {/* Vignette: Ränder etwas dunkler, Kern ruhig */}
         <div className="absolute inset-0" style={{ background: 'radial-gradient(120% 85% at 50% 0%, transparent 52%, rgba(6,12,11,0.6) 100%)' }} />
+        <BottomBlend />
       </div>
     );
   }
 
   const glows = PAGE_GLOWS[page] ?? PAGE_GLOWS.default;
   return (
-    <div aria-hidden className="fixed inset-0 -z-10 overflow-hidden pointer-events-none" style={{ background: '#0A1415' }}>
+    <div aria-hidden className="fixed inset-0 -z-10 overflow-hidden pointer-events-none" style={{ background: BASE }}>
       {/* Verläufe wechseln beim Seitenwechsel weich durch (key = neustart der Einblendung) */}
       <div key={page} className="hl-bg-in absolute inset-0">
         {glows.map((g, i) => (
@@ -125,6 +138,7 @@ export default function PageBackground({
         className="absolute inset-0"
         style={{ background: 'radial-gradient(120% 80% at 50% 0%, transparent 55%, rgba(6,12,11,0.55) 100%)' }}
       />
+      <BottomBlend />
     </div>
   );
 }
